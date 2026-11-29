@@ -472,21 +472,5 @@ body.portrait .card.btn .name { font-size: 11.5px; }
 .island.tiny:not(.open) .isl-title, .island.tiny:not(.open) .isl-mini { opacity: 0; width: 0; margin: 0; pointer-events: none; }
 .island .isl-title, .island .isl-mini { transition: opacity .3s; }
 
-/* ======================= Live P&L card ======================= */
-.pnl { padding: 14px 18px 0; }
-.pnl .pnl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.pnl .pnl-status { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); white-space: nowrap; }
-.pnl .pnl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-.pnl.live .pnl-dot { background: var(--ok); animation: pnlPulse 2s infinite; } .pnl.stale .pnl-dot { background: var(--warn); } .pnl.err .pnl-dot { background: var(--bad); animation: blink 1s infinite; }
-@keyframes pnlPulse { 0% { box-shadow: 0 0 0 0 rgba(61, 220, 151, .6); } 100% { box-shadow: 0 0 0 9px rgba(61, 220, 151, 0); } }
-.pnl .pnl-main { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 2px; }
-.pnl .pnl-val { font-size: clamp(32px, calc(var(--vh, 1vh) * 15), 110px); font-weight: 780; letter-spacing: -.035em; line-height: 1.05; font-variant-numeric: tabular-nums; transition: color .3s, text-shadow .3s, filter .25s; }
-.pnl .pnl-pct { font-size: clamp(13px, calc(var(--vh, 1vh) * 4.4), 26px); font-weight: 650; font-variant-numeric: tabular-nums; color: var(--muted); transition: filter .25s; }
-.pnl.pos .pnl-val, .pnl.pos .pnl-pct { color: #3ddc97; } .pnl.neg .pnl-val, .pnl.neg .pnl-pct { color: #ff5d6c; }
-.pnl.pos { background: linear-gradient(165deg, rgba(61, 220, 151, .14), var(--glass) 62%); } .pnl.neg { background: linear-gradient(165deg, rgba(255, 93, 108, .14), var(--glass) 62%); }
-.pnl .pnl-val.tick-up { animation: tickUp .7s ease-out; } .pnl .pnl-val.tick-down { animation: tickDown .7s ease-out; }
-@keyframes tickUp { 0% { transform: scale(1.06); text-shadow: 0 0 28px rgba(61, 220, 151, .9); } 100% { transform: none; text-shadow: none; } }
-@keyframes tickDown { 0% { transform: scale(1.06); text-shadow: 0 0 28px rgba(255, 93, 108, .9); } 100% { transform: none; text-shadow: none; } }
-.pnl .pnl-spark { flex: 1; width: calc(100% + 36px); margin: 6px -18px 0; min-height: 30px; }
-.pnl.masked .pnl-val, .pnl.masked .pnl-pct { filter: blur(14px); }
-.pnl.err .pnl-val { opacity: .6; }
+/* real logo images (icons.local.js can register { img: 'logos.local/x.png' }) */
+.app-ic img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .45)); pointer-events: none; -webkit-user-drag: none; }

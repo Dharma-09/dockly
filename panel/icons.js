@@ -81,6 +81,7 @@
     const name = typeof icon === "string" && icon.startsWith("ic:") ? icon.slice(3) : null;
     let def = name && ICONS[name];
     if (typeof def === "function") def = def();
+    if (def && def.img) return `<span class="app-ic" data-ic="${name}"><img src="${escA(def.img)}" alt="" draggable="false"></span>`;   // a real logo file
     if (def) return `<span class="app-ic" data-ic="${name}">${def.tint ? def.svg.split(W).join(def.tint) : def.svg}</span>`;
     // emoji / short text: shown big on its own, no tile
     return `<span class="app-ic emoji" data-ic="emoji"><b>${escA(icon || "▶")}</b></span>`;

@@ -17,6 +17,7 @@ import io
 import json
 import secrets
 import socket
+import sys
 import time
 from urllib.parse import urlparse
 from collections import deque
@@ -28,7 +29,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying, pnl, volume
+from . import nowplaying, volume
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -37,6 +38,11 @@ cfg = Config()
 metrics = Metrics()
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 MAX_SETTINGS_BYTES = 256 * 1024
+
+# --- extension points for an OPTIONAL private module, agent/dockly/local_ext.py (git-ignored, may not exist) ---
+background_tasks: list = []   # callables run once inside the event loop when the agent starts
+snapshot_extras: list = []    # async callables(data: dict) that add fields to every metrics snapshot
+guard_exempt: list = []       # admin URL prefixes that skip the browser Origin checks (they authenticate with their own key)
 
 
 # ---------- security helpers ----------
@@ -215,8 +221,11 @@ async def get_snapshot():
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
             data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
-            pnl.ensure_started(lambda: (cfg.data.get("integrations") or {}).get("pnl"))
-            data["pnl"] = pnl.public((cfg.data.get("integrations") or {}).get("pnl"))  # live P&L numbers (None when off)
+            for fn in snapshot_extras:
+                try:
+                    await fn(data)
+                except Exception:
+                    pass
             _snap["data"], _snap["t"] = data, time.monotonic()
         return _snap["data"]
 
@@ -310,7 +319,8 @@ def _media_sig(m, vol):
 
 def start_background():
     """Things that must run even when no phone is connected (called once from run.py inside the event loop)."""
-    pnl.ensure_started(lambda: (cfg.data.get("integrations") or {}).get("pnl"))
+    for fn in background_tasks:   # optional private extension (git-ignored local_ext.py) registers its loops here
+        fn()
 
 
 phones: list[dict] = []                      # phones currently connected over WebSocket
@@ -474,6 +484,8 @@ async def admin_guard(request: Request, call_next):
     # DNS rebinding: a hostile domain pointing at 127.0.0.1 still sends its own name in Host.
     if request.headers.get("host", "").lower() not in _allowed_hosts():
         return deny("bad Host header")
+    if any(request.url.path.startswith(p) for p in guard_exempt):   # e.g. a browser userscript posting with its own secret
+        return _revalidate(await call_next(request), request.url.path)
     # CSRF: another site's page can fire requests at localhost; browsers label them with Origin / Sec-Fetch-Site.
     origin = request.headers.get("origin")
     if origin is not None and origin.lower() not in {f"http://{h}" for h in _allowed_hosts()}:
@@ -494,10 +506,6 @@ def get_settings():
     data = dict(cfg.data)
     for k in ("token", "devices", "legacy_phone_token"):   # never leave the PC through the editor
         data.pop(k, None)
-    integ = json.loads(json.dumps(data.get("integrations") or {}))   # deep copy, then hide the API key from the browser
-    p = integ.get("pnl") or {}
-    p["auth_set"], p["auth_value"] = bool(p.get("auth_value")), ""
-    data["integrations"] = {"pnl": p}
     return data
 
 
@@ -511,21 +519,6 @@ async def put_settings(request: Request):
     except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
         raise HTTPException(400, f"invalid settings: {e}")
     return {"ok": True, "note": "restart the agent if you changed a port or lan_enabled"}
-
-
-@admin.post("/api/integrations/pnl/test")
-async def test_pnl(request: Request):
-    """Fetch once with the values in the form (a blank key = the saved one) and show what Dockly would read."""
-    body = await request.json()
-    saved = (cfg.data.get("integrations") or {}).get("pnl") or {}
-    conf = {**saved, **{k: v for k, v in (body or {}).items() if k in ("url", "auth_header", "auth_value", "path", "path_pct")}}
-    if not (body or {}).get("auth_value"):
-        conf["auth_value"] = saved.get("auth_value", "")
-    try:
-        res = await asyncio.to_thread(pnl.fetch_once, conf)
-        return {"ok": True, "value": res["value"], "pct": res["pct"], "raw": res["raw"][:1500]}
-    except Exception as e:
-        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
 
 
 @admin.get("/api/status")
@@ -605,3 +598,15 @@ admin.mount("/settings", StaticFiles(directory=ROOT / "settings", html=True), na
 @admin.get("/")
 def admin_root():
     return RedirectResponse("/settings/")
+
+
+# optional private extension (not part of the repo)
+try:
+    from . import local_ext
+except ImportError:
+    local_ext = None
+if local_ext is not None:
+    try:
+        local_ext.setup(sys.modules[__name__])
+    except Exception as e:  # a broken private extension must never stop Dockly itself
+        print(f"[dockly] local_ext failed to load: {type(e).__name__}: {e}", flush=True)
