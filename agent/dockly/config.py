@@ -9,13 +9,15 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent  # repo root
-CONFIG_PATH = ROOT / "agent" / "config.json"
+CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or ROOT / "agent" / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
 
 DEFAULT_CONFIG = {
     "port": 8765,          # phone-facing port (panel + token API). Safe to expose / adb-reverse.
     "admin_port": 8766,    # settings editor. Always bound to 127.0.0.1, never reverse it to the phone.
     "lan_enabled": False,  # False = only localhost/USB. True = phone can connect over Wi-Fi.
-    "token": "",           # generated on first run
+    "token": "",           # admin/preview token (never put in a QR). Generated on first run.
+    "devices": [],         # paired phones: {id, name, hash (sha256 of its token), created, last_seen}
+    "legacy_phone_token": True,   # True = the old "token in the link" still works on the phone port; switched off on the first one-time pairing
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
@@ -171,16 +173,47 @@ class Config:
     def save(self, new_data: dict):
         clean = validate_settings(new_data)  # raises ValueError on anything unexpected
         with self._lock:
-            clean["token"] = self.data["token"]  # token can't be overwritten from the editor
+            # these can't be changed from the editor
+            clean["token"], clean["devices"], clean["legacy_phone_token"] = self.data["token"], self.data.get("devices", []), self.data.get("legacy_phone_token", True)
             self.data = clean
             self._write(self.data)
             self.version = time.time_ns() // 1_000_000
 
     def rotate_token(self):
+        """Sign every phone out: new admin token, all paired devices removed, old links dead."""
         with self._lock:
             self.data["token"] = secrets.token_urlsafe(24)
+            self.data["devices"] = []
+            self.data["legacy_phone_token"] = False
             self._write(self.data)
             return self.data["token"]
+
+    # ---- paired phones (one-time pairing -> long-lived device token) ----
+    def add_device(self, name: str, token_hash: str) -> dict:
+        with self._lock:
+            dev = {"id": secrets.token_hex(4), "name": name[:60], "hash": token_hash, "created": time.time(), "last_seen": time.time()}
+            self.data.setdefault("devices", []).append(dev)
+            self.data["legacy_phone_token"] = False   # a real pairing retires the old reusable link
+            self._write(self.data)
+            return dev
+
+    def remove_device(self, device_id: str) -> bool:
+        with self._lock:
+            if device_id == "legacy":
+                changed = self.data.get("legacy_phone_token", True)
+                self.data["legacy_phone_token"] = False
+            else:
+                before = len(self.data.get("devices", []))
+                self.data["devices"] = [d for d in self.data.get("devices", []) if d["id"] != device_id]
+                changed = len(self.data["devices"]) != before
+            if changed:
+                self._write(self.data)
+            return changed
+
+    def flush(self):
+        """Persist last_seen times (called occasionally; not on every request)."""
+        with self._lock:
+            self._write(self.data)
 
     def public_layout(self):
         """What the phone is allowed to see: layout + action labels, never commands."""

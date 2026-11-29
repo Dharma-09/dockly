@@ -188,3 +188,13 @@ button:disabled { opacity: .35; cursor: default; } button:disabled:hover { borde
 
 #toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 10px); background: linear-gradient(120deg, var(--accent), var(--accent2)); color: #fff; padding: 10px 20px; border-radius: 12px; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; z-index: 99; box-shadow: 0 10px 30px rgba(0, 0, 0, .4); font-weight: 600; }
 #toast.show { opacity: 1; transform: translate(-50%, 0); } #toast.err { background: var(--bad); }
+
+/* ---------- pairing ---------- */
+.pair-grid { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; margin: 6px 0 10px; }
+.pair-side { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 170px; }
+.pair-code { font: 800 34px/1 ui-monospace, Consolas, monospace; letter-spacing: .12em; background: #080b11; border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; user-select: all; }
+.pair-code.stale { opacity: .35; text-decoration: line-through; }
+.device-list { display: grid; gap: 8px; margin-bottom: 14px; }
+.dev { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
+.dev i { width: 9px; height: 9px; border-radius: 50%; background: #5b657a; flex: none; } .dev.online i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.dev .nm { flex: 1; min-width: 0; } .dev .nm b { display: block; } .dev .nm small { color: var(--muted); }

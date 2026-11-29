@@ -36,6 +36,9 @@
       if (!IOS) history.replaceState(null, "", location.pathname);
     } else token = localStorage.getItem("dockly-token");
   } catch {}
+  // After a one-time pairing the server sets an HttpOnly cookie that identifies this phone for a year, so no header is
+  // needed. The header is only used for an old "?token=" link or the editor's own preview.
+  const authHeaders = () => (token ? { "x-dockly-token": token } : {});
 
   let layout = null, page = 0, mounted = [], cleanups = [], ws = null;
   const states = {}; // per-widget state that survives re-renders (e.g. a running timer)
@@ -77,19 +80,33 @@
     if (cls === "ok") statusTimer = setTimeout(() => statusEl.classList.remove("show"), 1800);
   };
 
+  // Pairing screen: one-time code (shown on the PC) -> the server remembers this phone with a cookie, for good.
   function askForToken(msg) {
     document.body.innerHTML = `<div class="error-screen"><h2>Dockly</h2><p>${esc(msg)}</p>
-      <input id="t" placeholder="Paste token from the PC settings page" /><button id="b">Connect</button></div>`;
-    document.getElementById("b").onclick = () => {
-      const t = document.getElementById("t").value.trim();
-      location.href = location.pathname + "?token=" + encodeURIComponent(t);
+      <input id="t" placeholder="XXXX-XXXX" maxlength="9" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" style="text-align:center;letter-spacing:.2em;font-size:22px;font-weight:700" />
+      <button id="b">Pair this phone</button><p id="pe" style="color:var(--bad);min-height:1.2em;font-size:13px"></p>
+      <small style="color:var(--muted);max-width:360px;line-height:1.5">On the PC open Dockly Settings, go to <b>Connect phone</b> and press <b>New code</b>. A code works once and expires after 10 minutes.</small></div>`;
+    const input = document.getElementById("t"), err = document.getElementById("pe");
+    input.oninput = () => { // XXXX-XXXX while typing
+      const v = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8);
+      input.value = v.length > 4 ? v.slice(0, 4) + "-" + v.slice(4) : v;
     };
+    const go = async () => {
+      err.textContent = "";
+      try {
+        const r = await fetch("/api/pair/claim", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: input.value }) });
+        if (r.ok) { try { localStorage.setItem("dockly-token", (await r.json()).token); } catch {} location.replace(location.pathname); return; }
+        err.textContent = r.status === 429 ? "Too many tries - wait a minute." : "That code didn't work. It may be used or expired - show a new one on the PC.";
+      } catch { err.textContent = "Can't reach the PC. Same Wi-Fi?"; }
+    };
+    document.getElementById("b").onclick = go;
+    input.onkeydown = (e) => { if (e.key === "Enter") go(); };
   }
 
   async function runAction(id) {
     if (PREVIEW) return true; // the editor preview must never trigger real actions
     try {
-      const r = await fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: { "x-dockly-token": token } });
+      const r = await fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: authHeaders() });
       return r.ok;
     } catch { return false; }
   }
@@ -99,16 +116,16 @@
     if (PREVIEW) return true;
     try {
       const q = arg != null ? `?pos=${encodeURIComponent(arg)}` : "";
-      const r = await fetch(`/api/media/${encodeURIComponent(cmd)}${q}`, { method: "POST", headers: { "x-dockly-token": token } });
+      const r = await fetch(`/api/media/${encodeURIComponent(cmd)}${q}`, { method: "POST", headers: authHeaders() });
       return r.ok;
     } catch { return false; }
   }
   async function volumeCmd({ level, mute } = {}) { // slider / mute button: { level: 0-100 } or { mute: "toggle"|"on"|"off" }
     if (PREVIEW) return true;
     const q = new URLSearchParams(); if (level != null) q.set("level", level); if (mute != null) q.set("mute", mute);
-    try { return (await fetch(`/api/volume?${q}`, { method: "POST", headers: { "x-dockly-token": token } })).ok; } catch { return false; }
+    try { return (await fetch(`/api/volume?${q}`, { method: "POST", headers: authHeaders() })).ok; } catch { return false; }
   }
-  const artUrl = (id) => `/api/nowplaying/art?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token || "")}`;
+  const artUrl = (id) => `/api/nowplaying/art?id=${encodeURIComponent(id)}${token ? "&token=" + encodeURIComponent(token) : ""}`;
   window.DOCKLY_API = { media: mediaCmd, volume: volumeCmd, artUrl };
 
   // ---------- render ----------
@@ -225,8 +242,8 @@
   async function refreshLayout() {
     if (PREVIEW) return; // the editor pushes unsaved layouts into the preview
     try {
-      const r = await fetch("/api/layout", { headers: { "x-dockly-token": token }, cache: "no-store" });
-      if (r.status === 401) return askForToken("Token rejected. It may have been changed on the PC.");
+      const r = await fetch("/api/layout", { headers: authHeaders(), cache: "no-store" });
+      if (r.status === 401) return askForToken("This phone was signed out on the PC. Pair it again to continue.");
       if (!r.ok) return;
       const fresh = await r.json();
       if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); window.dispatchEvent(new Event("dockly-layout")); }
@@ -235,7 +252,7 @@
 
   function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+    ws = new WebSocket(`${proto}://${location.host}/ws${token ? "?token=" + encodeURIComponent(token) : ""}`);
     ws.onopen = () => { setStatus("live", "ok"); window.dispatchEvent(new CustomEvent("dockly-ws", { detail: true })); refreshLayout(); }; // catch edits made while we were disconnected
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
@@ -254,7 +271,7 @@
       for (const m of mounted) { try { m.def.update(msg.data, m.el); } catch (e) { console.error(e); } }
     };
     ws.onclose = (ev) => {
-      if (ev.code === 4401) return askForToken("Token rejected. It may have been changed on the PC.");
+      if (ev.code === 4401) return askForToken("This phone was signed out on the PC. Pair it again to continue.");
       setStatus("reconnecting…", "bad");
       window.dispatchEvent(new CustomEvent("dockly-ws", { detail: false }));
       setTimeout(connectWs, 2000);
@@ -262,10 +279,13 @@
   }
 
   async function start() {
-    if (!token) return askForToken("No token yet.");
     try {
-      const r = await fetch("/api/layout", { headers: { "x-dockly-token": token } });
-      if (r.status === 401) return askForToken("Token rejected.");
+      const r = await fetch("/api/layout", { headers: authHeaders() });
+      if (r.status === 401) {
+        return askForToken(params.get("pair") === "expired"
+          ? "That QR code was already used or has expired. Scan the new one, or type the code shown on your PC."
+          : "Pair this phone with your PC: type the code shown in Dockly Settings → Connect phone.");
+      }
       layout = await r.json();
     } catch {
       setStatus("PC agent not reachable, retrying…", "bad");

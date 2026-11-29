@@ -88,7 +88,7 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 
 ### Phase 5 — Hardening (next)
 - [ ] **HTTPS on Wi-Fi** with a self-signed cert + certificate pinning in the Android app (`WebViewClient.onReceivedSslError` checks the cert fingerprint you got from the QR).
-- [ ] Pairing with a check code (show 6 digits on PC + phone, confirm both) instead of a raw token in the QR.
+- [x] One-time pairing: the QR/code works once (10 min), the phone then gets its own long-lived device token (HttpOnly cookie, 1 year) - no re-scan after closing the app. Devices can be removed or all signed out in Settings. Tokens are stored hashed.
 - [x] Separate admin port: settings/pairing live on `127.0.0.1:8766` only, the phone port (8765) has no settings routes. (v0.1.0)
 - [x] Anti drive-by guard on admin (Host/Origin/Sec-Fetch-Site checks, JSON-only writes) + settings validation. (v0.1.0)
 - [x] Rate-limit `/api/action` (20 per 10s). (v0.1.0)
@@ -115,18 +115,22 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 |---|---|---|---|
 | GET | `/api/layout` | token | widgets + action labels |
 | GET | `/api/metrics` | token | one stats snapshot |
-| WS | `/ws?token=` | token | stats every 1s |
+| WS | `/ws` | device cookie | stats every 1s + live media updates |
 | POST | `/api/action/{id}` | token | run a Control Deck action |
 | GET/PUT | `/api/settings` | admin port (8766) | read/save full config |
 | GET | `/api/pair`, `/api/pair/qr.svg` | admin port (8766) | pairing URLs + QR |
-| POST | `/api/token/rotate` | admin port (8766) | unpair all phones |
+| POST | `/api/pair/new` | admin port (8766) | new ONE-TIME pairing code |
+| GET | `/pair?code=` | one-time code | pair a phone (sets the device cookie) |
+| GET/DELETE | `/api/devices[/id]` | admin port (8766) | list / remove paired phones |
+| POST | `/api/token/rotate` | admin port (8766) | sign out ALL phones |
 
-Token goes in `x-dockly-token` header or `?token=`.
+Phones are identified by the `dockly_device` cookie set by `/pair?code=` (one-time). `x-dockly-token` / `?token=` still work for the editor's own preview.
 
 ## Troubleshooting
 - **Phone can't connect over Wi-Fi:** same network? `lan_enabled` saved + agent restarted? Firewall allowing port 8765?
 - **Media/hotkey buttons do nothing:** `pip install pynput`. On macOS, give your terminal *Accessibility* permission.
 - **GPU widget empty:** only NVIDIA (`nvidia-smi`) for now.
-- **Token leaked?** Settings → Connect phone → Rotate token.
+- **Lost phone / leaked code?** Settings → Connect phone → remove the phone, or *Sign out ALL phones*. Pairing codes work once and expire after 10 minutes.
+- **Run it:** `.venv\Scripts\python agentun.py` (or double-click `Start Dockly.bat`).
 
 MIT License.

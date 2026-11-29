@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
@@ -37,6 +38,14 @@ class MainActivity : AppCompatActivity() {
                 ) {
                     // PC not reachable yet (agent off / USB not forwarded): retry in 3s
                     view.postDelayed({ view.loadUrl(failingUrl ?: return@postDelayed) }, 3000)
+                }
+
+                override fun onPageFinished(view: WebView, url: String?) {
+                    // A pairing link (/pair?code=...) works ONCE; the server then redirects to /panel/.
+                    // Remember that final address, so the next launch opens it directly - the phone is
+                    // recognised by the cookie the server set, no scan needed.
+                    if (url != null && url.contains("/panel/")) prefs.edit().putString("url", url).apply()
+                    CookieManager.getInstance().flush()
                 }
             }
             // Long-press anywhere = change connection
@@ -86,6 +95,8 @@ class MainActivity : AppCompatActivity() {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) goFullscreen()
     }
+
+    override fun onPause() { CookieManager.getInstance().flush(); super.onPause() } // keep the pairing cookie on disk
 
     override fun onDestroy() { web.destroy(); super.onDestroy() }
 }

@@ -5,6 +5,6 @@ if (-not (Get-Command adb -ErrorAction SilentlyContinue)) {
 }
 adb wait-for-device
 adb reverse tcp:$Port tcp:$Port
-Write-Host "USB link ready: on the phone open http://127.0.0.1:$Port/panel/?token=YOUR_TOKEN"
+Write-Host "USB link ready. In Dockly Settings > Connect phone press New code, then open the USB link on the phone (http://127.0.0.1:$Port/pair?code=...)."
 $apk = Join-Path $PSScriptRoot "dockly.apk"
 if (Test-Path $apk) { adb install -r $apk }

@@ -109,25 +109,34 @@
 
   <!-- ================= CONNECT TAB ================= -->
   <section id="tab-connect" class="tab">
-    <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pick USB (safest) or Wi-Fi (easiest).</p></div></div>
+    <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pair once with a one-time code. After that the phone is remembered: closing the app or browser never asks you to scan again.</p></div></div>
     <div class="cards">
       <div class="box">
-        <div class="box-title"><span class="pill">USB</span><h3>Recommended</h3></div>
+        <div class="box-title"><span class="pill wifi">Pair</span><h3>One-time code</h3></div>
+        <label class="switch"><input type="checkbox" id="lan" /><i></i> Allow phone over Wi-Fi <small class="muted">(Save, then restart the agent)</small></label>
+        <div class="pair-grid">
+          <div id="qrWrap"><img id="qr" alt="pairing QR" /></div>
+          <div class="pair-side">
+            <div class="muted small">Or type this code on the phone</div>
+            <div id="pairCode" class="pair-code">----</div>
+            <div id="pairTimer" class="muted small"></div>
+            <button id="newCode" class="primary">New code</button>
+          </div>
+        </div>
         <ol class="steps">
-          <li>Phone: enable <b>Developer options → USB debugging</b>.</li>
-          <li>PC: run <code>scripts\usb.ps1</code> (Windows) or <code>scripts/usb.sh</code>.</li>
-          <li>Phone: open this URL in Chrome or the Dockly app:</li>
+          <li><b>Wi-Fi:</b> scan the QR with the phone camera (same network). <b>iPhone Home Screen app:</b> open it, type the code.</li>
+          <li><b>USB:</b> run <code>scripts\usb.ps1</code>, then open the USB link below on the phone.</li>
         </ol>
-        <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy</button></div>
+        <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy Wi-Fi link</button></div>
+        <div class="copy-row" id="nameRow"><input id="nameUrl" readonly /><button data-copy="nameUrl">Copy name link</button></div>
+        <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy USB link</button></div>
+        <p class="muted small">Each code works <b>once</b> and expires after 10 minutes. The <i>name link</i> (<code>PC-NAME.local</code>) keeps working even if your PC's IP address changes. Wi-Fi uses plain HTTP, so only pair on a network you trust.</p>
+        <p class="muted small"><b>iPhone:</b> Safari → Share → <b>Add to Home Screen</b> for a fullscreen app, then type the code once inside it.</p>
       </div>
       <div class="box">
-        <div class="box-title"><span class="pill wifi">Wi-Fi</span><h3>Same network</h3></div>
-        <label class="switch"><input type="checkbox" id="lan" /><i></i> Allow phone over Wi-Fi <small class="muted">(Save, then restart the agent)</small></label>
-        <div id="qrWrap"><img id="qr" alt="pairing QR" /></div>
-        <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy</button></div>
-        <p class="muted small"><b>iPhone:</b> open the link in Safari, tap <b>Share → Add to Home Screen</b>, then launch Dockly from the icon and rotate to landscape. It runs fullscreen with no Safari toolbars.</p>
-        <p class="muted small">Wi-Fi uses plain HTTP and the token is in the link. Only use it on a network you trust.</p>
-        <button id="rotate" class="danger">Rotate token (unpairs all phones)</button>
+        <div class="box-title"><span class="pill">Phones</span><h3>Paired devices</h3></div>
+        <div id="deviceList" class="device-list"><p class="muted">Loading…</p></div>
+        <button id="rotate" class="danger">Sign out ALL phones</button>
       </div>
     </div>
   </section>

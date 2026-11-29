@@ -11,17 +11,20 @@ Two separate web apps, on two ports:
 Because the phone port has no settings routes at all, a paired (or stolen) phone cannot edit actions.
 """
 import asyncio
+import hashlib
 import hmac
 import io
 import json
+import secrets
 import socket
 import time
+from urllib.parse import urlparse
 from collections import deque
 
 import qrcode
 import qrcode.image.svg
 from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -37,14 +40,93 @@ MAX_SETTINGS_BYTES = 256 * 1024
 
 
 # ---------- security helpers ----------
-def _token_ok(token: str | None) -> bool:
-    return bool(token) and hmac.compare_digest(token, cfg.data["token"])
+COOKIE = "dockly_device"
+COOKIE_MAX_AGE = 60 * 60 * 24 * 400   # 400 days = the longest a browser keeps a cookie
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def authenticate(token: str | None, app=None):
+    """Device record for a valid token, else None.
+    - device tokens (from a one-time pairing) are stored only as sha256 hashes
+    - the admin/master token works for the admin app (settings preview); on the phone port only while the
+      old reusable-link mode is still on (it is switched off by the first one-time pairing)."""
+    if not token:
+        return None
+    if hmac.compare_digest(token, cfg.data["token"]):
+        return {"id": "legacy", "name": "Original link"} if (app is admin or cfg.data.get("legacy_phone_token", True)) else None
+    h = _hash(token)
+    for d in cfg.data.get("devices", []):
+        if hmac.compare_digest(d["hash"], h):
+            d["last_seen"] = time.time()
+            return d
+    return None
+
+
+def _request_token(request: Request):
+    t = request.headers.get("x-dockly-token") or request.query_params.get("token")
+    if t:
+        return t, "token"
+    c = request.cookies.get(COOKIE)
+    return (c, "cookie") if c else (None, None)
+
+
+def _same_origin(headers) -> bool:
+    origin = headers.get("origin")
+    return not origin or urlparse(origin).netloc == headers.get("host", "")
 
 
 def require_token(request: Request):
-    token = request.headers.get("x-dockly-token") or request.query_params.get("token")
-    if not _token_ok(token):
+    token, source = _request_token(request)
+    dev = authenticate(token, request.scope.get("app"))
+    if not dev:
         raise HTTPException(401, "bad or missing token")
+    # Browsers attach cookies by themselves, so a hostile page could try to ride on one: writes must be same-origin.
+    if source == "cookie" and request.method not in ("GET", "HEAD", "OPTIONS") and not _same_origin(request.headers):
+        raise HTTPException(403, "cross-origin request blocked")
+    return dev
+
+
+# ---------- one-time pairing codes ----------
+PAIR_TTL = 600                                   # a code works once, for 10 minutes
+_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"   # no 0/O/1/I
+pair_codes: dict[str, float] = {}                # code -> expiry (unix time); never written to disk
+
+
+def new_pair_code() -> str:
+    now = time.time()
+    for k in [k for k, e in pair_codes.items() if e < now]:
+        del pair_codes[k]
+    while len(pair_codes) >= 5:
+        pair_codes.pop(next(iter(pair_codes)))
+    code = "".join(secrets.choice(_ALPHABET) for _ in range(8))
+    pair_codes[code] = now + PAIR_TTL
+    return code
+
+
+def device_name(ua: str) -> str:
+    ua = ua or ""
+    dev = "iPhone" if "iPhone" in ua else "iPad" if "iPad" in ua else "Android phone" if "Android" in ua else "Windows PC" if "Windows" in ua else "Mac" if "Macintosh" in ua else "Phone"
+    br = "Edge" if "Edg/" in ua else "Firefox" if "Firefox" in ua else "Chrome" if ("Chrome" in ua or "CriOS" in ua) else "Safari" if "Safari" in ua else "app"
+    return f"{dev} ({br})"
+
+
+def claim_code(code: str, ua: str) -> str | None:
+    """Spend a one-time code. Returns a brand-new device token (the only copy; we keep its hash) or None."""
+    code = "".join(ch for ch in (code or "").upper() if ch.isalnum())
+    exp = pair_codes.pop(code, None)             # removed even when expired: single use, no retries
+    if exp is None or exp < time.time():
+        return None
+    token = secrets.token_urlsafe(32)
+    cfg.add_device(device_name(ua), _hash(token))
+    return token
+
+
+def set_device_cookie(response, token: str):
+    # Server-set, HttpOnly, one year+: survives closing the app/browser and Safari's 7-day cap on script storage.
+    response.set_cookie(COOKIE, token, max_age=COOKIE_MAX_AGE, httponly=True, samesite="lax", path="/")
 
 
 def lan_ip() -> str:
@@ -75,6 +157,7 @@ class RateLimiter:
 
 
 action_limiter = RateLimiter(limit=20, window=10)
+claim_limiter = RateLimiter(limit=10, window=60)   # pairing attempts
 # Holding a volume button fires ~8 requests/second, so repeatable actions get their own, larger budget.
 repeat_limiter = RateLimiter(limit=150, window=10)
 
@@ -243,15 +326,21 @@ def build_id() -> str:
 
 @router.websocket("/ws")
 async def ws_metrics(ws: WebSocket):
-    token = ws.query_params.get("token")
-    if not _token_ok(token):
+    token, source = ws.query_params.get("token"), "token"
+    if not token:
+        token, source = ws.cookies.get(COOKIE), "cookie"
+    dev = authenticate(token, ws.scope.get("app"))
+    if not dev:
         await ws.close(code=4401)
+        return
+    if source == "cookie" and not _same_origin(ws.headers):   # cross-site WebSocket hijacking
+        await ws.close(code=4403)
         return
     await ws.accept()
     # Track real phones (connected to the phone app, not the editor's preview iframe) for the Settings status chip
     me = None
     if ws.scope.get("app") is phone:
-        me = {"ip": ws.client.host if ws.client else "?", "since": time.time()}
+        me = {"ip": ws.client.host if ws.client else "?", "since": time.time(), "device": dev["id"], "name": dev["name"]}
         phones.append(me)
         presence["ever"] = True
     wake = asyncio.Event()
@@ -260,7 +349,7 @@ async def ws_metrics(ws: WebSocket):
     try:
         while True:
             # Re-check every tick so "Rotate token" really disconnects phones that are already connected.
-            if not _token_ok(token):
+            if not authenticate(token, ws.scope.get("app")):   # revoked / rotated -> disconnect
                 await ws.close(code=4401)
                 return
             now = time.monotonic()
@@ -290,6 +379,10 @@ async def ws_metrics(ws: WebSocket):
         if me in phones:
             phones.remove(me)
             presence["last"] = time.time()
+            try:
+                cfg.flush()            # remember "last seen" of paired phones
+            except Exception:
+                pass
 
 
 # ---------- phone app: panel + token API, nothing else ----------
@@ -314,6 +407,39 @@ phone.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="pa
 @phone.get("/")
 def phone_root():
     return RedirectResponse("/panel/")
+
+
+@phone.get("/pair")
+def pair_page(request: Request, code: str = ""):
+    """The QR code opens this: spend the one-time code, remember the phone (cookie + localStorage), open the panel."""
+    if not claim_limiter.allow():
+        raise HTTPException(429, "too many attempts, wait a minute")
+    token = claim_code(code, request.headers.get("user-agent", ""))
+    if not token:
+        return RedirectResponse("/panel/?pair=expired", headers={"Cache-Control": "no-store"})
+    page = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Dockly</title>"
+            "<body style='background:#0b0f17;color:#fff;font:16px system-ui;display:flex;align-items:center;justify-content:center;height:100vh'>Paired. Opening Dockly...<script>"
+            "try{localStorage.setItem('dockly-token'," + json.dumps(token) + ")}catch(e){}location.replace('/panel/')</script>")
+    resp = HTMLResponse(page, headers={"Cache-Control": "no-store"})
+    set_device_cookie(resp, token)
+    return resp
+
+
+@phone.post("/api/pair/claim")
+async def pair_claim(request: Request):
+    """Same as /pair, but for typing the code by hand (iPhone Home Screen app, no camera)."""
+    if not claim_limiter.allow():
+        raise HTTPException(429, "too many attempts, wait a minute")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad request")
+    token = claim_code(str(body.get("code", "")) if isinstance(body, dict) else "", request.headers.get("user-agent", ""))
+    if not token:
+        raise HTTPException(410, "That code was already used or has expired. Show a new one on the PC.")
+    resp = JSONResponse({"ok": True, "token": token}, headers={"Cache-Control": "no-store"})
+    set_device_cookie(resp, token)
+    return resp
 
 
 # ---------- admin app: localhost only + anti drive-by guard ----------
@@ -353,7 +479,8 @@ admin.include_router(router)
 @admin.get("/api/settings")
 def get_settings():
     data = dict(cfg.data)
-    data.pop("token")
+    for k in ("token", "devices", "legacy_phone_token"):   # never leave the PC through the editor
+        data.pop(k, None)
     return data
 
 
@@ -371,7 +498,7 @@ async def put_settings(request: Request):
 
 @admin.get("/api/status")
 def status():
-    return {"phones": [{"ip": p["ip"], "since": p["since"]} for p in phones], "ever_connected": presence["ever"],
+    return {"phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
             "last_seen": presence["last"], "version": __version__,
             "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error}}
 
@@ -379,25 +506,60 @@ def status():
 @admin.get("/api/pair")
 def pair_info():
     port = cfg.data["port"]
-    usb_url = f"http://127.0.0.1:{port}/panel/?token={cfg.data['token']}"
-    wifi_url = f"http://{lan_ip()}:{port}/panel/?token={cfg.data['token']}" if cfg.data["lan_enabled"] else None
-    return {"usb_url": usb_url, "wifi_url": wifi_url, "lan_enabled": cfg.data["lan_enabled"],
+    return {"admin_token": cfg.data["token"],      # only for this PC's own editor (live preview, Test buttons); never in a QR
+            "lan_enabled": cfg.data["lan_enabled"], "lan_ip": lan_ip(), "hostname": socket.gethostname(),
             "port": port, "admin_port": cfg.data["admin_port"]}
 
 
+def _pair_urls(code: str) -> dict:
+    port = cfg.data["port"]
+    lan = cfg.data["lan_enabled"]
+    return {"usb_url": f"http://127.0.0.1:{port}/pair?code={code}",
+            "wifi_url": f"http://{lan_ip()}:{port}/pair?code={code}" if lan else None,
+            # survives the PC getting a new IP (iPhone resolves *.local names through Bonjour)
+            "name_url": f"http://{socket.gethostname()}.local:{port}/pair?code={code}" if lan else None}
+
+
+@admin.post("/api/pair/new")
+def pair_new():
+    """A fresh ONE-TIME code (valid 10 minutes, works once). Scan it, or type it on the phone."""
+    code = new_pair_code()
+    return {"code": code, "display": f"{code[:4]}-{code[4:]}", "expires_in": PAIR_TTL, **_pair_urls(code)}
+
+
 @admin.get("/api/pair/qr.svg")
-def pair_qr():
-    info = pair_info()
-    url = info["wifi_url"] or info["usb_url"]
-    img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=12)
+def pair_qr(code: str = ""):
+    if code not in pair_codes:
+        raise HTTPException(404, "unknown or used code")
+    urls = _pair_urls(code)
+    img = qrcode.make(urls["wifi_url"] or urls["usb_url"], image_factory=qrcode.image.svg.SvgPathImage, box_size=12)
     buf = io.BytesIO()
     img.save(buf)
     return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
+@admin.get("/api/devices")
+def list_devices():
+    online = {p.get("device") for p in phones}
+    out = [{"id": d["id"], "name": d["name"], "created": d["created"], "last_seen": d["last_seen"], "online": d["id"] in online}
+           for d in cfg.data.get("devices", [])]
+    if cfg.data.get("legacy_phone_token", True):
+        out.insert(0, {"id": "legacy", "name": "Original link (reusable, retired by your next pairing)", "created": None,
+                       "last_seen": None, "online": "legacy" in online})
+    return out
+
+
+@admin.delete("/api/devices/{device_id}")
+def delete_device(device_id: str):
+    if not cfg.remove_device(device_id):
+        raise HTTPException(404, "no such device")
+    return {"ok": True}
+
+
 @admin.post("/api/token/rotate")
 def rotate():
     cfg.rotate_token()
+    pair_codes.clear()
     return {"ok": True}
 
 

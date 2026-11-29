@@ -424,20 +424,56 @@
     } catch { toast("Request failed", true); }
   }
 
-  // ---------- connect tab ----------
+  // ---------- connect tab: one-time pairing code + paired devices ----------
+  let codeTimer = null, codeExpires = 0, lastDeviceCount = -1;
+  async function newCode() {
+    clearInterval(codeTimer);
+    try {
+      const c = await (await fetch("/api/pair/new", { method: "POST" })).json();
+      $("#pairCode").textContent = c.display; $("#pairCode").classList.remove("stale");
+      $("#qr").src = "/api/pair/qr.svg?code=" + encodeURIComponent(c.code) + "&t=" + Date.now();
+      $("#usbUrl").value = c.usb_url;
+      $("#wifiUrl").value = c.wifi_url || "Turn on Wi-Fi above, Save, then restart the agent";
+      $("#nameUrl").value = c.name_url || "";
+      $("#nameRow").style.display = c.name_url ? "" : "none";
+      codeExpires = Date.now() + c.expires_in * 1000;
+      const tick = () => {
+        const left = Math.max(0, Math.round((codeExpires - Date.now()) / 1000));
+        $("#pairTimer").textContent = left ? `valid for ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} · works once` : "expired";
+        if (!left) { $("#pairCode").classList.add("stale"); clearInterval(codeTimer); }
+      };
+      tick(); codeTimer = setInterval(tick, 1000);
+    } catch { $("#pairTimer").textContent = "could not create a code"; }
+  }
+  const ago = (t) => { if (!t) return ""; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  async function loadDevices() {
+    try {
+      const list = await (await fetch("/api/devices")).json();
+      $("#deviceList").innerHTML = list.map((d) => `<div class="dev ${d.online ? "online" : ""}"><i></i>
+        <div class="nm"><b>${esc(d.name)}</b><small>${d.online ? "connected now" : d.last_seen ? "last seen " + ago(d.last_seen) : "not used yet"}</small></div>
+        <button data-rm="${esc(d.id)}" class="danger" style="margin:0">Remove</button></div>`).join("") || `<p class="muted">No phone paired yet. Scan the QR or type the code.</p>`;
+      $$("#deviceList [data-rm]").forEach((b) => b.onclick = async () => {
+        if (!confirm("Remove this phone? It will have to pair again.")) return;
+        await fetch("/api/devices/" + encodeURIComponent(b.dataset.rm), { method: "DELETE" }); loadDevices(); toast("Phone removed");
+      });
+      // a new phone paired: the code that was just spent is dead, so show a fresh one
+      if (lastDeviceCount >= 0 && list.length > lastDeviceCount) { toast("📱 Phone paired!"); newCode(); }
+      lastDeviceCount = list.length;
+    } catch {}
+  }
   async function loadPairing() {
     const p = await (await fetch("/api/pair")).json();
-    token = new URL(p.usb_url).searchParams.get("token");
-    $("#usbUrl").value = p.usb_url;
-    $("#wifiUrl").value = p.wifi_url || "Turn on Wi-Fi above, Save, then restart the agent";
-    $("#qr").src = "/api/pair/qr.svg?" + Date.now();
+    token = p.admin_token;            // only for this editor (preview / Test buttons)
     $("#lan").checked = cfg.lan_enabled;
+    await loadDevices(); newCode();
     return p;
   }
+  setInterval(() => { if ($("#tab-connect").classList.contains("on")) loadDevices(); }, 4000);
+  $("#newCode").onclick = newCode;
   $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); toast("Click Save, then restart the agent"); };
   $("#rotate").onclick = async () => {
-    if (!confirm("Rotate token? Every paired phone will need to pair again.")) return;
-    await fetch("/api/token/rotate", { method: "POST" }); await loadPairing(); loadPreview(); toast("Token rotated");
+    if (!confirm("Sign out ALL phones? Each one will have to pair again with a new code.")) return;
+    await fetch("/api/token/rotate", { method: "POST" }); lastDeviceCount = -1; await loadPairing(); loadPreview(); toast("All phones signed out");
   };
   $$("[data-copy]").forEach((b) => b.onclick = async () => {
     const inp = $("#" + b.dataset.copy);
@@ -455,7 +491,7 @@
 
   async function loadPreview() {
     const p = await (await fetch("/api/pair")).json();
-    token = new URL(p.usb_url).searchParams.get("token");
+    token = p.admin_token;
     $("#preview").src = "/panel/?token=" + encodeURIComponent(token) + "&t=" + Date.now();
   }
 
