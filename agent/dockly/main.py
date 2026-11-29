@@ -91,6 +91,37 @@ def get_layout(request: Request):
 
 _snap = {"t": 0.0, "data": None}
 _snap_lock = asyncio.Lock()
+_media = {"t": 0.0, "media": None, "volume": None}
+_media_lock = asyncio.Lock()
+_wakers: set[asyncio.Event] = set()   # one per connected WebSocket: set() = "send an update right now"
+
+
+async def get_media_state():
+    """What's playing + master volume, refreshed at most every 0.2 s and shared by all clients.
+    A slow or hung OS call must never freeze the stream, so each source has its own short timeout."""
+    async with _media_lock:
+        if time.monotonic() - _media["t"] > 0.2:
+            try:
+                _media["media"] = await asyncio.wait_for(nowplaying.current(), 1.5)
+            except asyncio.TimeoutError:
+                _media["media"] = None
+            try:
+                _media["volume"] = await asyncio.wait_for(asyncio.to_thread(volume.get), 1.5)
+            except asyncio.TimeoutError:
+                _media["volume"] = None
+            _media["t"] = time.monotonic()
+        return _media["media"], _media["volume"]
+
+
+def after_command(delay: float = 0.3):
+    """After a play/skip/seek/volume command: let the player update, then push fresh state to every phone at once
+    (instead of waiting for the next 1 s tick)."""
+    async def _go():
+        await asyncio.sleep(delay)
+        _media["t"] = 0.0
+        for ev in list(_wakers):
+            ev.set()
+    asyncio.get_running_loop().create_task(_go())
 
 
 async def get_snapshot():
@@ -100,15 +131,7 @@ async def get_snapshot():
     async with _snap_lock:
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
-            # A slow/hung OS call must never freeze the whole stream: each optional source gets a short timeout.
-            try:
-                data["media"] = await asyncio.wait_for(nowplaying.current(), 2.0)  # what's playing (None if nothing)
-            except asyncio.TimeoutError:
-                data["media"] = None
-            try:
-                data["volume"] = await asyncio.wait_for(asyncio.to_thread(volume.get), 2.0)  # {"level","muted"} or None
-            except asyncio.TimeoutError:
-                data["volume"] = None
+            data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
             _snap["data"], _snap["t"] = data, time.monotonic()
         return _snap["data"]
 
@@ -144,6 +167,7 @@ async def post_action(action_id: str, request: Request):
     try:
         if action.get("kind") == "media" and action.get("value") in TRANSPORT:
             await _transport(action["value"])
+            after_command()
         else:
             await asyncio.to_thread(run_action, action)
     except Exception as e:
@@ -159,7 +183,9 @@ async def post_media(cmd: str, request: Request, pos: float | None = None):
         raise HTTPException(400, "unknown media command")
     if not media_limiter.allow():
         raise HTTPException(429, "too many requests")
-    return {"ok": await _transport(cmd, pos)}
+    ok = await _transport(cmd, pos)
+    after_command()
+    return {"ok": ok}
 
 
 @router.post("/api/volume")
@@ -176,6 +202,7 @@ async def post_volume(request: Request, level: float | None = None, mute: str | 
     if mute is not None:
         ok = await asyncio.to_thread(volume.set_mute, {"on": True, "off": False}.get(mute)) and ok
     _snap["t"] = 0.0  # next sample reflects the change immediately
+    after_command(0.05)
     return {"ok": ok}
 
 
@@ -186,6 +213,14 @@ def now_playing_art(request: Request, id: int = 0):
     if not data:
         raise HTTPException(404, "no cover")
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _media_sig(m, vol):
+    """What a phone needs to redraw: ignores the position (phones extrapolate it themselves)."""
+    if not m:
+        return ("none", (vol or {}).get("level"), (vol or {}).get("muted"))
+    return (m["title"], m["artist"], m["playing"], m["duration"], m["art"], m["can_next"], m["can_prev"], m["can_seek"],
+            m.get("shuffle"), m.get("repeat"), (vol or {}).get("level"), (vol or {}).get("muted"))
 
 
 phones: list[dict] = []                      # phones currently connected over WebSocket
@@ -219,18 +254,39 @@ async def ws_metrics(ws: WebSocket):
         me = {"ip": ws.client.host if ws.client else "?", "since": time.time()}
         phones.append(me)
         presence["ever"] = True
+    wake = asyncio.Event()
+    _wakers.add(wake)
+    last_full, last_sig, last_pos, last_pos_at = 0.0, None, 0.0, 0.0
     try:
         while True:
             # Re-check every tick so "Rotate token" really disconnects phones that are already connected.
             if not _token_ok(token):
                 await ws.close(code=4401)
                 return
-            # v = layout version (phone re-fetches layout when it changes), build = panel code version (phone reloads)
-            await ws.send_json({"type": "metrics", "data": await get_snapshot(), "v": cfg.version, "build": build_id()})
-            await asyncio.sleep(1)
+            now = time.monotonic()
+            if now - last_full >= 1.0:
+                # v = layout version (phone re-fetches layout when it changes), build = panel code version (phone reloads)
+                data = await get_snapshot()
+                await ws.send_json({"type": "metrics", "data": data, "v": cfg.version, "build": build_id()})
+                m = data.get("media")
+                last_full, last_sig, last_pos, last_pos_at = now, _media_sig(m, data.get("volume")), (m or {}).get("position", 0.0), now
+            else:
+                # quick path (4 Hz): push only when the track, play state, volume... changed, or the position jumped
+                m, vol = await get_media_state()
+                sig = _media_sig(m, vol)
+                expected = last_pos + ((now - last_pos_at) if m and m.get("playing") else 0.0)
+                if sig != last_sig or (m and abs(m["position"] - expected) > 1.8):
+                    await ws.send_json({"type": "media", "media": m, "volume": vol})
+                    last_sig, last_pos, last_pos_at = sig, (m or {}).get("position", 0.0), now
+            try:
+                await asyncio.wait_for(wake.wait(), 0.25)
+            except asyncio.TimeoutError:
+                pass
+            wake.clear()
     except (WebSocketDisconnect, RuntimeError):
         pass
     finally:
+        _wakers.discard(wake)
         if me in phones:
             phones.remove(me)
             presence["last"] = time.time()

@@ -19,20 +19,12 @@
       back15: '<svg class="sk" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 3.5V7h3.5"/><text x="12" y="15.2" font-size="7.4" font-weight="700" text-anchor="middle">15</text></svg>',
       fwd15: '<svg class="sk" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M20 3.5V7h-3.5"/><text x="12" y="15.2" font-size="7.4" font-weight="700" text-anchor="middle">15</text></svg>',
     };
-    /** Previous / Next: use the player's own track skip when it has one; otherwise (e.g. a single YouTube video)
-     *  turn the button into "-15 s" / "+15 s" so every button always does something. */
-    function transport(prevB, nextB, m) {
-      const set = (b, role) => {
-        if (!b) return;
-        const ok = role === "prev" ? m.can_prev : m.can_next;
-        const mode = ok !== false ? "track" : m.can_seek !== false && m.duration ? "skip" : "hide";
-        if (b.dataset.mode === mode) return;
-        b.dataset.mode = mode;
-        b.style.display = mode === "hide" ? "none" : "";
-        if (mode === "skip") { b.dataset.skip = role === "prev" ? "-15" : "15"; b.innerHTML = role === "prev" ? ICON.back15 : ICON.fwd15; b.title = role === "prev" ? "Back 15 s" : "Forward 15 s"; }
-        else { delete b.dataset.skip; b.innerHTML = ICON[role]; b.title = role === "prev" ? "Previous" : "Next"; }
-      };
-      set(prevB, "prev"); set(nextB, "next");
+    /** Replay a one-shot CSS animation class (a-pop, a-nudgeL...) on an element. */
+    function anim(el, name) {
+      if (!el) return;
+      const cls = 'a-' + name;
+      el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+      el.addEventListener('animationend', () => el.classList.remove(cls), { once: true });
     }
     const skipOf = (b) => (b.dataset.skip ? Number(b.dataset.skip) : null);
     /** Drag or tap a progress bar to seek. onMove(ratio) while the finger is down, onCommit(ratio) on release. */
@@ -45,7 +37,7 @@
       track.addEventListener("pointercancel", () => { active = false; });
     }
     const appIcon = (app) => { const a = String(app || "").toLowerCase(); return a.includes("spotify") ? "ic:spotify" : /brave|chrome|edge|firefox|opera|vivaldi/.test(a) ? "ic:chrome" : ""; };
-    return { ICON, transport, skipOf, scrub, appIcon };
+    return { ICON, anim, skipOf, scrub, appIcon };
   })();
 
   const fmtBytes = (b) => {
@@ -233,7 +225,7 @@
         el.addEventListener("pointerdown", async (e) => {
           if (e.button > 0) return;
           holding = true; const mine = ++token;
-          el.classList.add("hold"); ripple(e);
+          el.classList.add("hold"); tapAnim(); ripple(e);
           if (navigator.vibrate) navigator.vibrate(8);
           const ok = await ctx.runAction(o.action);
           if (!ok) { flash(false); stop(); return; }
@@ -249,9 +241,10 @@
         return () => { stop(); window.removeEventListener("blur", stop); };
       }
 
+      const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
       el.addEventListener("click", async (e) => {
         if (navigator.vibrate) navigator.vibrate(15);
-        ripple(e);
+        tapAnim(); ripple(e);
         flash(await ctx.runAction(o.action));
       });
     },
@@ -417,27 +410,41 @@
     },
   };
 
-  // ---------- What's Playing + Media Control (cover, app icon, title, progress you can drag, working controls) ----------
+  // ---------- What's Playing + What's Playing & Volume ----------
+  // Priority on a small card: 1) title + play/pause  2) previous / next  3) progress (drag to seek)  4) cover
+  // 5) -15 s / +15 s  6) mute  - the less important controls hide first when the card is narrow (see fit()).
   const MU = window.DOCKLY_MEDIA_UI;
   const IC = {
-    prev: MU.ICON.prev, next: MU.ICON.next,
+    prev: MU.ICON.prev, next: MU.ICON.next, back15: MU.ICON.back15, fwd15: MU.ICON.fwd15,
     play: '<svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c4 0 5 10 9 10h5M3 17h3c1.5 0 2.5-1.2 3.4-2.6M14.6 9.6C15.5 8.2 16.5 7 18 7h2"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
     repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
-    volLow: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9.5q2.5 2.5 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    volHigh: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 9q3 3 0 6M18 6.5q5 5.5 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
-    muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    volLow: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wv" d="M16 9.5q2.5 2.5 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    volHigh: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wv" d="M15 9q3 3 0 6M18 6.5q5 5.5 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wv" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   };
+  const speakerIcon = (vol) => (vol.muted ? IC.muted : vol.level < 40 ? IC.volLow : IC.volHigh);
   const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  /** Shared behaviour for both player cards. `ctlSel` = the controls container (".np-ctl" or ".mc-ctl"). */
-  function bindPlayer(el, ctx, ctlSel) {
+  // Every control on both cards: previous / next ALWAYS there (the agent falls back to the media key when the
+  // player has no track skip), +-15 s for fast-forward, big play/pause, mute.
+  const controls = (extra = "") => `
+    ${extra}<button data-c="prev" class="k-prev" aria-label="Previous">${IC.prev}</button>
+    <button data-c="back" class="k-skip" aria-label="Back 15 seconds">${IC.back15}</button>
+    <button data-c="playpause" class="pp" aria-label="Play / pause">${IC.play}</button>
+    <button data-c="fwd" class="k-skip" aria-label="Forward 15 seconds">${IC.fwd15}</button>
+    <button data-c="next" class="k-next" aria-label="Next">${IC.next}</button>`;
+
+  /** Shared behaviour for both cards. `ctl` = the controls container selector. */
+  function bindPlayer(el, ctx, ctl) {
     const q = (s) => el.querySelector(s);
-    el._np = null;
+    el._np = null; el._pend = null; el._seekHold = null;
+    const now = () => performance.now();
     const pos = () => {
       const s = el._np; if (!s) return 0;
-      if (s.scrub != null) return s.scrub * s.duration;                       // finger on the bar
-      const p = s.position + (s.playing ? (performance.now() - s.at) / 1000 : 0);
+      if (s.scrub != null) return s.scrub * s.duration;                          // finger on the bar
+      const p = s.position + (s.playing ? (now() - s.at) / 1000 : 0);
       return s.duration ? Math.min(p, s.duration) : p;
     };
     const draw = () => {
@@ -446,77 +453,98 @@
       q(".np-track i").style.width = s.duration ? `${Math.min(100, (pos() / s.duration) * 100)}%` : "0%";
     };
     const iv = setInterval(draw, 250);
-    const seekTo = (sec) => { // jump (tap on the bar, drag release, or the +-15 s buttons)
+    const seekTo = (sec) => {                                                       // tap/drag on the bar, or +-15 s
       const s = el._np; if (!s || !s.duration) return;
-      sec = Math.max(0, Math.min(s.duration, sec));
-      el._np = { ...s, position: sec, at: performance.now(), scrub: null }; draw();
-      ctx.media("seek", Math.round(sec));
+      sec = clamp(sec, 0, s.duration);
+      el._np = { ...s, position: sec, at: now(), scrub: null }; el._seekHold = { pos: sec, until: now() + 1300 };
+      draw(); ctx.media("seek", Math.round(sec));
     };
-    q(ctlSel).querySelectorAll("button[data-c]").forEach((b) => b.addEventListener("click", () => {
+    // fit(): decide what is shown from the card's real size. Narrow card -> only the important controls.
+    const fit = () => { const w = el.clientWidth; el.classList.toggle("w-xs", w < 300); el.classList.toggle("w-sm", w >= 300 && w < 480); el.classList.toggle("w-md", w >= 480); };
+    let ro = null; if (window.ResizeObserver) { ro = new ResizeObserver(fit); ro.observe(el); } fit();
+
+    q(ctl).addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-c]"); if (!b) return;
       if (navigator.vibrate) navigator.vibrate(10);
-      const c = b.dataset.c, skip = MU.skipOf(b);
-      if (skip != null) return seekTo(pos() + skip);                           // player has no previous/next: skip 15 s instead
-      if (c === "playpause" && el._np) { el._np = { ...el._np, position: pos(), at: performance.now(), playing: !el._np.playing }; el.classList.toggle("paused", !el._np.playing); }
-      ctx.media(c);
-    }));
+      const c = b.dataset.c;
+      if (c === "playpause") {
+        const s = el._np, playing = s ? !s.playing : true;
+        if (s) el._np = { ...s, position: pos(), at: now(), playing };
+        el._pend = { val: playing, until: now() + 1500 };                          // don't let a stale server update flip it back
+        el.classList.toggle("paused", !playing); MU.anim(b, "pop"); ctx.media("playpause");
+      } else if (c === "prev" || c === "next") { MU.anim(b, c === "prev" ? "nudgeL" : "nudgeR"); ctx.media(c); }
+      else if (c === "back" || c === "fwd") { MU.anim(b, c === "back" ? "spinL" : "spinR"); seekTo(pos() + (c === "back" ? -15 : 15)); }
+      else if (c === "shuffle" || c === "repeat") { b.classList.toggle("on"); MU.anim(b, "pop"); ctx.media(c); }
+    });
     MU.scrub(q(".np-track"), () => el._np && el._np.duration,
       (ratio) => { el._np.scrub = ratio; draw(); }, (ratio) => seekTo(ratio * el._np.duration));
 
     return {
-      cleanup: () => clearInterval(iv),
+      cleanup: () => { clearInterval(iv); if (ro) ro.disconnect(); },
       none() {
         el.classList.add("idle", "paused"); el._np = null;
         q(".np-t").textContent = "Nothing playing"; q(".np-a").textContent = "Play something on your PC";
         q(".np-art").style.backgroundImage = ""; q(".np-art").textContent = "♪"; el.style.setProperty("--art", "none"); el._art = undefined;
         const ai = q(".np-appic"); if (ai) ai.innerHTML = "";
-        q(ctlSel).querySelectorAll('button[data-c="prev"],button[data-c="next"]').forEach((b) => { b.style.display = "none"; delete b.dataset.mode; }); // mode reset so they come back with the next track
+        q(".cur").textContent = "0:00"; q(".dur").textContent = "0:00"; q(".np-track i").style.width = "0%";
       },
       show(md) {
-        el.classList.remove("idle"); el.classList.toggle("paused", !md.playing);
+        el.classList.remove("idle");
+        const t = now();
+        let playing = md.playing, position = md.position;
+        if (el._pend && t < el._pend.until) playing = el._pend.val;                  // our tap wins for a moment
+        if (el._seekHold && t < el._seekHold.until && Math.abs(md.position - el._seekHold.pos) > 2) position = el._seekHold.pos;
+        el.classList.toggle("paused", !playing);
         const keepScrub = el._np && el._np.scrub != null ? el._np.scrub : null;
-        el._np = { position: md.position, duration: md.duration, playing: md.playing, at: performance.now(), scrub: keepScrub };
-        MU.transport(q(`${ctlSel} [data-c="prev"]`), q(`${ctlSel} [data-c="next"]`), md);
-        q(".np-t").textContent = md.title; q(".np-a").textContent = [md.artist, md.album].filter(Boolean)[0] || "";
+        el._np = { position, duration: md.duration, playing, at: t, scrub: keepScrub };
+        const canSeek = md.can_seek !== false && md.duration > 0;
+        el.classList.toggle("no-seek", !canSeek);
+        q(".np-t").textContent = md.title; q(".np-a").textContent = md.artist || md.album || "";
         const ai = q(".np-appic"), key = MU.appIcon(md.app);
-        if (ai) { ai.innerHTML = key ? window.DOCKLY_ICON(key) : ""; }
-        if (el._art !== md.art) { // cover changed
+        if (ai) ai.innerHTML = key ? window.DOCKLY_ICON(key) : "";
+        if (el._art !== md.art) {                                                    // cover changed
           el._art = md.art;
           const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art) : "";
           q(".np-art").style.backgroundImage = url ? `url("${url}")` : ""; q(".np-art").textContent = url ? "" : "♪";
           el.style.setProperty("--art", url ? `url("${url}")` : "none");
+          MU.anim(q(".np-art"), "pop");
         }
+        draw();
       },
     };
   }
 
+  // ----- What's Playing: the compact card (title, progress, every control, mute) -----
   W.nowplaying = {
-    title: "What's Playing", icon: "🎵", size: { w: 6, h: 2 },
+    title: "What's Playing", icon: "🎵", size: { w: 8, h: 2 }, live: true,
     mount(el, o, ctx) {
       el.classList.add("np", "idle", "paused");
       el.dataset.player = "1"; // panel.js hides the island on pages that have a player card
       el.innerHTML = `<div class="np-in"><div class="np-art">♪</div><div class="np-main">
-        <div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
-        <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div>
+        <div class="np-line"><span class="np-appic"></span><span class="np-t">Nothing playing</span><span class="np-a"></span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
-        <div class="np-ctl">
-          <button data-c="prev" aria-label="Previous">${IC.prev}</button>
-          <button data-c="playpause" class="pp" aria-label="Play / pause">${IC.play}</button>
-          <button data-c="next" aria-label="Next">${IC.next}</button>
-        </div></div></div>`;
+        <div class="np-ctl">${controls('<button data-c="mute" class="k-mute" aria-label="Mute">' + IC.volHigh + "</button>")}</div></div></div>`;
       const p = bindPlayer(el, ctx, ".np-ctl");
       el._player = p;
+      el.querySelector('[data-c="mute"]').addEventListener("click", (e) => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
+        el.classList.toggle("vmuted", nowMuted); b.innerHTML = nowMuted ? IC.muted : IC.volHigh; MU.anim(b, "pop"); ctx.volume({ mute: "toggle" });
+      });
       return p.cleanup;
     },
     update(m, el) {
-      const md = m.media;
+      const md = m.media, vol = m.volume, mb = el.querySelector('[data-c="mute"]');
+      mb.style.display = vol ? "" : "none";
+      if (vol) { el.classList.toggle("vmuted", vol.muted); const ic = speakerIcon(vol); if (mb._ic !== ic) { mb._ic = ic; mb.innerHTML = ic; } }
       if (!md) return el._player.none();
-      el.querySelector(".np-app").textContent = md.app || "What's playing";
       el._player.show(md);
     },
   };
 
+  // ----- What's Playing + Volume: same card with room for the volume slider, shuffle and repeat -----
   W.mediacontrol = {
-    title: "What's Playing + Volume", icon: "🎚️", size: { w: 6, h: 3 },
+    title: "What's Playing + Volume", icon: "🎚️", size: { w: 8, h: 4 }, live: true,
     mount(el, o, ctx) {
       el.classList.add("np", "mc", "idle", "paused");
       el.dataset.player = "1";
@@ -525,13 +553,8 @@
           <div class="np-main"><div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
             <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div></div></div>
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
-        <div class="mc-ctl">
-          <button data-c="shuffle" class="sm" aria-label="Shuffle">${IC.shuffle}</button>
-          <button data-c="prev" aria-label="Previous">${IC.prev}</button>
-          <button data-c="playpause" class="pp" aria-label="Play / pause">${IC.play}</button>
-          <button data-c="next" aria-label="Next">${IC.next}</button>
-          <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button>
-        </div>
+        <div class="mc-ctl">${controls('<button data-c="shuffle" class="sm" aria-label="Shuffle">' + IC.shuffle + "</button>")}
+          <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button></div>
         <div class="mc-vol"><button class="mute" aria-label="Mute">${IC.volHigh}</button><input type="range" min="0" max="100" value="50" aria-label="Volume" data-noswipe /><span class="pct">50</span></div>
       </div>`;
       const q = (s) => el.querySelector(s);
@@ -545,7 +568,12 @@
         const t = performance.now(); if (t - lastSend > 90) { lastSend = t; ctx.volume({ level: +slider.value }); }
         clearTimeout(hold); hold = setTimeout(() => { dragging = false; ctx.volume({ level: +slider.value }); }, 350);
       });
-      q(".mute").addEventListener("click", () => { if (navigator.vibrate) navigator.vibrate(10); ctx.volume({ mute: "toggle" }); });
+      q(".mute").addEventListener("click", (e) => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
+        el.classList.toggle("vmuted", nowMuted); b.innerHTML = nowMuted ? IC.muted : IC.volHigh; pct.textContent = nowMuted ? "mute" : slider.value;
+        MU.anim(b, "pop"); ctx.volume({ mute: "toggle" });
+      });
       el._vol = { slider, pct, isDragging: () => dragging };
       return () => { p.cleanup(); clearTimeout(hold); };
     },
@@ -554,7 +582,7 @@
       q(".mc-vol").style.display = vol ? "" : "none";
       if (vol && !el._vol.isDragging()) {
         el._vol.slider.value = vol.level; el._vol.pct.textContent = vol.muted ? "mute" : vol.level;
-        q(".mute").innerHTML = vol.muted ? IC.muted : vol.level < 40 ? IC.volLow : IC.volHigh;
+        const mb = q(".mute"), ic = speakerIcon(vol); if (mb._ic !== ic) { mb._ic = ic; mb.innerHTML = ic; }
         el.classList.toggle("vmuted", vol.muted); el._vol.slider.style.setProperty("--fill", vol.level + "%");
       }
       const sh = q('[data-c="shuffle"]'), rp = q('[data-c="repeat"]');

@@ -165,7 +165,7 @@ body[data-card="outline"] .card { background: rgba(0, 0, 0, .18); border: 1.5px 
 .card.btn { padding: 6px 6px 5px; justify-content: center; }
 body.nolabels .btn .name { display: none; }
 body.nolabels .card.btn { padding: 5px; }
-.btn .icon { flex: 0 1 72%; min-height: 0; width: auto; height: auto; aspect-ratio: 1 / 1; max-width: 80%; align-self: center; /* ~66% of the card: a little smaller than before */
+.btn .icon { flex: 0 1 58%; min-height: 0; max-height: calc(var(--vh, 1vh) * 17); width: auto; height: auto; aspect-ratio: 1 / 1; max-width: 70%; align-self: center; /* ~66% of the card: a little smaller than before */
   border-radius: 0; background: none; box-shadow: none; font-size: inherit; transition: transform .15s; }
 .btn .name { flex: none; margin-top: 3px; font-size: clamp(10px, calc(var(--vh, 1vh) * 2.6), 14px); line-height: 1.15; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .btn.nolabel .name { display: none; }
@@ -353,3 +353,83 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 }
 
 @media (prefers-reduced-motion: reduce) { body::before, .card, .grid { animation: none !important; } }
+
+
+/* ======================= animations (one-shot classes, replayed from JS) ======================= */
+@keyframes kPop { 0% { transform: scale(.7); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes kNudgeR { 0% { transform: translateX(0); } 40% { transform: translateX(10px); } 70% { transform: translateX(-3px); } 100% { transform: none; } }
+@keyframes kNudgeL { 0% { transform: translateX(0); } 40% { transform: translateX(-10px); } 70% { transform: translateX(3px); } 100% { transform: none; } }
+@keyframes kSpinL { to { transform: rotate(-360deg); } }
+@keyframes kSpinR { to { transform: rotate(360deg); } }
+@keyframes kWobble { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-14deg); } 45% { transform: rotate(11deg); } 70% { transform: rotate(-6deg); } }
+@keyframes kBounce { 0% { transform: translateY(0); } 35% { transform: translateY(8px) scale(.92); } 65% { transform: translateY(-6px); } 100% { transform: none; } }
+@keyframes kPulse { 0% { transform: scale(1); } 30% { transform: scale(1.22); } 60% { transform: scale(.94); } 100% { transform: scale(1); } }
+@keyframes kBreathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+@keyframes kWave { 0% { opacity: 0; transform: translateX(-5px); } 100% { opacity: 1; transform: none; } }
+.a-pop { animation: kPop .42s cubic-bezier(.2, 1.5, .4, 1); }
+.a-nudgeR svg { animation: kNudgeR .42s ease; } .a-nudgeL svg { animation: kNudgeL .42s ease; }
+.a-spinL svg { animation: kSpinL .55s cubic-bezier(.3, .8, .3, 1); } .a-spinR svg { animation: kSpinR .55s cubic-bezier(.3, .8, .3, 1); }
+.wv { animation: kWave .45s ease-out; }
+.pp svg { animation: kPop .34s cubic-bezier(.2, 1.5, .4, 1); }
+
+/* every deck icon: gentle idle breathing + a tap animation that fits what the icon is */
+.btn .app-ic { animation: kBreathe 5s ease-in-out infinite; animation-delay: calc(var(--i, 0) * -.45s); }
+.btn.tap .app-ic { animation: kPop .5s cubic-bezier(.2, 1.5, .4, 1); }
+.btn.tap .app-ic[data-ic="next"], .btn.tap .app-ic[data-ic="run"] { animation: kNudgeR .5s ease; }
+.btn.tap .app-ic[data-ic="prev"] { animation: kNudgeL .5s ease; }
+.btn.tap .app-ic[data-ic="volup"], .btn.tap .app-ic[data-ic="voldown"], .btn.tap .app-ic[data-ic="chart"], .btn.tap .app-ic[data-ic="playpause"] { animation: kPulse .45s ease; }
+.btn.tap .app-ic[data-ic="mute"], .btn.tap .app-ic[data-ic="search"], .btn.tap .app-ic[data-ic="gmail"], .btn.tap .app-ic[data-ic="docs"], .btn.tap .app-ic[data-ic="notion"] { animation: kWobble .55s ease; }
+.btn.tap .app-ic[data-ic="lock"], .btn.tap .app-ic[data-ic="save"], .btn.tap .app-ic[data-ic="folder"], .btn.tap .app-ic[data-ic="calendar"] { animation: kBounce .55s ease; }
+.btn.tap .app-ic[data-ic="gear"], .btn.tap .app-ic[data-ic="moon"], .btn.tap .app-ic[data-ic="chrome"], .btn.tap .app-ic[data-ic="globe"], .btn.tap .app-ic[data-ic="drive"] { animation: kSpinR .7s cubic-bezier(.3, .8, .3, 1); }
+
+/* ======================= player v2: bigger touch targets, clear priority ======================= */
+.np .np-in { gap: 12px; padding: 10px 14px; }
+.np .np-art { max-height: 92px; }
+.np .np-main { gap: 3px; min-width: 0; justify-content: center; }
+.np .np-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.np .np-line .np-t { flex: 0 1 auto; font-size: clamp(14px, calc(var(--vh, 1vh) * 4.6), 22px); font-weight: 750; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np .np-line .np-a { flex: 1 1 0; min-width: 0; font-size: clamp(11px, calc(var(--vh, 1vh) * 3), 16px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np .np-line .np-appic { align-self: center; } .np .np-line .eq { align-self: center; margin-left: auto; }
+.np .np-bar { margin-top: 2px; }
+.np-ctl, .mc-ctl { display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.6vw, 16px); }
+.np-ctl button, .mc-ctl button { position: relative; flex: none; width: 40px; height: 38px; border: none; background: transparent; padding: 0; color: var(--text); border-radius: 12px;
+  display: flex; align-items: center; justify-content: center; transition: transform .12s, background .2s; -webkit-tap-highlight-color: transparent; }
+.np-ctl button:active, .mc-ctl button:active { transform: scale(.82); background: rgba(255, 255, 255, .12); }
+.np-ctl svg, .mc-ctl svg { width: 24px; height: 24px; fill: currentColor; }
+.np-ctl .k-mute svg { width: 21px; height: 21px; } .np-ctl .k-mute, .mc-ctl .sm { color: var(--muted); } .np.vmuted .k-mute { color: var(--bad); }
+.np-ctl .pp, .mc-ctl .pp { width: 48px; height: 48px; border-radius: 50%; background: #fff; color: #000; box-shadow: 0 6px 16px rgba(0, 0, 0, .4); }
+.np-ctl .pp:active, .mc-ctl .pp:active { background: #e3e3e3; }
+.np-ctl .pp svg, .mc-ctl .pp svg { fill: #000; width: 26px; height: 26px; }
+.np-ctl .i-pause, .mc-ctl .i-pause { display: block; } .np-ctl .i-play, .mc-ctl .i-play { display: none; }
+.np.paused .np-ctl .i-pause, .mc.paused .mc-ctl .i-pause { display: none; } .np.paused .np-ctl .i-play, .mc.paused .mc-ctl .i-play { display: block; }
+.np.no-seek .k-skip { display: none; }
+/* priority: a narrow card drops the least important controls first (mute, then +-15 s); previous/play/next always stay */
+.np.w-xs .k-skip, .np.w-xs .k-mute { display: none; } .np.w-sm .k-skip { display: none; }
+.np .np-track { height: 28px; }
+.np.idle .np-ctl, .np.idle .mc-ctl { opacity: .5; }
+@media (max-height: 440px) and (orientation: landscape) {
+  .np .np-in { padding: 7px 10px; gap: 10px; } .np .np-art { max-height: 74px; }
+  .np-ctl button, .mc-ctl button { width: 38px; height: 32px; } .np-ctl .pp, .mc-ctl .pp { width: 40px; height: 40px; } .np-ctl .pp svg, .mc-ctl .pp svg { width: 22px; height: 22px; }
+  .np .np-track { height: 22px; } .np .np-bar { margin-top: 0; }
+}
+
+/* island: mini play button in the pill, five-button control row */
+.isl-compact { padding: 0 5px 0 7px; gap: 7px; }
+.isl-mini { flex: none; width: 27px; height: 27px; border-radius: 50%; border: none; background: #fff; color: #000; padding: 0; display: flex; align-items: center; justify-content: center; }
+.isl-mini svg { width: 14px; height: 14px; fill: #000; } .isl-mini:active { transform: scale(.85); }
+.isl-mini .i-pause { display: block; } .isl-mini .i-play { display: none; } .island.paused .isl-mini .i-pause { display: none; } .island.paused .isl-mini .i-play { display: block; }
+.isl-ctl { gap: 12px; } .isl-ctl button { width: 42px; } .isl-ctl .pp { width: 46px; height: 46px; border-radius: 50%; background: #fff; box-shadow: 0 4px 14px rgba(255, 255, 255, .15); }
+.isl-ctl .pp svg { fill: #000; width: 26px; height: 26px; }
+.island.no-seek [data-c="back"], .island.no-seek [data-c="fwd"] { display: none; }
+.island.open { height: 184px; } .island.open.novol { height: 144px; }
+.island .isl-vol .mute { color: #fff; } .island.vmuted .isl-vol .mute { color: var(--bad); }
+.island .isl-vol .x, .island .isl-vol .w1 { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) { .btn .app-ic, .wv, .pp svg, .eq i, .weather .wx-art { animation: none !important; } }
+
+/* ======================= button names: always readable (this block wins over the older .name rules) ======================= */
+.card.btn .name { flex: none; margin-top: 4px; max-width: 100%; font-size: clamp(11.5px, calc(var(--vh, 1vh) * 3.4), 16px); font-weight: 650; line-height: 1.15; letter-spacing: .005em;
+  color: rgba(255, 255, 255, .95); text-shadow: 0 1px 6px rgba(0, 0, 0, .55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.btn { padding: 6px 5px 5px; }
+@media (max-height: 440px) and (orientation: landscape) { .card.btn { padding: 5px 4px 4px; } .card.btn .name { font-size: 11.5px; margin-top: 3px; } }
+body.portrait .card.btn .name { font-size: 11.5px; }

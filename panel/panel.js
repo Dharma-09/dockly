@@ -238,6 +238,13 @@
     ws.onopen = () => { setStatus("live", "ok"); window.dispatchEvent(new CustomEvent("dockly-ws", { detail: true })); refreshLayout(); }; // catch edits made while we were disconnected
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.type === "media") { // quick update (4x/s when something changed): redraw only the player UI
+        if (!lastMetrics) return;
+        lastMetrics.media = msg.media; lastMetrics.volume = msg.volume;
+        if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.media, msg.volume);
+        for (const m of mounted) if (m.def.live) { try { m.def.update(lastMetrics, m.el); } catch (e) { console.error(e); } }
+        return;
+      }
       if (msg.type !== "metrics") return;
       if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
       if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }

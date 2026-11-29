@@ -81,9 +81,9 @@
     const name = typeof icon === "string" && icon.startsWith("ic:") ? icon.slice(3) : null;
     let def = name && ICONS[name];
     if (typeof def === "function") def = def();
-    if (def) return `<span class="app-ic">${def.tint ? def.svg.split(W).join(def.tint) : def.svg}</span>`;
+    if (def) return `<span class="app-ic" data-ic="${name}">${def.tint ? def.svg.split(W).join(def.tint) : def.svg}</span>`;
     // emoji / short text: shown big on its own, no tile
-    return `<span class="app-ic emoji"><b>${escA(icon || "▶")}</b></span>`;
+    return `<span class="app-ic emoji" data-ic="emoji"><b>${escA(icon || "▶")}</b></span>`;
   };
   window.DOCKLY_ICON_LIST = Object.entries(ICONS).map(([key, v]) => {
     const d = typeof v === "function" ? v() : v;
