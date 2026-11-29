@@ -19,30 +19,26 @@ DEFAULT_CONFIG = {
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
+    # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
+    # big clock + weather + focus timer + What's Playing + Lock / Sleep (12 x 6 grid, same skeleton as every template).
     "pages": [
         {
             "name": "Main",
             "widgets": [
-                {"id": "w1", "type": "clock",   "x": 0,  "y": 0, "w": 4, "h": 2, "opts": {}},
-                {"id": "w2", "type": "cpu",     "x": 4,  "y": 0, "w": 4, "h": 2, "opts": {}},
-                {"id": "w3", "type": "ram",     "x": 8,  "y": 0, "w": 4, "h": 2, "opts": {}},
-                {"id": "w4", "type": "net",     "x": 0,  "y": 2, "w": 4, "h": 2, "opts": {}},
-                {"id": "w5", "type": "disk",    "x": 4,  "y": 2, "w": 4, "h": 2, "opts": {}},
-                {"id": "w6", "type": "weather", "x": 8,  "y": 2, "w": 4, "h": 2,
+                {"id": "w1", "type": "clock", "x": 0, "y": 0, "w": 8, "h": 4, "opts": {"seconds": True}},
+                {"id": "w2", "type": "weather", "x": 8, "y": 0, "w": 4, "h": 2,
                  "opts": {"lat": 51.51, "lon": -0.13, "city": "London"}},
-                {"id": "w7", "type": "button",  "x": 0,  "y": 4, "w": 2, "h": 2, "opts": {"action": "a1"}},
-                {"id": "w8", "type": "button",  "x": 2,  "y": 4, "w": 2, "h": 2, "opts": {"action": "a2"}},
-                {"id": "w9", "type": "button",  "x": 4,  "y": 4, "w": 2, "h": 2, "opts": {"action": "a3"}},
-                {"id": "w10", "type": "processes", "x": 6, "y": 4, "w": 3, "h": 2, "opts": {}},
-                {"id": "w11", "type": "timer",  "x": 9,  "y": 4, "w": 3, "h": 2, "opts": {"minutes": 25}},
+                {"id": "w3", "type": "timer", "x": 8, "y": 2, "w": 4, "h": 2, "opts": {"minutes": 25}},
+                {"id": "w4", "type": "nowplaying", "x": 0, "y": 4, "w": 8, "h": 2, "opts": {}},
+                {"id": "w5", "type": "button", "x": 8, "y": 4, "w": 2, "h": 2, "opts": {"action": "sys-lock"}},
+                {"id": "w6", "type": "button", "x": 10, "y": 4, "w": 2, "h": 2, "opts": {"action": "sys-sleep"}},
             ],
         }
     ],
     # Actions live ONLY on the PC. The phone just sends an action id.
     "actions": {
-        "a1": {"label": "GitHub", "icon": "🌐", "kind": "url", "value": "https://github.com"},
-        "a2": {"label": "Play/Pause", "icon": "⏯️", "kind": "media", "value": "playpause"},
-        "a3": {"label": "Lock PC", "icon": "🔒", "kind": "system", "value": "lock"},
+        "sys-lock": {"label": "Lock PC", "icon": "ic:lock", "kind": "system", "value": "lock"},
+        "sys-sleep": {"label": "Sleep", "icon": "ic:moon", "kind": "system", "value": "sleep"},
     },
 }
 

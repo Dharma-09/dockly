@@ -42,7 +42,7 @@
   const $ = (s) => el.querySelector(s);
   const arts = el.querySelectorAll(".isl-art");
   let media = null, enabled = true, suppressed = false, open = false, trackKey = "", base = null, closeTimer = null, hideTimer = null;
-  let pend = null, seekHold = null;      // a tap wins over the (slightly late) server state for a moment
+  let tinyTimer = null, pend = null, seekHold = null;      // a tap wins over the (slightly late) server state for a moment
   const now = () => performance.now();
   const fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const api = () => window.DOCKLY_API || {};
@@ -51,6 +51,12 @@
     open = v; el.classList.toggle("open", v);
     clearTimeout(closeTimer);
     if (v) closeTimer = setTimeout(() => setOpen(false), autoCloseMs || 7000);
+    wakeIsland();
+  }
+  // after ~6 s without interaction the pill shrinks to cover + equaliser; any touch or a new track brings it back
+  function wakeIsland() {
+    el.classList.remove("tiny"); clearTimeout(tinyTimer);
+    tinyTimer = setTimeout(() => { if (!open) el.classList.add("tiny"); }, 6000);
   }
 
   function position() { // current position, interpolated between server updates while playing
@@ -109,6 +115,7 @@
     if (seekHold && t < seekHold.until && Math.abs(m.position - seekHold.pos) > 2) position = seekHold.pos;
     const keepScrub = base && base.scrub != null ? base.scrub : null;
     media = m; base = { position, duration: m.duration, playing, at: t, scrub: keepScrub };
+    if (el.classList.contains("hide")) wakeIsland();                      // just appeared: full size first, tiny after a while
     el.classList.remove("hide");
     el.classList.toggle("paused", !playing);
     el.classList.toggle("no-seek", !(m.can_seek !== false && m.duration > 0));

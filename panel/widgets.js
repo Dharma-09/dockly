@@ -131,8 +131,15 @@
         sub.textContent = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
       };
       tick();
+      // size the time to the card: a big hero card gets a big clock, a small card a small one
+      const fit = () => {
+        const h = el.clientHeight, w = el.clientWidth; if (!h || !w) return;
+        const fs = Math.max(26, Math.min(h * 0.46, w * (o.seconds ? 0.2 : 0.23)));
+        big.style.fontSize = fs + "px"; sub.style.fontSize = Math.max(11, Math.min(fs * 0.2, 24)) + "px";
+      };
+      const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(el); fit();
       const iv = setInterval(tick, 1000);
-      return () => clearInterval(iv);
+      return () => { clearInterval(iv); if (ro) ro.disconnect(); };
     },
   };
 
