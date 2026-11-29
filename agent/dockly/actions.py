@@ -79,6 +79,17 @@ def _system(value):
         raise ValueError(f"unknown system action: {value}")
 
 
+def _split_command(value):
+    """Split a command line into argv. On Windows shlex(posix=False) keeps the quote characters
+    ('"C:/Program Files/x.exe"' -> with quotes), which breaks the program path, so strip them."""
+    parts = shlex.split(value, posix=(OS != "Windows"))
+    if OS == "Windows":
+        parts = [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in parts]
+    if not parts:
+        raise ValueError("command is empty")
+    return parts
+
+
 def run_action(action: dict):
     kind, value = action.get("kind"), action.get("value", "")
     if kind == "url":
@@ -88,7 +99,7 @@ def run_action(action: dict):
     elif kind == "app":
         _launch_app(value)
     elif kind == "command":
-        subprocess.Popen(shlex.split(value, posix=(OS != "Windows")))
+        subprocess.Popen(_split_command(value))
     elif kind == "hotkey":
         _hotkey(value)
     elif kind == "media":

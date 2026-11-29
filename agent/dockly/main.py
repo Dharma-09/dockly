@@ -86,10 +86,25 @@ def get_layout(request: Request):
     return cfg.public_layout()
 
 
+_snap = {"t": 0.0, "data": None}
+_snap_lock = asyncio.Lock()
+
+
+async def get_snapshot():
+    """One shared sample per second, whoever asks (phone, preview, /api/metrics).
+    Each Metrics.snapshot() call moves the network-rate baseline, so calling it once per client
+    gave wrong rates; it also does blocking work (psutil, nvidia-smi), so run it off the event loop."""
+    async with _snap_lock:
+        if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
+            _snap["data"] = await asyncio.to_thread(metrics.snapshot)
+            _snap["t"] = time.monotonic()
+        return _snap["data"]
+
+
 @router.get("/api/metrics")
-def get_metrics(request: Request):
+async def get_metrics(request: Request):
     require_token(request)
-    return metrics.snapshot()
+    return await get_snapshot()
 
 
 @router.post("/api/action/{action_id}")
@@ -115,7 +130,7 @@ async def ws_metrics(ws: WebSocket):
     await ws.accept()
     try:
         while True:
-            await ws.send_json({"type": "metrics", "data": metrics.snapshot()})
+            await ws.send_json({"type": "metrics", "data": await get_snapshot()})
             await asyncio.sleep(1)
     except (WebSocketDisconnect, RuntimeError):
         pass

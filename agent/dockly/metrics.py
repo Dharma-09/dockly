@@ -14,10 +14,16 @@ class Metrics:
         self._net = psutil.net_io_counters()
         self._t = time.time()
         psutil.cpu_percent(percpu=True)  # prime the counters
+        for p in psutil.process_iter():  # prime per-process CPU too, else the first list shows 0% everywhere
+            try:
+                p.cpu_percent(None)
+            except psutil.Error:
+                pass
         self._gpu_cache, self._gpu_t = None, 0.0
         self._proc_cache, self._proc_t = [], 0.0
         self._disk_cache, self._disk_t = [], 0.0
-        self._has_nvidia = shutil.which("nvidia-smi") is not None
+        self._ncpu = psutil.cpu_count() or 1
+        self._has_nvidia =shutil.which("nvidia-smi") is not None
 
     def _gpu(self):
         if not self._has_nvidia:
@@ -47,7 +53,7 @@ class Metrics:
             if info["name"] in ("System Idle Process", "Idle"):
                 continue
             procs.append({"pid": info["pid"], "name": info["name"] or "?",
-                          "cpu": round(info["cpu_percent"] or 0, 1),
+                          "cpu": round((info["cpu_percent"] or 0) / self._ncpu, 1),  # psutil: 100% = one core
                           "mem": round(info["memory_percent"] or 0, 1)})
         procs.sort(key=lambda x: x["cpu"], reverse=True)
         self._proc_cache, self._proc_t = procs[:6], time.time()

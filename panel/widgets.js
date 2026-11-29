@@ -13,6 +13,7 @@
   const bar = (p) => `<div class="${levelClass(p)}"><div style="width:${p}%"></div></div>`;
 
   // Tiny sparkline drawn on a canvas (no chart library needed)
+  const HIST = 60; // samples kept per sparkline (1/s -> last minute)
   function sparkline(canvas, series, max, colors) {
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -23,13 +24,13 @@
       const m = max || Math.max(1, ...series.flat());
       c.beginPath(); c.lineWidth = 2; c.strokeStyle = colors[si];
       data.forEach((v, i) => {
-        const x = (i / (60 - 1)) * w, y = h - (v / m) * (h - 4) - 2;
+        const x = (i / (HIST - 1)) * w, y = h - (v / m) * (h - 4) - 2;
         i ? c.lineTo(x, y) : c.moveTo(x, y);
       });
       c.stroke();
     });
   }
-  const push = (arr, v) => { arr.push(v); if (arr.length > 60) arr.shift(); };
+  const push = (arr, v) => { arr.push(v); if (arr.length > HIST) arr.shift(); };
   const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
 
   const W = {};
@@ -44,7 +45,9 @@
           <div class="big">${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 })}</div>
           <div class="sub">${d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</div>`;
       };
-      tick(); setInterval(tick, 1000);
+      tick();
+      const iv = setInterval(tick, 1000);
+      return () => clearInterval(iv); // panel.js calls this before re-rendering
     },
   };
 
@@ -153,7 +156,9 @@
           el.querySelector(".sub").textContent = `${codes[j.current.weather_code] || ""} · H ${Math.round(j.daily.temperature_2m_max[0])}° L ${Math.round(j.daily.temperature_2m_min[0])}° · 💨 ${Math.round(j.current.wind_speed_10m)} km/h`;
         } catch { el.querySelector(".sub").textContent = "weather unavailable"; }
       };
-      load(); setInterval(load, 15 * 60 * 1000);
+      load();
+      const iv = setInterval(load, 15 * 60 * 1000);
+      return () => clearInterval(iv);
     },
   };
 
@@ -171,24 +176,34 @@
 
   W.timer = {
     title: "Pomodoro / timer",
-    mount(el, o) {
+    mount(el, o, ctx) {
       el.classList.add("timer");
-      const total = (o.minutes || 25) * 60;
-      let left = total, running = false, iv = null;
+      const total = Math.max(1, Number(o.minutes) || 25) * 60;
+      // State lives in ctx.state (kept across re-renders) so swiping pages doesn't reset the countdown.
+      // Time is tracked as an absolute end timestamp, so it stays right even if the tab was throttled.
+      const st = ctx.state;
+      if (st.left == null) st.left = total;
+      let iv = null;
       el.innerHTML = `<div class="label">Focus timer</div><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div>`;
       const big = el.querySelector(".big"), go = el.querySelector(".go");
-      const draw = () => { big.textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`; };
-      const stop = () => { running = false; clearInterval(iv); go.textContent = "Start"; };
-      go.onclick = () => {
-        if (running) return stop();
-        running = true; go.textContent = "Pause";
+      const remaining = () => (st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left);
+      const draw = () => { const s = remaining(); big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; };
+      const run = () => {
+        go.textContent = "Pause";
         iv = setInterval(() => {
-          left--; draw();
-          if (left <= 0) { stop(); left = total; draw(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
-        }, 1000);
+          draw();
+          if (remaining() <= 0) { stop(); st.left = total; draw(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
+        }, 500);
       };
-      el.querySelector(".reset").onclick = () => { stop(); left = total; draw(); };
+      go.onclick = () => {
+        if (st.endAt) return stop();
+        st.endAt = Date.now() + st.left * 1000; run();
+      };
+      el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); };
+      if (st.endAt) run();
       draw();
+      return () => clearInterval(iv);
     },
   };
 

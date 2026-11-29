@@ -143,11 +143,19 @@
   }
   $("#save").onclick = async () => {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cfg) });
-    if (r.ok) { toast("Saved ✓"); refreshPreview(); } else toast("Save failed: " + (await r.text()));
+    if (r.ok) { savedJson = JSON.stringify(cfg); toast("Saved ✓"); refreshPreview(); }
+    else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status)); }
   };
+
+  // Warn before closing the tab with unsaved edits
+  let savedJson = "";
+  window.addEventListener("beforeunload", (e) => {
+    if (cfg && JSON.stringify(cfg) !== savedJson) { e.preventDefault(); e.returnValue = ""; }
+  });
 
   (async function init() {
     cfg = await (await fetch("/api/settings")).json();
+    savedJson = JSON.stringify(cfg);
     $("#accent").value = cfg.theme.accent;
     renderPages(); renderEditor(); renderActions(); refreshPreview();
   })();

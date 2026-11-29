@@ -9,11 +9,20 @@
   const params = new URLSearchParams(location.search);
   let token = params.get("token");
   try {
-    if (token) localStorage.setItem("dockly-token", token);
-    else token = localStorage.getItem("dockly-token");
+    if (token) {
+      localStorage.setItem("dockly-token", token);
+      history.replaceState(null, "", location.pathname); // keep the token out of the address bar / history
+    } else token = localStorage.getItem("dockly-token");
   } catch {}
 
-  let layout = null, page = 0, mounted = [];
+  let layout = null, page = 0, mounted = [], cleanups = [];
+  const states = {}; // per-widget state that survives re-renders (e.g. a running timer)
+
+  function applyTheme() {
+    if (!layout.theme) return;
+    document.documentElement.style.setProperty("--accent", layout.theme.accent);
+    document.documentElement.style.setProperty("--bg", layout.theme.background);
+  }
 
   const setStatus = (text, cls) => { statusEl.textContent = text; statusEl.className = "status " + (cls || ""); };
 
@@ -37,8 +46,10 @@
     const { cols, rows } = layout.grid;
     grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
-    grid.innerHTML = ""; mounted = [];
-    const p = layout.pages[page] || layout.pages[0];
+    for (const stop of cleanups) { try { stop(); } catch {} }  // clear old widget timers before rebuilding
+    cleanups = []; grid.innerHTML = ""; mounted = [];
+    if (page >= layout.pages.length) page = 0;                 // a page was deleted in Settings
+    const p = layout.pages[page];
     for (const w of p.widgets) {
       const def = W[w.type];
       const el = document.createElement("div");
@@ -47,7 +58,10 @@
       el.style.gridRow = `${w.y + 1} / span ${w.h}`;
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${window.DOCKLY_ESC(w.type)}</div>`; continue; }
-      def.mount(el, w.opts || {}, { id: w.id, actions: layout.actions, runAction });
+      try {
+        const stop = def.mount(el, w.opts || {}, { id: w.id, actions: layout.actions, runAction, state: (states[w.id] ||= {}) });
+        if (typeof stop === "function") cleanups.push(stop);
+      } catch (e) { console.error(e); el.innerHTML = `<div class="label">${window.DOCKLY_ESC(w.type)} failed to load</div>`; continue; }
       if (def.update) mounted.push({ def, el });
     }
     pager.innerHTML = layout.pages.length > 1 ? layout.pages.map((_, i) => `<span class="${i === page ? "on" : ""}"></span>`).join("") : "";
@@ -89,18 +103,17 @@
       setStatus("PC agent not reachable, retrying…", "bad");
       return setTimeout(start, 3000);
     }
-    if (layout.theme) {
-      document.documentElement.style.setProperty("--accent", layout.theme.accent);
-      document.documentElement.style.setProperty("--bg", layout.theme.background);
-    }
+    applyTheme();
     render();
     connectWs();
     // Reload layout every 30s so changes from Settings show up without touching the phone
     setInterval(async () => {
       try {
         const r = await fetch("/api/layout", { headers: { "x-dockly-token": token } });
+        if (r.status === 401) return askForToken("Token rejected. It may have been changed on the PC.");
+        if (!r.ok) return;
         const fresh = await r.json();
-        if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; render(); }
+        if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); }
       } catch {}
     }, 30000);
   }
