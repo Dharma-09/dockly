@@ -43,6 +43,9 @@
     root.setProperty("--accent", t.accent); root.setProperty("--accent-rgb", a.join(", "));
     root.setProperty("--accent2", `rgb(${a2.join(",")})`); root.setProperty("--accent2-rgb", a2.join(", "));
     root.setProperty("--bg", t.background);
+    root.setProperty("--radius", (t.radius ?? 22) + "px");
+    root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
+    document.body.dataset.card = t.card || "glass";
     const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t.background;
   }
 
@@ -75,20 +78,35 @@
   function render() {
     if (!layout) return;
     const { cols, rows } = layout.grid;
-    grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-    grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+    // Portrait: the 12x6 landscape layout is re-flowed into 4 columns and scrolls vertically.
+    const portrait = window.innerHeight > window.innerWidth;
+    document.body.classList.toggle("portrait", portrait);
+    document.documentElement.style.overflowY = portrait ? "auto" : "hidden";
+    document.documentElement.style.height = portrait ? "auto" : "";
+    if (portrait) { grid.style.gridTemplateColumns = "repeat(4, minmax(0, 1fr))"; grid.style.gridTemplateRows = ""; }
+    else {
+      grid.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+      grid.style.gridTemplateRows = `repeat(${rows}, minmax(0, 1fr))`;
+    }
     for (const stop of cleanups) { try { stop(); } catch {} }  // clear old widget timers before rebuilding
     cleanups = []; grid.innerHTML = ""; mounted = [];
     if (page >= layout.pages.length) page = 0;                 // a page was deleted in Settings
     const p = layout.pages[page];
     document.body.classList.toggle("multi", layout.pages.length > 1);
-    p.widgets.forEach((w, i) => {
+    // reading order (top-to-bottom, left-to-right) is what portrait flows in
+    const ordered = portrait ? [...p.widgets].sort((a, b) => a.y - b.y || a.x - b.x) : p.widgets;
+    ordered.forEach((w, i) => {
       const def = W[w.type];
       const el = document.createElement("div");
       el.className = "card";
       el.style.setProperty("--i", i);
-      el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
-      el.style.gridRow = `${w.y + 1} / span ${w.h}`;
+      if (portrait) { // buttons stay 1 column, normal cards take half the width, wide ones the full width
+        el.style.gridColumn = `span ${w.w <= 2 ? 1 : w.w <= 6 ? 2 : 4}`;
+        el.style.gridRow = `span ${Math.max(1, Math.ceil(w.h / 2))}`;
+      } else {
+        el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
+        el.style.gridRow = `${w.y + 1} / span ${w.h}`;
+      }
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${esc(w.type)}</div>`; return; }
       try {
@@ -149,14 +167,14 @@
       if (r.status === 401) return askForToken("Token rejected. It may have been changed on the PC.");
       if (!r.ok) return;
       const fresh = await r.json();
-      if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); }
+      if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); window.dispatchEvent(new Event("dockly-layout")); }
     } catch {}
   }
 
   function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => { setStatus("live", "ok"); refreshLayout(); }; // catch edits made while we were disconnected
+    ws.onopen = () => { setStatus("live", "ok"); window.dispatchEvent(new CustomEvent("dockly-ws", { detail: true })); refreshLayout(); }; // catch edits made while we were disconnected
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.type !== "metrics") return;
@@ -168,6 +186,7 @@
     ws.onclose = (ev) => {
       if (ev.code === 4401) return askForToken("Token rejected. It may have been changed on the PC.");
       setStatus("reconnecting…", "bad");
+      window.dispatchEvent(new CustomEvent("dockly-ws", { detail: false }));
       setTimeout(connectWs, 2000);
     };
   }
@@ -185,6 +204,7 @@
     applyTheme();
     render();
     connectWs();
+    window.dispatchEvent(new Event("dockly-layout")); // starts the idle-dim timer
     if (PREVIEW) return; // the editor pushes layout changes; never overwrite them from the server
     // Changes arrive instantly over the WebSocket (see above); this slow poll is only a safety net.
     setInterval(refreshLayout, 30000);
@@ -198,6 +218,49 @@
     layout = d.layout; if (Number.isInteger(d.page)) page = d.page;
     applyTheme(); render();
   });
+
+  // ---------- rotate: re-flow when the phone changes orientation ----------
+  let wasPortrait = window.innerHeight > window.innerWidth, resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const now = window.innerHeight > window.innerWidth;
+      if (now !== wasPortrait) { wasPortrait = now; render(); }
+    }, 150);
+  });
+
+  // ---------- "waiting for PC" overlay (only after 4 s, so short blips stay quiet) ----------
+  const offlineEl = document.createElement("div");
+  offlineEl.className = "offline";
+  offlineEl.innerHTML = `<div class="pulse"></div><b>Waiting for your PC…</b><small>Is the Dockly agent running? On Wi-Fi, check that both devices are on the same network. Reconnecting automatically.</small>`;
+  document.body.appendChild(offlineEl);
+  let offlineTimer = null;
+  const showOffline = () => { clearTimeout(offlineTimer); offlineTimer = setTimeout(() => offlineEl.classList.add("on"), 4000); };
+  const hideOffline = () => { clearTimeout(offlineTimer); offlineEl.classList.remove("on"); };
+  window.addEventListener("dockly-ws", (e) => (e.detail ? hideOffline() : !PREVIEW && showOffline()));
+
+  // ---------- idle dim (Settings -> Appearance): dark clock after N idle minutes, tap to wake ----------
+  const dimEl = document.createElement("div");
+  dimEl.className = "dim"; dimEl.innerHTML = `<div class="t"></div><div class="d"></div>`;
+  document.body.appendChild(dimEl);
+  let idleTimer = null, swallowUntil = 0, dimClock = null;
+  function drawDimClock() {
+    const d = new Date();
+    dimEl.querySelector(".t").textContent = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    dimEl.querySelector(".d").textContent = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+  }
+  function wake() {
+    if (dimEl.classList.contains("on")) { swallowUntil = Date.now() + 450; clearInterval(dimClock); }
+    dimEl.classList.remove("on");
+    clearTimeout(idleTimer);
+    const m = (layout && layout.ui && layout.ui.dim_after_min) | 0;
+    if (!m || PREVIEW) return;
+    idleTimer = setTimeout(() => { drawDimClock(); dimClock = setInterval(drawDimClock, 15000); dimEl.classList.add("on"); }, m * 60000);
+  }
+  for (const ev of ["pointerdown", "touchstart", "keydown"]) document.addEventListener(ev, wake, { passive: true });
+  // the tap that wakes the screen must not also press whatever button is underneath
+  document.addEventListener("click", (e) => { if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+  window.addEventListener("dockly-layout", wake);
 
   start();
   if (PREVIEW) window.parent.postMessage({ type: "dockly-preview-ready" }, location.origin);

@@ -175,14 +175,43 @@
       el.classList.add("btn");
       el.style.setProperty("--h", o.hue != null ? Number(o.hue) : hueOf(o.action || a.label));
       el.innerHTML = `<div class="icon">${esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
-      el.addEventListener("click", async (e) => {
-        if (navigator.vibrate) navigator.vibrate(15);
+      const ripple = (e) => {
         const r = el.getBoundingClientRect(), rip = document.createElement("span");
         rip.className = "ripple"; rip.style.left = e.clientX - r.left + "px"; rip.style.top = e.clientY - r.top + "px";
         el.appendChild(rip); setTimeout(() => rip.remove(), 650);
-        const ok = await ctx.runAction(o.action);
-        el.classList.add(ok ? "ok" : "err");
-        setTimeout(() => el.classList.remove("ok", "err"), 700);
+      };
+      const flash = (ok) => { el.classList.add(ok ? "ok" : "err"); setTimeout(() => el.classList.remove("ok", "err"), 700); };
+      el.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press must not open the browser menu
+
+      if (a.repeat) {
+        // Volume up/down: tap = one step, hold = keep stepping (first repeat after 400 ms, then ~8 per second).
+        // Requests are sent one at a time, so a slow PC never gets a backlog of volume steps.
+        let holding = false, token = 0;
+        el.classList.add("rep"); // touch-action:none, so a slightly moving finger doesn't cancel the hold
+        const stop = () => { holding = false; token++; el.classList.remove("hold"); };
+        el.addEventListener("pointerdown", async (e) => {
+          if (e.button > 0) return;
+          holding = true; const mine = ++token;
+          el.classList.add("hold"); ripple(e);
+          if (navigator.vibrate) navigator.vibrate(8);
+          const ok = await ctx.runAction(o.action);
+          if (!ok) { flash(false); stop(); return; }
+          await new Promise((r) => setTimeout(r, 400));
+          while (holding && mine === token) {
+            if (navigator.vibrate) navigator.vibrate(4);
+            if (!(await ctx.runAction(o.action))) { flash(false); break; }
+            await new Promise((r) => setTimeout(r, 110));
+          }
+        });
+        for (const ev of ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"]) el.addEventListener(ev, stop);
+        window.addEventListener("blur", stop);
+        return () => { stop(); window.removeEventListener("blur", stop); };
+      }
+
+      el.addEventListener("click", async (e) => {
+        if (navigator.vibrate) navigator.vibrate(15);
+        ripple(e);
+        flash(await ctx.runAction(o.action));
       });
     },
   };

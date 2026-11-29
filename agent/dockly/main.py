@@ -26,7 +26,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from .actions import run_action
-from .config import ROOT, Config
+from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
 
 cfg = Config()
@@ -74,6 +74,8 @@ class RateLimiter:
 
 
 action_limiter = RateLimiter(limit=20, window=10)
+# Holding a volume button fires ~8 requests/second, so repeatable actions get their own, larger budget.
+repeat_limiter = RateLimiter(limit=150, window=10)
 
 
 # ---------- routes shared by both apps (token required) ----------
@@ -110,17 +112,20 @@ async def get_metrics(request: Request):
 @router.post("/api/action/{action_id}")
 def post_action(action_id: str, request: Request):
     require_token(request)
-    if not action_limiter.allow():
-        raise HTTPException(429, "too many actions, slow down")
     action = cfg.data["actions"].get(action_id)
     if not action:
         raise HTTPException(404, "unknown action")
+    if not (repeat_limiter if is_repeatable(action) else action_limiter).allow():
+        raise HTTPException(429, "too many actions, slow down")
     try:
         run_action(action)
     except Exception as e:
         raise HTTPException(500, str(e))
     return {"ok": True}
 
+
+phones: list[dict] = []                      # phones currently connected over WebSocket
+presence = {"ever": False, "last": None}     # has any phone connected since the agent started / when did one last leave
 
 _build = {"t": 0.0, "id": ""}
 
@@ -144,6 +149,12 @@ async def ws_metrics(ws: WebSocket):
         await ws.close(code=4401)
         return
     await ws.accept()
+    # Track real phones (connected to the phone app, not the editor's preview iframe) for the Settings status chip
+    me = None
+    if ws.scope.get("app") is phone:
+        me = {"ip": ws.client.host if ws.client else "?", "since": time.time()}
+        phones.append(me)
+        presence["ever"] = True
     try:
         while True:
             # Re-check every tick so "Rotate token" really disconnects phones that are already connected.
@@ -155,6 +166,10 @@ async def ws_metrics(ws: WebSocket):
             await asyncio.sleep(1)
     except (WebSocketDisconnect, RuntimeError):
         pass
+    finally:
+        if me in phones:
+            phones.remove(me)
+            presence["last"] = time.time()
 
 
 # ---------- phone app: panel + token API, nothing else ----------
@@ -232,6 +247,12 @@ async def put_settings(request: Request):
     except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
         raise HTTPException(400, f"invalid settings: {e}")
     return {"ok": True, "note": "restart the agent if you changed a port or lan_enabled"}
+
+
+@admin.get("/api/status")
+def status():
+    return {"phones": [{"ip": p["ip"], "since": p["since"]} for p in phones], "ever_connected": presence["ever"],
+            "last_seen": presence["last"], "version": __version__}
 
 
 @admin.get("/api/pair")

@@ -28,19 +28,42 @@
   }
 
   // ---------- change tracking + live preview ----------
-  let previewTimer = null;
+  let previewTimer = null, histTimer = null, restoring = false;
   function changed() {
     $("#dirty").hidden = JSON.stringify(cfg) === savedJson;
     clearTimeout(previewTimer); previewTimer = setTimeout(sendPreview, 60);
+    if (!restoring) { clearTimeout(histTimer); histTimer = setTimeout(snapshot, 350); } // drags coalesce into one undo step
   }
   function sendPreview() {
     const f = $("#preview"); if (!f.contentWindow || !cfg) return;
     const layout = {
-      grid: cfg.grid, theme: cfg.theme, pages: cfg.pages,
-      actions: Object.fromEntries(Object.entries(cfg.actions).map(([k, a]) => [k, { label: a.label, icon: a.icon }])),
+      grid: cfg.grid, theme: cfg.theme, ui: cfg.ui, pages: cfg.pages,
+      actions: Object.fromEntries(Object.entries(cfg.actions).map(([k, a]) =>
+        [k, { label: a.label, icon: a.icon, repeat: a.kind === "media" && (a.value === "volup" || a.value === "voldown") }])),
     };
     f.contentWindow.postMessage({ type: "dockly-preview", layout, page }, location.origin);
   }
+
+  // ---------- undo / redo ----------
+  let hist = [], hi = -1;
+  function updateUndo() { $("#undo").disabled = hi <= 0; $("#redo").disabled = hi >= hist.length - 1; }
+  function snapshot() {
+    const j = JSON.stringify(cfg); if (hist[hi] === j) return;
+    hist = hist.slice(0, hi + 1); hist.push(j); if (hist.length > 100) hist.shift(); hi = hist.length - 1; updateUndo();
+  }
+  function restore(j) {
+    cfg = JSON.parse(j); page = Math.min(page, cfg.pages.length - 1); if (!widgetOf(selected)) selected = null;
+    restoring = true; renderAll(); changed(); restoring = false; updateUndo();
+  }
+  function undo() { clearTimeout(histTimer); snapshot(); if (hi > 0) restore(hist[--hi]); }
+  function redo() { clearTimeout(histTimer); if (hi < hist.length - 1) restore(hist[++hi]); }
+  function renderAll() { applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); }
+  $("#undo").onclick = undo; $("#redo").onclick = redo;
+  document.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); redo(); }
+  });
   window.addEventListener("message", (e) => {
     if (e.origin === location.origin && e.source === $("#preview").contentWindow && e.data && e.data.type === "dockly-preview-ready") sendPreview();
   });
@@ -48,12 +71,22 @@
     if (cfg && JSON.stringify(cfg) !== savedJson) { e.preventDefault(); e.returnValue = ""; }
   });
 
-  // scale the 800x360 preview iframe to the width of its frame
+  // The preview iframe renders at a real phone size and is scaled down to fit its frame:
+  // landscape 800x360, portrait 360x760 (the panel re-flows itself when its viewport turns portrait).
+  let orient = "land";
   function fitPreview() {
     const s = $("#screen"), f = $("#preview"); if (!s || !s.clientWidth) return;
-    const k = s.clientWidth / 800;
-    f.style.transform = `scale(${k})`; s.style.height = `${360 * k}px`;
+    const base = orient === "land" ? { w: 800, h: 360 } : { w: 360, h: 760 };
+    const k = s.clientWidth / base.w;
+    f.style.width = base.w + "px"; f.style.height = base.h + "px";
+    f.style.transform = `scale(${k})`; s.style.height = `${base.h * k}px`;
   }
+  $$("#orientSeg button").forEach((b) => b.onclick = () => {
+    orient = b.dataset.v;
+    $$("#orientSeg button").forEach((x) => x.classList.toggle("on", x === b));
+    $(".phone").classList.toggle("portrait", orient === "port");
+    fitPreview(); setTimeout(sendPreview, 250);
+  });
   window.addEventListener("resize", fitPreview);
   if (window.ResizeObserver && $("#screen")) new ResizeObserver(fitPreview).observe($("#screen"));
 
@@ -73,7 +106,15 @@
     $("#accent").value = cfg.theme.accent;
     $$("#accentSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.accent.toLowerCase()));
     $$("#bgSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.background.toLowerCase()));
+    $$("#cardSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.card));
+    $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
+    $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
+    $("#dimSel").value = String(cfg.ui.dim_after_min);
   }
+  $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
+  $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
+  $("#radius").oninput = (e) => { cfg.theme.radius = +e.target.value; $("#radiusVal").textContent = e.target.value + "px"; changed(); };
+  $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   function renderSwatches() {
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
@@ -130,6 +171,12 @@
     const ed = $("#editor"), { cols, rows } = cfg.grid;
     ed.style.backgroundSize = `${100 / cols}% ${100 / rows}%`;
     ed.innerHTML = "";
+    if (!curPage().widgets.length) {
+      ed.innerHTML = `<div class="empty-canvas"><div class="big">🧩</div><b>This page is empty</b>
+        <span>Click a widget in the palette, or start from a ready-made template.</span>
+        <button id="emptyTpl" class="primary">✨ Browse templates</button></div>`;
+      $("#emptyTpl").onclick = () => $("#openTemplates").click();
+    }
     for (const w of curPage().widgets) {
       const def = W[w.type] || {};
       const el = document.createElement("div");
@@ -385,11 +432,39 @@
     $("#preview").src = "/panel/?token=" + encodeURIComponent(token) + "&t=" + Date.now();
   }
 
+  // ---------- phone status chip + first-run onboarding ----------
+  let lastCount = 0, statusReady = false;
+  const ONB = "dockly-onboarded";
+  const onboarded = () => { try { return localStorage.getItem(ONB) === "1"; } catch { return false; } };
+  function hideOnboarding(remember) { $("#onboard").hidden = true; if (remember) try { localStorage.setItem(ONB, "1"); } catch {} }
+  $("#obHide").onclick = () => hideOnboarding(true);
+  $("#obConnect").onclick = () => $('#tabs [data-tab="connect"]').click();
+  $("#obTemplates").onclick = () => $("#openTemplates").click();
+  $("#phoneChip").onclick = () => $('#tabs [data-tab="connect"]').click();
+  async function pollStatus() {
+    try {
+      const s = await (await fetch("/api/status", { cache: "no-store" })).json();
+      const n = s.phones.length, chip = $("#phoneChip");
+      chip.classList.toggle("on", n > 0);
+      chip.querySelector("span").textContent = n > 0 ? `${n} phone${n > 1 ? "s" : ""} connected` : s.ever_connected ? "Phone disconnected" : "No phone yet";
+      chip.title = n > 0 ? s.phones.map((p) => p.ip).join(", ") : "Open Connect phone";
+      if (n > 0 && lastCount === 0 && statusReady) toast("📱 Phone connected!");
+      if (n > 0) hideOnboarding(true);
+      else if (!statusReady && !s.ever_connected && !onboarded()) $("#onboard").hidden = false;
+      lastCount = n; statusReady = true;
+    } catch {}
+  }
+  setInterval(pollStatus, 3000);
+
   (async function init() {
     cfg = await (await fetch("/api/settings")).json();
+    // older config files don't have the newer appearance keys yet
+    cfg.theme = { card: "glass", radius: 22, density: "cozy", ...cfg.theme };
+    cfg.ui = { dim_after_min: 0, ...(cfg.ui || {}) };
     savedJson = JSON.stringify(cfg);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
+    snapshot(); pollStatus();
     await loadPreview();
   })();
 })();

@@ -17,7 +17,8 @@ DEFAULT_CONFIG = {
     "lan_enabled": False,  # False = only localhost/USB. True = phone can connect over Wi-Fi.
     "token": "",           # generated on first run
     "grid": {"cols": 12, "rows": 6},
-    "theme": {"accent": "#4f9dff", "background": "#0b0f17"},
+    "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
+    "ui": {"dim_after_min": 0},   # phone: dim the screen after N idle minutes (0 = never); tap to wake
     "pages": [
         {
             "name": "Main",
@@ -47,6 +48,16 @@ DEFAULT_CONFIG = {
 
 
 ACTION_KINDS = {"url", "app", "command", "hotkey", "media", "system"}
+REPEAT_MEDIA = {"volup", "voldown"}
+
+
+def is_repeatable(action: dict) -> bool:
+    """Volume keys: tap = one step, hold = keep stepping."""
+    return action.get("kind") == "media" and action.get("value") in REPEAT_MEDIA
+
+
+CARD_STYLES = {"glass", "solid", "outline"}
+DENSITIES = {"compact", "cozy", "roomy"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
@@ -84,7 +95,15 @@ def validate_settings(body) -> dict:
     _need(isinstance(theme, dict), "theme missing")
     for k in ("accent", "background"):
         _need(isinstance(theme.get(k), str) and _HEX.match(theme[k]), f"theme.{k} must be #rrggbb")
-    theme = {"accent": theme["accent"], "background": theme["background"]}
+    card, density = theme.get("card", "glass"), theme.get("density", "cozy")
+    _need(card in CARD_STYLES, f"theme.card must be one of {sorted(CARD_STYLES)}")
+    _need(density in DENSITIES, f"theme.density must be one of {sorted(DENSITIES)}")
+    theme = {"accent": theme["accent"], "background": theme["background"], "card": card,
+             "radius": _int(theme.get("radius", 22), 0, 40, "theme.radius"), "density": density}
+
+    ui_in = body.get("ui", {})
+    _need(isinstance(ui_in, dict), "ui must be an object")
+    ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min")}
 
     pages_in = body.get("pages")
     _need(isinstance(pages_in, list) and 1 <= len(pages_in) <= 20, "need 1-20 pages")
@@ -113,7 +132,7 @@ def validate_settings(body) -> dict:
                         "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value")}
 
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
-            "pages": pages, "actions": actions}
+            "ui": ui, "pages": pages, "actions": actions}
 
 
 class Config:
@@ -131,14 +150,23 @@ class Config:
                 print("[dockly] config.json is broken, using defaults")
         if not data.get("token"):
             data["token"] = secrets.token_urlsafe(24)
-        self._write(data)
+            self._write(data)          # only write on first run: reading must never touch the file
+        elif not CONFIG_PATH.exists():
+            self._write(data)
         return data
 
     def _write(self, data):
         # atomic: a crash mid-write must never leave a half-written config.json
         tmp = CONFIG_PATH.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, CONFIG_PATH)
+        for attempt in range(6):  # Windows: antivirus / an editor can hold the file for a moment
+            try:
+                os.replace(tmp, CONFIG_PATH)
+                return
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
 
     def save(self, new_data: dict):
         clean = validate_settings(new_data)  # raises ValueError on anything unexpected
@@ -160,7 +188,9 @@ class Config:
         return {
             "grid": d["grid"],
             "theme": d["theme"],
+            "ui": d.get("ui", DEFAULT_CONFIG["ui"]),
             "pages": d["pages"],
-            "actions": {k: {"label": a.get("label", k), "icon": a.get("icon", "")}
+            # `repeat` tells the phone "holding this button should keep firing" (volume up/down).
+            "actions": {k: {"label": a.get("label", k), "icon": a.get("icon", ""), "repeat": is_repeatable(a)}
                         for k, a in d["actions"].items()},
         }
