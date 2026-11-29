@@ -89,4 +89,9 @@
     const d = typeof v === "function" ? v() : v;
     return { key: "ic:" + key, label: d.label || key, group: d.group || "Other" };
   });
+  /** Extension point: icons.local.js (not part of the repo) can add logos with DOCKLY_ICON_REGISTER(key, {label, group, svg, tint?}). */
+  window.DOCKLY_ICON_REGISTER = function (key, def) {
+    ICONS[key] = def;
+    window.DOCKLY_ICON_LIST.push({ key: "ic:" + key, label: def.label || key, group: def.group || "Other" });
+  };
 })();

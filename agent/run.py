@@ -8,10 +8,11 @@ import uvicorn
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from dockly.main import admin, cfg, phone  # noqa: E402
+from dockly.main import admin, cfg, phone, start_background  # noqa: E402
 
 
 async def serve():
+    start_background()   # e.g. the live P&L poller runs from the start, not only after the first phone connects
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
     lan = cfg.data["lan_enabled"]
     servers = [

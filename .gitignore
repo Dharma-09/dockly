@@ -8,3 +8,7 @@ android/app/build/
 android/local.properties
 .idea/
 *.apk
+
+# private to this PC: never committed (trading deck)
+settings/presets.local.js
+panel/icons.local.js

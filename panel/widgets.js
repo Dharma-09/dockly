@@ -601,5 +601,55 @@
     },
   };
 
+  // ---------- Live P&L: today's profit/loss pulled from an API on the PC (Settings -> Live P&L) ----------
+  function pnlSpark(canvas, hist, color) {
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    if (hist.length < 2) return;
+    const lo = Math.min(...hist, 0), hi = Math.max(...hist, 0), span = hi - lo || 1, pad = 4;
+    const X = (i) => (i / (hist.length - 1)) * w, Y = (v) => h - pad - ((v - lo) / span) * (h - pad * 2);
+    c.strokeStyle = "rgba(255,255,255,.16)"; c.setLineDash([4, 5]); c.lineWidth = 1;   // the zero line
+    c.beginPath(); c.moveTo(0, Y(0)); c.lineTo(w, Y(0)); c.stroke(); c.setLineDash([]);
+    const path = () => { c.beginPath(); hist.forEach((v, i) => (i ? c.lineTo(X(i), Y(v)) : c.moveTo(X(i), Y(v)))); };
+    path(); c.lineTo(w, Y(0)); c.lineTo(0, Y(0)); c.closePath();
+    const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, color + "50"); g.addColorStop(1, color + "00"); c.fillStyle = g; c.fill();
+    path(); c.lineWidth = 2.4; c.lineJoin = "round"; c.strokeStyle = color; c.shadowColor = color; c.shadowBlur = 8; c.stroke(); c.shadowBlur = 0;
+  }
+  const money = (v, cur) => { const a = Math.abs(v); return `${v > 0 ? "+" : v < 0 ? "−" : ""}${cur}${a.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; };
+
+  W.pnl = {
+    title: "Live P&L", icon: "📈", size: { w: 8, h: 4 },
+    defaults: { title: "Today's P&L" },
+    fields: [{ key: "title", label: "Title", type: "text", placeholder: "Today's P&L" }],
+    mount(el, o, ctx) {
+      el.classList.add("pnl", "zero");
+      el.innerHTML = `<div class="pnl-head"><span class="label pnl-title">${esc(o.title || "Today's P&L")}</span><span class="pnl-status"><i class="pnl-dot"></i><span class="pnl-age">connecting…</span></span></div>
+        <div class="pnl-main"><div class="pnl-val">–</div><div class="pnl-pct"></div></div><canvas class="pnl-spark"></canvas>`;
+      if (ctx.state.masked) el.classList.add("masked");
+      el.addEventListener("click", () => { // tap = hide / show the numbers (eyes on your desk)
+        el.classList.toggle("masked"); ctx.state.masked = el.classList.contains("masked"); if (navigator.vibrate) navigator.vibrate(8);
+      });
+    },
+    update(m, el) {
+      const d = m.pnl, q = (s) => el.querySelector(s);
+      if (!d) { q(".pnl-val").textContent = "Not connected"; q(".pnl-pct").textContent = "Settings → Live P&L"; q(".pnl-age").textContent = "off"; el.classList.remove("pos", "neg", "live", "stale", "err"); el.classList.add("zero"); return; }
+      const v = d.value, cur = d.currency || "$";
+      el.classList.toggle("err", !!d.error); el.classList.toggle("live", d.age != null && d.age < 20 && !d.error); el.classList.toggle("stale", d.age != null && d.age >= 20 && !d.error);
+      q(".pnl-age").textContent = d.error ? d.error.split(":").slice(-1)[0].trim().slice(0, 40) : d.age == null ? "waiting…" : d.age < 20 ? "live" : `${Math.round(d.age)}s ago`;
+      if (v == null) { q(".pnl-val").textContent = "–"; return; }
+      el.classList.toggle("pos", v > 0); el.classList.toggle("neg", v < 0); el.classList.toggle("zero", v === 0);
+      const text = money(v, cur), val = q(".pnl-val");
+      if (val.textContent !== text) { // value changed: little pop + glow in the direction it moved
+        const dir = el._last == null ? 0 : Math.sign(v - el._last);
+        val.textContent = text; el._last = v;
+        if (dir) { val.classList.remove("tick-up", "tick-down"); void val.offsetWidth; val.classList.add(dir > 0 ? "tick-up" : "tick-down"); }
+      }
+      q(".pnl-pct").textContent = d.pct == null ? "" : `${d.pct > 0 ? "▲" : d.pct < 0 ? "▼" : "•"} ${Math.abs(d.pct).toFixed(2)}%`;
+      pnlSpark(q(".pnl-spark"), d.history || [], v >= 0 ? "#3ddc97" : "#ff5d6c");
+    },
+  };
+
   window.DOCKLY_WIDGETS = W;
 })();

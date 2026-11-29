@@ -57,7 +57,7 @@
   }
   function undo() { clearTimeout(histTimer); snapshot(); if (hi > 0) restore(hist[--hi]); }
   function redo() { clearTimeout(histTimer); if (hi < hist.length - 1) restore(hist[++hi]); }
-  function renderAll() { applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); }
+  function renderAll() { applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); renderPnl(); }
   $("#undo").onclick = undo; $("#redo").onclick = redo;
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -481,6 +481,30 @@
     toast("Copied ✓");
   });
 
+  // ---------- live P&L tab ----------
+  const pn = () => cfg.integrations.pnl;
+  function renderPnl() {
+    const c = pn();
+    $("#pnlOn").checked = !!c.enabled; $("#pnlUrl").value = c.url || ""; $("#pnlHeader").value = c.auth_header || "Authorization";
+    $("#pnlPath").value = c.path || ""; $("#pnlPathPct").value = c.path_pct || ""; $("#pnlCur").value = c.currency || "$"; $("#pnlInt").value = c.interval || 5;
+    $("#pnlKey").value = c.auth_value || ""; $("#pnlKeyNote").textContent = c.auth_set && !c.auth_value ? "· saved ✓ (leave blank to keep it)" : "";
+  }
+  const bindPnl = (id, key, conv = (v) => v) => { $(id).oninput = $(id).onchange = (e) => { pn()[key] = conv(e.target.type === "checkbox" ? e.target.checked : e.target.value); changed(); }; };
+  bindPnl("#pnlOn", "enabled"); bindPnl("#pnlUrl", "url", (v) => v.trim()); bindPnl("#pnlHeader", "auth_header"); bindPnl("#pnlKey", "auth_value");
+  bindPnl("#pnlPath", "path", (v) => v.trim()); bindPnl("#pnlPathPct", "path_pct", (v) => v.trim()); bindPnl("#pnlCur", "currency");
+  bindPnl("#pnlInt", "interval", (v) => Math.max(2, Math.min(300, parseInt(v, 10) || 5)));
+  $("#pnlTest").onclick = async () => {
+    const box = $("#pnlResult"), c = pn(); box.hidden = false; box.className = "pnl-result"; box.textContent = "Calling the API…";
+    try {
+      const r = await (await fetch("/api/integrations/pnl/test", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ url: c.url, auth_header: c.auth_header, auth_value: c.auth_value || "", path: c.path, path_pct: c.path_pct }) })).json();
+      if (r.ok) {
+        box.className = "pnl-result ok";
+        box.innerHTML = `<b>✓ Read ${esc((c.currency || "$") + Number(r.value).toLocaleString(undefined, { minimumFractionDigits: 2 }))}</b>${r.pct != null ? ` · ${esc(r.pct)}%` : ""}<pre>${esc(r.raw)}</pre>`;
+      } else { box.className = "pnl-result bad"; box.innerHTML = `<b>✗ ${esc(r.error)}</b><br><span class="muted">Check the URL, the key and the path to the number.</span>`; }
+    } catch { box.className = "pnl-result bad"; box.textContent = "Request failed."; }
+  };
+
   // ---------- save ----------
   $("#save").onclick = async () => {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cfg) });
@@ -524,10 +548,11 @@
     // older config files don't have the newer appearance keys yet
     cfg.theme = { card: "glass", radius: 22, density: "cozy", ...cfg.theme };
     cfg.ui = { dim_after_min: 0, island: true, labels: true, ...(cfg.ui || {}) };
+    cfg.integrations = { pnl: { enabled: false, url: "", auth_header: "Authorization", auth_value: "", path: "pnl", path_pct: "", currency: "$", interval: 5, ...((cfg.integrations || {}).pnl || {}) } };
     savedJson = JSON.stringify(cfg);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
-    snapshot(); pollStatus();
+    renderPnl(); snapshot(); pollStatus();
     await loadPreview();
   })();
 })();

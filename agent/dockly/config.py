@@ -23,6 +23,9 @@ DEFAULT_CONFIG = {
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
     # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
     # big clock + weather + focus timer + What's Playing + Lock / Sleep (12 x 6 grid, same skeleton as every template).
+    # Live data fed by APIs on the PC (keys never reach the phone)
+    "integrations": {"pnl": {"enabled": False, "url": "", "auth_header": "Authorization", "auth_value": "",
+                             "path": "pnl", "path_pct": "", "currency": "$", "interval": 5}},
     "pages": [
         {
             "name": "Main",
@@ -133,8 +136,18 @@ def validate_settings(body) -> dict:
         actions[aid] = {"label": _str(a.get("label", ""), 40, "label"), "icon": _str(a.get("icon", ""), 16, "icon"),
                         "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value")}
 
+    pnl_in = (body.get("integrations") or {}).get("pnl") or {}
+    _need(isinstance(pnl_in, dict), "integrations.pnl must be an object")
+    url = _str(pnl_in.get("url", ""), 600, "P&L url")
+    _need(url == "" or url.startswith(("http://", "https://")), "P&L url must start with http:// or https://")
+    pnl = {"enabled": bool(pnl_in.get("enabled", False)), "url": url,
+           "auth_header": _str(pnl_in.get("auth_header", "Authorization"), 60, "auth header") or "Authorization",
+           "auth_value": _str(pnl_in.get("auth_value", ""), 800, "auth value"),    # "" = keep the saved one (see save())
+           "path": _str(pnl_in.get("path", "pnl"), 120, "P&L path"), "path_pct": _str(pnl_in.get("path_pct", ""), 120, "% path"),
+           "currency": _str(pnl_in.get("currency", "$"), 3, "currency"), "interval": _int(pnl_in.get("interval", 5), 2, 300, "interval")}
+
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
-            "ui": ui, "pages": pages, "actions": actions}
+            "ui": ui, "integrations": {"pnl": pnl}, "pages": pages, "actions": actions}
 
 
 class Config:
@@ -175,6 +188,9 @@ class Config:
         with self._lock:
             # these can't be changed from the editor
             clean["token"], clean["devices"], clean["legacy_phone_token"] = self.data["token"], self.data.get("devices", []), self.data.get("legacy_phone_token", True)
+            old = (self.data.get("integrations") or {}).get("pnl") or {}
+            if not clean["integrations"]["pnl"]["auth_value"] and old.get("auth_value"):   # the editor never sees the key: blank = unchanged
+                clean["integrations"]["pnl"]["auth_value"] = old["auth_value"]
             self.data = clean
             self._write(self.data)
             self.version = time.time_ns() // 1_000_000

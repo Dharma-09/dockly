@@ -28,7 +28,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying, volume
+from . import nowplaying, pnl, volume
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -215,6 +215,8 @@ async def get_snapshot():
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
             data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
+            pnl.ensure_started(lambda: (cfg.data.get("integrations") or {}).get("pnl"))
+            data["pnl"] = pnl.public((cfg.data.get("integrations") or {}).get("pnl"))  # live P&L numbers (None when off)
             _snap["data"], _snap["t"] = data, time.monotonic()
         return _snap["data"]
 
@@ -304,6 +306,11 @@ def _media_sig(m, vol):
         return ("none", (vol or {}).get("level"), (vol or {}).get("muted"))
     return (m["title"], m["artist"], m["playing"], m["duration"], m["art"], m["can_next"], m["can_prev"], m["can_seek"],
             m.get("shuffle"), m.get("repeat"), (vol or {}).get("level"), (vol or {}).get("muted"))
+
+
+def start_background():
+    """Things that must run even when no phone is connected (called once from run.py inside the event loop)."""
+    pnl.ensure_started(lambda: (cfg.data.get("integrations") or {}).get("pnl"))
 
 
 phones: list[dict] = []                      # phones currently connected over WebSocket
@@ -481,6 +488,10 @@ def get_settings():
     data = dict(cfg.data)
     for k in ("token", "devices", "legacy_phone_token"):   # never leave the PC through the editor
         data.pop(k, None)
+    integ = json.loads(json.dumps(data.get("integrations") or {}))   # deep copy, then hide the API key from the browser
+    p = integ.get("pnl") or {}
+    p["auth_set"], p["auth_value"] = bool(p.get("auth_value")), ""
+    data["integrations"] = {"pnl": p}
     return data
 
 
@@ -494,6 +505,21 @@ async def put_settings(request: Request):
     except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
         raise HTTPException(400, f"invalid settings: {e}")
     return {"ok": True, "note": "restart the agent if you changed a port or lan_enabled"}
+
+
+@admin.post("/api/integrations/pnl/test")
+async def test_pnl(request: Request):
+    """Fetch once with the values in the form (a blank key = the saved one) and show what Dockly would read."""
+    body = await request.json()
+    saved = (cfg.data.get("integrations") or {}).get("pnl") or {}
+    conf = {**saved, **{k: v for k, v in (body or {}).items() if k in ("url", "auth_header", "auth_value", "path", "path_pct")}}
+    if not (body or {}).get("auth_value"):
+        conf["auth_value"] = saved.get("auth_value", "")
+    try:
+        res = await asyncio.to_thread(pnl.fetch_once, conf)
+        return {"ok": True, "value": res["value"], "pct": res["pct"], "raw": res["raw"][:1500]}
+    except Exception as e:
+        return {"ok": False, "error": f"{type(e).__name__}: {e}"[:300]}
 
 
 @admin.get("/api/status")

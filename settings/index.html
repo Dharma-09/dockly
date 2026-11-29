@@ -12,6 +12,7 @@
     <nav id="tabs">
       <button data-tab="layout" class="on">🧩 Layout</button>
       <button data-tab="actions">🎛️ Control Deck</button>
+      <button data-tab="pnl">📈 Live P&amp;L</button>
       <button data-tab="connect">📱 Connect phone</button>
     </nav>
     <div class="head-right">
@@ -107,6 +108,31 @@
     <div id="actionList" class="action-list"></div>
   </section>
 
+  <!-- ================= LIVE P&L TAB ================= -->
+  <section id="tab-pnl" class="tab">
+    <div class="page-head"><div><h2>Live P&amp;L</h2><p class="muted">Dockly (on this PC) calls your API every few seconds and shows the number on the phone. The URL and the key stay on this PC; the phone only receives the result.</p></div></div>
+    <div class="cards">
+      <div class="box">
+        <label class="switch"><input type="checkbox" id="pnlOn" /><i></i> Show live P&amp;L on the phone</label>
+        <div class="form-grid">
+          <label>API URL (returns JSON)<input id="pnlUrl" placeholder="https://api.example.com/v1/account/pnl" /></label>
+          <label>Auth header name<input id="pnlHeader" placeholder="Authorization" /></label>
+          <label>API key / token <small class="muted" id="pnlKeyNote"></small><input id="pnlKey" type="password" autocomplete="off" placeholder="e.g. Bearer abc123 (sent only to the URL above)" /></label>
+          <label>Where is the P&amp;L in the JSON?<input id="pnlPath" placeholder="pnl   or   data.account.pnl   or   positions.*.pnl" /></label>
+          <label>Percent (optional)<input id="pnlPathPct" placeholder="pnl_pct" /></label>
+          <div class="two"><label>Currency<input id="pnlCur" maxlength="3" placeholder="$" /></label><label>Refresh (seconds)<input id="pnlInt" type="number" min="2" max="300" /></label></div>
+        </div>
+        <div class="row-btns"><button id="pnlTest" class="primary">Test now</button><span class="muted small">Tests with what is typed above (save afterwards).</span></div>
+        <div id="pnlResult" class="pnl-result" hidden></div>
+        <p class="muted small">Paths: <code>pnl</code> · <code>data.account.pnl</code> · <code>positions.0.pnl</code> · <code>positions.*.unrealized</code> (the <code>*</code> adds them all up). Text like <code>"$1,234.50"</code> or <code>"(120.5)"</code> is understood.</p>
+      </div>
+      <div class="box"><div class="box-title"><span class="pill">Tip</span><h3>Add the card</h3></div>
+        <p class="muted">Layout tab → Add widget → <b>Live P&amp;L</b>. Tap the card on the phone to blur the numbers when someone is looking.</p>
+        <p class="muted small">Make sure the API is one you're allowed to call from a script and keep the key private. Never paste it in chat or a repo.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ================= CONNECT TAB ================= -->
   <section id="tab-connect" class="tab">
     <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pair once with a one-time code. After that the phone is remembered: closing the app or browser never asks you to scan again.</p></div></div>
@@ -162,8 +188,10 @@
 
   <div id="toast"></div>
   <script src="../panel/icons.js"></script>
+  <script src="../panel/icons.local.js"></script>
   <script src="../panel/widgets.js"></script>
   <script src="presets.js"></script>
+  <script src="presets.local.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>
