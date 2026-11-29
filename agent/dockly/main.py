@@ -1,13 +1,27 @@
-"""Dockly agent: serves the phone panel, live stats over WebSocket, and the settings editor."""
+"""Dockly agent.
+
+Two separate web apps, on two ports:
+
+  phone  (cfg.port,       0.0.0.0 if lan_enabled else 127.0.0.1)
+         panel + token API only. This is the ONLY port the phone ever sees (adb reverse / Wi-Fi).
+  admin  (cfg.admin_port, always 127.0.0.1)
+         settings editor + pairing + everything in `phone`, so the live preview works.
+         Hardened against drive-by web pages: Host/Origin/Sec-Fetch-Site checks, JSON-only writes.
+
+Because the phone port has no settings routes at all, a paired (or stolen) phone cannot edit actions.
+"""
 import asyncio
 import hmac
 import io
+import json
 import socket
+import time
+from collections import deque
 
 import qrcode
 import qrcode.image.svg
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import RedirectResponse, Response
+from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
@@ -15,10 +29,10 @@ from .actions import run_action
 from .config import ROOT, Config
 from .metrics import Metrics
 
-app = FastAPI(title="Dockly Agent", version=__version__)
 cfg = Config()
 metrics = Metrics()
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+MAX_SETTINGS_BYTES = 256 * 1024
 
 
 # ---------- security helpers ----------
@@ -32,11 +46,6 @@ def require_token(request: Request):
         raise HTTPException(401, "bad or missing token")
 
 
-def require_local(request: Request):
-    if request.client is None or request.client.host not in LOCAL_HOSTS:
-        raise HTTPException(403, "settings are only available on this computer")
-
-
 def lan_ip() -> str:
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
@@ -48,22 +57,46 @@ def lan_ip() -> str:
         s.close()
 
 
-# ---------- phone (panel) API: needs token ----------
-@app.get("/api/layout")
+class RateLimiter:
+    """Sliding window: at most `limit` hits per `window` seconds (per process, all phones together)."""
+
+    def __init__(self, limit: int, window: float):
+        self.limit, self.window, self.hits = limit, window, deque()
+
+    def allow(self) -> bool:
+        now = time.monotonic()
+        while self.hits and now - self.hits[0] > self.window:
+            self.hits.popleft()
+        if len(self.hits) >= self.limit:
+            return False
+        self.hits.append(now)
+        return True
+
+
+action_limiter = RateLimiter(limit=20, window=10)
+
+
+# ---------- routes shared by both apps (token required) ----------
+router = APIRouter()
+
+
+@router.get("/api/layout")
 def get_layout(request: Request):
     require_token(request)
     return cfg.public_layout()
 
 
-@app.get("/api/metrics")
+@router.get("/api/metrics")
 def get_metrics(request: Request):
     require_token(request)
     return metrics.snapshot()
 
 
-@app.post("/api/action/{action_id}")
+@router.post("/api/action/{action_id}")
 def post_action(action_id: str, request: Request):
     require_token(request)
+    if not action_limiter.allow():
+        raise HTTPException(429, "too many actions, slow down")
     action = cfg.data["actions"].get(action_id)
     if not action:
         raise HTTPException(404, "unknown action")
@@ -74,7 +107,7 @@ def post_action(action_id: str, request: Request):
     return {"ok": True}
 
 
-@app.websocket("/ws")
+@router.websocket("/ws")
 async def ws_metrics(ws: WebSocket):
     if not _token_ok(ws.query_params.get("token")):
         await ws.close(code=4401)
@@ -88,58 +121,99 @@ async def ws_metrics(ws: WebSocket):
         pass
 
 
-# ---------- settings API: localhost only ----------
-@app.get("/api/settings")
-def get_settings(request: Request):
-    require_local(request)
+# ---------- phone app: panel + token API, nothing else ----------
+phone = FastAPI(title="Dockly Phone API", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+phone.include_router(router)
+phone.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
+
+
+@phone.get("/")
+def phone_root():
+    return RedirectResponse("/panel/")
+
+
+# ---------- admin app: localhost only + anti drive-by guard ----------
+admin = FastAPI(title="Dockly Admin", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def _allowed_hosts() -> set[str]:
+    p = cfg.data["admin_port"]
+    return {f"127.0.0.1:{p}", f"localhost:{p}", f"[::1]:{p}"}
+
+
+@admin.middleware("http")
+async def admin_guard(request: Request, call_next):
+    def deny(msg):
+        return JSONResponse({"detail": msg}, status_code=403)
+
+    if request.client is None or request.client.host not in LOCAL_HOSTS:
+        return deny("admin is only available on this computer")
+    # DNS rebinding: a hostile domain pointing at 127.0.0.1 still sends its own name in Host.
+    if request.headers.get("host", "").lower() not in _allowed_hosts():
+        return deny("bad Host header")
+    # CSRF: another site's page can fire requests at localhost; browsers label them with Origin / Sec-Fetch-Site.
+    origin = request.headers.get("origin")
+    if origin is not None and origin.lower() not in {f"http://{h}" for h in _allowed_hosts()}:
+        return deny("cross-origin request blocked")
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        return deny("cross-site request blocked")
+    # A plain <form>/text/plain cross-site POST needs no CORS preflight; a JSON content-type does.
+    if request.method == "PUT" and "application/json" not in request.headers.get("content-type", ""):
+        return deny("JSON body required")
+    return await call_next(request)
+
+
+admin.include_router(router)
+
+
+@admin.get("/api/settings")
+def get_settings():
     data = dict(cfg.data)
     data.pop("token")
     return data
 
 
-@app.put("/api/settings")
+@admin.put("/api/settings")
 async def put_settings(request: Request):
-    require_local(request)
-    body = await request.json()
-    for key in ("grid", "pages", "actions"):
-        if key not in body:
-            raise HTTPException(400, f"missing '{key}'")
-    cfg.save(body)
-    return {"ok": True, "note": "restart the agent if you changed port or lan_enabled"}
+    raw = await request.body()
+    if len(raw) > MAX_SETTINGS_BYTES:
+        raise HTTPException(413, "settings too large")
+    try:
+        cfg.save(json.loads(raw))
+    except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
+        raise HTTPException(400, f"invalid settings: {e}")
+    return {"ok": True, "note": "restart the agent if you changed a port or lan_enabled"}
 
 
-@app.get("/api/pair")
-def pair_info(request: Request):
-    require_local(request)
+@admin.get("/api/pair")
+def pair_info():
     port = cfg.data["port"]
     usb_url = f"http://127.0.0.1:{port}/panel/?token={cfg.data['token']}"
     wifi_url = f"http://{lan_ip()}:{port}/panel/?token={cfg.data['token']}" if cfg.data["lan_enabled"] else None
-    return {"usb_url": usb_url, "wifi_url": wifi_url, "lan_enabled": cfg.data["lan_enabled"]}
+    return {"usb_url": usb_url, "wifi_url": wifi_url, "lan_enabled": cfg.data["lan_enabled"],
+            "port": port, "admin_port": cfg.data["admin_port"]}
 
 
-@app.get("/api/pair/qr.svg")
-def pair_qr(request: Request):
-    require_local(request)
-    info = pair_info(request)
+@admin.get("/api/pair/qr.svg")
+def pair_qr():
+    info = pair_info()
     url = info["wifi_url"] or info["usb_url"]
     img = qrcode.make(url, image_factory=qrcode.image.svg.SvgPathImage, box_size=12)
     buf = io.BytesIO()
     img.save(buf)
-    return Response(buf.getvalue(), media_type="image/svg+xml")
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
 
-@app.post("/api/token/rotate")
-def rotate(request: Request):
-    require_local(request)
+@admin.post("/api/token/rotate")
+def rotate():
     cfg.rotate_token()
     return {"ok": True}
 
 
-# ---------- static files ----------
-app.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
-app.mount("/settings", StaticFiles(directory=ROOT / "settings", html=True), name="settings")
+admin.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
+admin.mount("/settings", StaticFiles(directory=ROOT / "settings", html=True), name="settings")
 
 
-@app.get("/")
-def root():
+@admin.get("/")
+def admin_root():
     return RedirectResponse("/settings/")

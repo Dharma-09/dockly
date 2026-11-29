@@ -1,6 +1,8 @@
 """Loads and saves config.json: layout, actions, token and network settings."""
 import copy
 import json
+import os
+import re
 import secrets
 import threading
 from pathlib import Path
@@ -9,7 +11,8 @@ ROOT = Path(__file__).resolve().parent.parent.parent  # repo root
 CONFIG_PATH = ROOT / "agent" / "config.json"
 
 DEFAULT_CONFIG = {
-    "port": 8765,
+    "port": 8765,          # phone-facing port (panel + token API). Safe to expose / adb-reverse.
+    "admin_port": 8766,    # settings editor. Always bound to 127.0.0.1, never reverse it to the phone.
     "lan_enabled": False,  # False = only localhost/USB. True = phone can connect over Wi-Fi.
     "token": "",           # generated on first run
     "grid": {"cols": 12, "rows": 6},
@@ -42,6 +45,76 @@ DEFAULT_CONFIG = {
 }
 
 
+ACTION_KINDS = {"url", "app", "command", "hotkey", "media", "system"}
+_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+
+
+def _need(cond, msg):
+    if not cond:
+        raise ValueError(msg)
+
+
+def _int(v, lo, hi, what):
+    _need(isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi, f"{what} must be an integer {lo}-{hi}")
+    return v
+
+
+def _str(v, max_len, what):
+    _need(isinstance(v, str) and len(v) <= max_len, f"{what} must be text up to {max_len} chars")
+    return v
+
+
+def validate_settings(body) -> dict:
+    """Whitelist + type-check everything the editor sends. Unknown keys are dropped.
+    Settings can define commands that run on this PC, so nothing is trusted as-is."""
+    _need(isinstance(body, dict), "settings must be an object")
+    port = _int(body.get("port", 8765), 1024, 65535, "port")
+    admin_port = _int(body.get("admin_port", 8766), 1024, 65535, "admin_port")
+    _need(port != admin_port, "port and admin_port must differ")
+    lan = body.get("lan_enabled", False)
+    _need(isinstance(lan, bool), "lan_enabled must be true/false")
+
+    grid = body.get("grid")
+    _need(isinstance(grid, dict), "grid missing")
+    grid = {"cols": _int(grid.get("cols"), 1, 48, "grid.cols"), "rows": _int(grid.get("rows"), 1, 48, "grid.rows")}
+
+    theme = body.get("theme")
+    _need(isinstance(theme, dict), "theme missing")
+    for k in ("accent", "background"):
+        _need(isinstance(theme.get(k), str) and _HEX.match(theme[k]), f"theme.{k} must be #rrggbb")
+    theme = {"accent": theme["accent"], "background": theme["background"]}
+
+    pages_in = body.get("pages")
+    _need(isinstance(pages_in, list) and 1 <= len(pages_in) <= 20, "need 1-20 pages")
+    pages = []
+    for p in pages_in:
+        _need(isinstance(p, dict) and isinstance(p.get("widgets"), list) and len(p["widgets"]) <= 100, "bad page")
+        widgets = []
+        for w in p["widgets"]:
+            _need(isinstance(w, dict), "bad widget")
+            opts = w.get("opts", {})
+            _need(isinstance(opts, dict) and len(json.dumps(opts)) <= 2000, "widget opts too big")
+            widgets.append({
+                "id": _str(w.get("id"), 40, "widget id"), "type": _str(w.get("type"), 32, "widget type"),
+                "x": _int(w.get("x"), 0, 48, "x"), "y": _int(w.get("y"), 0, 48, "y"),
+                "w": _int(w.get("w"), 1, 48, "w"), "h": _int(w.get("h"), 1, 48, "h"), "opts": opts,
+            })
+        pages.append({"name": _str(p.get("name"), 40, "page name"), "widgets": widgets})
+
+    actions_in = body.get("actions")
+    _need(isinstance(actions_in, dict) and len(actions_in) <= 100, "actions must be an object (max 100)")
+    actions = {}
+    for aid, a in actions_in.items():
+        _need(isinstance(aid, str) and _ID.match(aid), f"bad action id {aid!r}")
+        _need(isinstance(a, dict) and a.get("kind") in ACTION_KINDS, f"action {aid}: unknown kind")
+        actions[aid] = {"label": _str(a.get("label", ""), 40, "label"), "icon": _str(a.get("icon", ""), 16, "icon"),
+                        "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value")}
+
+    return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
+            "pages": pages, "actions": actions}
+
+
 class Config:
     def __init__(self):
         self._lock = threading.Lock()
@@ -60,12 +133,16 @@ class Config:
         return data
 
     def _write(self, data):
-        CONFIG_PATH.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        # atomic: a crash mid-write must never leave a half-written config.json
+        tmp = CONFIG_PATH.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, CONFIG_PATH)
 
     def save(self, new_data: dict):
+        clean = validate_settings(new_data)  # raises ValueError on anything unexpected
         with self._lock:
-            new_data["token"] = self.data["token"]  # token can't be overwritten from the editor
-            self.data = new_data
+            clean["token"] = self.data["token"]  # token can't be overwritten from the editor
+            self.data = clean
             self._write(self.data)
 
     def rotate_token(self):

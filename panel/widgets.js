@@ -6,7 +6,10 @@
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
     return `${b.toFixed(i ? 1 : 0)} ${u[i]}`;
   };
-  const levelClass = (p) => (p >= 90 ? "bar bad" : p >= 70 ? "bar warn" : "bar");
+  // Escape anything that ends up in innerHTML (labels from config, process names from the PC...).
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  window.DOCKLY_ESC = esc;
+  const levelClass =(p) => (p >= 90 ? "bar bad" : p >= 70 ? "bar warn" : "bar");
   const bar = (p) => `<div class="${levelClass(p)}"><div style="width:${p}%"></div></div>`;
 
   // Tiny sparkline drawn on a canvas (no chart library needed)
@@ -37,7 +40,7 @@
       el.classList.add("clock");
       const tick = () => {
         const d = new Date();
-        el.innerHTML = `<div class="label">${o.label || "Time"}</div>
+        el.innerHTML = `<div class="label">${esc(o.label || "Time")}</div>
           <div class="big">${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 })}</div>
           <div class="sub">${d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</div>`;
       };
@@ -97,7 +100,7 @@
     mount(el) { el.innerHTML = `<div class="label">Disks</div><div class="list"></div>`; },
     update(m, el) {
       el.querySelector(".list").innerHTML = m.disks.map((d) =>
-        `<div class="sub" style="margin-top:6px">${d.mount} — ${d.used_gb}/${d.total_gb} GB</div>${bar(d.percent)}`).join("");
+        `<div class="sub" style="margin-top:6px">${esc(d.mount)} —${d.used_gb}/${d.total_gb} GB</div>${bar(d.percent)}`).join("");
     },
   };
 
@@ -106,7 +109,7 @@
     mount(el) { el.innerHTML = `<div class="label">Top processes</div><div class="procs"></div>`; },
     update(m, el) {
       el.querySelector(".procs").innerHTML = m.processes.map((p) =>
-        `<div><span>${p.name}</span><span>${p.cpu}%</span></div>`).join("");
+        `<div><span>${esc(p.name)}</span><span>${p.cpu}%</span></div>`).join("");
     },
   };
 
@@ -125,7 +128,7 @@
     mount(el, o, ctx) {
       const a = ctx.actions[o.action] || { label: "Unset", icon: "❔" };
       el.classList.add("btn");
-      el.innerHTML = `<div class="icon">${a.icon || "▶"}</div><div class="name">${a.label}</div>`;
+      el.innerHTML = `<div class="icon">${esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
       el.addEventListener("click", async () => {
         if (navigator.vibrate) navigator.vibrate(15);
         const ok = await ctx.runAction(o.action);
@@ -138,13 +141,13 @@
   W.weather = {
     title: "Weather (Open-Meteo, no key)",
     mount(el, o) {
-      el.innerHTML = `<div class="label">${o.city || "Weather"}</div><div class="big">–</div><div class="sub"></div>`;
+      el.innerHTML = `<div class="label">${esc(o.city || "Weather")}</div><div class="big">–</div><div class="sub"></div>`;
       const codes = { 0: "☀️ Clear", 1: "🌤️ Mostly clear", 2: "⛅ Partly cloudy", 3: "☁️ Cloudy", 45: "🌫️ Fog", 48: "🌫️ Fog",
         51: "🌦️ Drizzle", 53: "🌦️ Drizzle", 55: "🌦️ Drizzle", 61: "🌧️ Rain", 63: "🌧️ Rain", 65: "🌧️ Heavy rain",
         71: "🌨️ Snow", 73: "🌨️ Snow", 75: "❄️ Heavy snow", 80: "🌦️ Showers", 81: "🌧️ Showers", 82: "⛈️ Showers", 95: "⛈️ Storm" };
       const load = async () => {
         try {
-          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${o.lat}&longitude=${o.lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto`);
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto`);
           const j = await r.json();
           el.querySelector(".big").textContent = `${Math.round(j.current.temperature_2m)}°C`;
           el.querySelector(".sub").textContent = `${codes[j.current.weather_code] || ""} · H ${Math.round(j.daily.temperature_2m_max[0])}° L ${Math.round(j.daily.temperature_2m_min[0])}° · 💨 ${Math.round(j.current.wind_speed_10m)} km/h`;
@@ -159,7 +162,7 @@
     mount(el, o, ctx) {
       el.classList.add("notes");
       const key = "dockly-note-" + ctx.id;
-      el.innerHTML = `<div class="label">${o.title || "Notes"}</div><textarea placeholder="Type…"></textarea>`;
+      el.innerHTML = `<div class="label">${esc(o.title || "Notes")}</div><textarea placeholder="Type…"></textarea>`;
       const t = el.querySelector("textarea");
       try { t.value = localStorage.getItem(key) || ""; } catch {}
       t.addEventListener("input", () => { try { localStorage.setItem(key, t.value); } catch {} });

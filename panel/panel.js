@@ -18,7 +18,7 @@
   const setStatus = (text, cls) => { statusEl.textContent = text; statusEl.className = "status " + (cls || ""); };
 
   function askForToken(msg) {
-    document.body.innerHTML = `<div class="error-screen"><h2>Dockly</h2><p>${msg}</p>
+    document.body.innerHTML = `<div class="error-screen"><h2>Dockly</h2><p>${window.DOCKLY_ESC(msg)}</p>
       <input id="t" placeholder="Paste token from the PC settings page" /><button id="b">Connect</button></div>`;
     document.getElementById("b").onclick = () => {
       const t = document.getElementById("t").value.trim();
@@ -46,7 +46,7 @@
       el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
       el.style.gridRow = `${w.y + 1} / span ${w.h}`;
       grid.appendChild(el);
-      if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${w.type}</div>`; continue; }
+      if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${window.DOCKLY_ESC(w.type)}</div>`; continue; }
       def.mount(el, w.opts || {}, { id: w.id, actions: layout.actions, runAction });
       if (def.update) mounted.push({ def, el });
     }

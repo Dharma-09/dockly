@@ -7,6 +7,7 @@
   const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); };
   const uid = (p) => p + Math.random().toString(36).slice(2, 7);
   const curPage = () => cfg.pages[page];
+  const esc = window.DOCKLY_ESC;
 
   // ---------- tabs ----------
   document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
@@ -17,7 +18,7 @@
 
   // ---------- layout editor ----------
   function renderPages() {
-    $("#pageSel").innerHTML = cfg.pages.map((p, i) => `<option value="${i}" ${i === page ? "selected" : ""}>${p.name}</option>`).join("");
+    $("#pageSel").innerHTML = cfg.pages.map((p, i) => `<option value="${i}" ${i === page ? "selected" : ""}>${esc(p.name)}</option>`).join("");
   }
 
   function renderEditor() {
@@ -31,7 +32,7 @@
       el.style.left = `${(w.x / cols) * 100}%`; el.style.top = `${(w.y / rows) * 100}%`;
       el.style.width = `${(w.w / cols) * 100}%`; el.style.height = `${(w.h / rows) * 100}%`;
       const sub = w.type === "button" ? (cfg.actions[w.opts.action]?.label || "no action") : `${w.w}×${w.h}`;
-      el.innerHTML = `<div class="t">${W[w.type]?.title || w.type}</div><div class="s">${sub}</div><div class="rz"></div>`;
+      el.innerHTML = `<div class="t">${esc(W[w.type]?.title || w.type)}</div><div class="s">${esc(sub)}</div><div class="rz"></div>`;
       el.addEventListener("pointerdown", (e) => startDrag(e, w, e.target.classList.contains("rz")));
       ed.appendChild(el);
     }
@@ -64,13 +65,13 @@
     const w = curPage().widgets.find((x) => x.id === selected);
     if (!w) { box.innerHTML = `<p class="muted">Click a widget to edit it. Drag to move, drag the corner to resize.</p>`; return; }
     const actionOpts = Object.entries(cfg.actions).map(([id, a]) =>
-      `<option value="${id}" ${w.opts.action === id ? "selected" : ""}>${a.icon || ""} ${a.label} (${id})</option>`).join("");
+      `<option value="${esc(id)}" ${w.opts.action === id ? "selected" : ""}>${esc(a.icon || "")} ${esc(a.label)} (${esc(id)})</option>`).join("");
     box.innerHTML = `
-      <h3 style="margin-top:0">${W[w.type]?.title || w.type}</h3>
+      <h3 style="margin-top:0">${esc(W[w.type]?.title || w.type)}</h3>
       <label>Position x,y <input value="${w.x},${w.y}" disabled /></label>
       <label>Size w×h <input value="${w.w}×${w.h}" disabled /></label>
       ${w.type === "button" ? `<label>Action <select id="pAction">${actionOpts}</select></label>` : ""}
-      <label>Options (JSON) <textarea id="pOpts">${JSON.stringify(w.opts, null, 2)}</textarea></label>
+      <label>Options (JSON) <textarea id="pOpts">${esc(JSON.stringify(w.opts, null, 2))}</textarea></label>
       <button id="pApply">Apply options</button> <button id="pDel" class="danger">Delete</button>`;
     $("#pApply").onclick = () => {
       try { w.opts = JSON.parse($("#pOpts").value || "{}"); renderEditor(); toast("Options applied"); }
@@ -91,7 +92,7 @@
     if (!confirm(`Delete page "${curPage().name}"?`)) return;
     cfg.pages.splice(page, 1); page = 0; renderPages(); renderEditor(); renderProps();
   };
-  $("#addType").innerHTML = Object.entries(W).map(([k, v]) => `<option value="${k}">${v.title}</option>`).join("");
+  $("#addType").innerHTML = Object.entries(W).map(([k, v]) => `<option value="${esc(k)}">${esc(v.title)}</option>`).join("");
   $("#addWidget").onclick = () => {
     const type = $("#addType").value;
     const opts = type === "button" ? { action: Object.keys(cfg.actions)[0] } : type === "weather" ? { lat: 51.51, lon: -0.13, city: "London" } : {};
@@ -104,12 +105,12 @@
   function renderActions() {
     const kinds = ["url", "app", "command", "hotkey", "media", "system"];
     $("#actionsTable tbody").innerHTML = Object.entries(cfg.actions).map(([id, a]) => `
-      <tr data-id="${id}">
-        <td><code>${id}</code></td>
-        <td><input data-f="icon" value="${a.icon || ""}" /></td>
-        <td><input data-f="label" value="${a.label || ""}" /></td>
+      <tr data-id="${esc(id)}">
+        <td><code>${esc(id)}</code></td>
+        <td><input data-f="icon" value="${esc(a.icon || "")}" /></td>
+        <td><input data-f="label" value="${esc(a.label || "")}" /></td>
         <td><select data-f="kind">${kinds.map((k) => `<option ${a.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></td>
-        <td><input data-f="value" value="${(a.value || "").replace(/"/g, "&quot;")}" /></td>
+        <td><input data-f="value" value="${esc(a.value || "")}" /></td>
         <td><button data-del>✕</button></td>
       </tr>`).join("");
     document.querySelectorAll("#actionsTable tr[data-id]").forEach((tr) => {

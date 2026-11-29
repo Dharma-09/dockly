@@ -55,7 +55,7 @@ Security rule: **commands only live on the PC.** The phone just says "run action
    pip install -r agent/requirements.txt
    python agent/run.py
    ```
-3. Settings opens at `http://127.0.0.1:8765/settings/`. The **Live preview** at the bottom is exactly what the phone will show.
+3. Settings opens at `http://127.0.0.1:8766/settings/` (admin port, this PC only; the phone uses port 8765). The **Live preview** at the bottom is exactly what the phone will show.
 4. Learn the code in this order: `metrics.py` → `main.py` → `panel/panel.js` → `panel/widgets.js`.
 
 ### Phase 2 — Put it on the phone (day 2) ✅ code included
@@ -89,8 +89,9 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 ### Phase 5 — Hardening (next)
 - [ ] **HTTPS on Wi-Fi** with a self-signed cert + certificate pinning in the Android app (`WebViewClient.onReceivedSslError` checks the cert fingerprint you got from the QR).
 - [ ] Pairing with a check code (show 6 digits on PC + phone, confirm both) instead of a raw token in the QR.
-- [ ] Separate port for USB so `/settings` isn't reachable from the phone (today adb-reverse traffic looks like localhost).
-- [ ] Rate-limit `/api/action`.
+- [x] Separate admin port: settings/pairing live on `127.0.0.1:8766` only, the phone port (8765) has no settings routes. (v0.1.0)
+- [x] Anti drive-by guard on admin (Host/Origin/Sec-Fetch-Site checks, JSON-only writes) + settings validation. (v0.1.0)
+- [x] Rate-limit `/api/action` (20 per 10s). (v0.1.0)
 - [ ] Run agent on boot: Task Scheduler (Windows), launchd (Mac), systemd user service (Linux) + a tray icon (`pystray`).
 
 ### Phase 6 — Feature roadmap (pick what you like)
@@ -116,9 +117,9 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 | GET | `/api/metrics` | token | one stats snapshot |
 | WS | `/ws?token=` | token | stats every 1s |
 | POST | `/api/action/{id}` | token | run a Control Deck action |
-| GET/PUT | `/api/settings` | localhost | read/save full config |
-| GET | `/api/pair`, `/api/pair/qr.svg` | localhost | pairing URLs + QR |
-| POST | `/api/token/rotate` | localhost | unpair all phones |
+| GET/PUT | `/api/settings` | admin port (8766) | read/save full config |
+| GET | `/api/pair`, `/api/pair/qr.svg` | admin port (8766) | pairing URLs + QR |
+| POST | `/api/token/rotate` | admin port (8766) | unpair all phones |
 
 Token goes in `x-dockly-token` header or `?token=`.
 
