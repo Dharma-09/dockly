@@ -26,7 +26,7 @@ body::before { content: ""; position: fixed; inset: -20%; z-index: 0; pointer-ev
 @keyframes drift { from { transform: translate3d(-2%, -1%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
 
 /* ---------- grid + cards ---------- */
-.grid { position: relative; z-index: 1; display: grid; gap: var(--gap, 10px); padding: var(--gap, 10px); height: var(--app-h, calc(var(--vh, 1vh) * 100)); width: 100vw; }
+.grid { position: relative; z-index: 1; display: grid; gap: var(--gap, 10px); padding: var(--gap, 10px); height: var(--app-h, calc(var(--vh, 1vh) * 100)); width: 100%; }
 
 /* Portrait: widgets flow into 4 columns and the page scrolls vertically (spans are set in panel.js) */
 body.portrait { height: auto; min-height: 100%; overflow-x: hidden; overflow-y: auto; } /* html overflow is toggled in panel.js (no :has() on old WebViews) */
@@ -330,8 +330,10 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 .offline b { font-size: 18px; } .offline small { color: var(--muted); max-width: 320px; line-height: 1.5; }
 
 /* ---------- notch / home-indicator safe areas (iPhone landscape: notch on the side) ---------- */
-.grid { padding-left: max(var(--gap, 10px), env(safe-area-inset-left)); padding-right: max(var(--gap, 10px), env(safe-area-inset-right));
-  padding-top: max(var(--gap, 10px), env(safe-area-inset-top)); padding-bottom: max(var(--gap, 10px), env(safe-area-inset-bottom)); }
+/* Edge to edge: outer margin is small, and the notch / home-indicator insets are only partly kept
+   (cards have their own inner padding, so text still clears the notch). */
+.grid { padding-top: max(5px, calc(env(safe-area-inset-top) - 16px)); padding-bottom: max(5px, calc(env(safe-area-inset-bottom) - 14px));
+  padding-left: max(6px, calc(env(safe-area-inset-left) - 28px)); padding-right: max(6px, calc(env(safe-area-inset-right) - 28px)); }
 .pager { bottom: max(12px, calc(env(safe-area-inset-bottom) + 4px)); }
 .status { top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 
@@ -433,3 +435,34 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 .card.btn { padding: 6px 5px 5px; }
 @media (max-height: 440px) and (orientation: landscape) { .card.btn { padding: 5px 4px 4px; } .card.btn .name { font-size: 11.5px; margin-top: 3px; } }
 body.portrait .card.btn .name { font-size: 11.5px; }
+
+
+/* ======================= three-finger mute: big speaker, shock-wave rings, edge glow ======================= */
+.mutefx { position: fixed; inset: 0; z-index: 60; pointer-events: none; display: flex; align-items: center; justify-content: center; opacity: 0; --fx: 255, 93, 108; }
+.mutefx.on { --fx: var(--accent-rgb); }
+.mutefx.show { opacity: 1; }
+.mutefx .vig { position: absolute; inset: 0; background: radial-gradient(closest-side at 50% 50%, transparent 52%, rgba(var(--fx), .42) 100%); opacity: 0; }
+.mutefx.show .vig { animation: fxVig 1.2s ease-out; }
+.mutefx .ring { position: absolute; width: 132px; height: 132px; border-radius: 50%; border: 2.5px solid rgba(var(--fx), .85); opacity: 0; }
+.mutefx.show .ring { animation: fxRing 1.05s cubic-bezier(.2, .7, .3, 1); }
+.mutefx.show .ring:nth-of-type(2) { animation-delay: .13s; } .mutefx.show .ring:nth-of-type(3) { animation-delay: .26s; }
+.mutefx .core { position: relative; width: 132px; height: 132px; border-radius: 50%; display: flex; align-items: center; justify-content: center; opacity: 0; transform: scale(.4);
+  background: rgba(14, 16, 22, .8); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .13), 0 22px 60px rgba(0, 0, 0, .6), 0 0 70px rgba(var(--fx), .5); }
+.mutefx.show .core { animation: fxCore 1.2s cubic-bezier(.2, 1.4, .3, 1) forwards; }
+.mutefx svg { width: 68px; height: 68px; color: #fff; overflow: visible; }
+.mutefx .w1, .mutefx .w2, .mutefx .x1, .mutefx .x2 { opacity: 0; }
+.mutefx.on .w1, .mutefx.on .w2 { opacity: 1; }
+.mutefx.show.on .w1 { animation: fxWave .5s .12s both; } .mutefx.show.on .w2 { animation: fxWave .5s .26s both; }
+.mutefx:not(.on) .x1, .mutefx:not(.on) .x2 { opacity: 1; stroke-dasharray: 9; stroke-dashoffset: 9; }
+.mutefx.show:not(.on) .x1 { animation: fxDraw .3s .16s ease-out forwards; } .mutefx.show:not(.on) .x2 { animation: fxDraw .3s .3s ease-out forwards; }
+.mutefx.show:not(.on) .spk { animation: fxShake .5s .1s ease; }
+.mutefx .txt { position: absolute; top: calc(50% + 88px); font-size: 15px; font-weight: 700; letter-spacing: .06em; color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, .7); opacity: 0; }
+.mutefx.show .txt { animation: fxTxt 1.2s ease; }
+@keyframes fxVig { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes fxRing { 0% { transform: scale(.85); opacity: .9; } 100% { transform: scale(3.1); opacity: 0; } }
+@keyframes fxCore { 0% { opacity: 0; transform: scale(.4); } 22% { opacity: 1; transform: scale(1.1); } 36% { transform: scale(1); } 78% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.88); } }
+@keyframes fxWave { from { opacity: 0; transform: translateX(-7px); } to { opacity: 1; transform: none; } }
+@keyframes fxDraw { to { stroke-dashoffset: 0; } }
+@keyframes fxShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 55% { transform: translateX(3px); } 80% { transform: translateX(-1.5px); } }
+@media (prefers-reduced-motion: reduce) { .mutefx .ring, .mutefx .vig { display: none; } }

@@ -183,6 +183,7 @@
   // Swipe left/right to change pages; tap a pager dot to jump
   let sx = null, sy = null;
   document.addEventListener("touchstart", (e) => {
+    if (e.touches.length > 1) { sx = null; return; }                                // multi-finger = gesture, not a swipe
     // sliders / progress bars / note text use horizontal drags themselves: never turn those into page swipes
     if (e.target.closest && e.target.closest("[data-noswipe],textarea,input")) { sx = null; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
@@ -330,6 +331,43 @@
   // the tap that wakes the screen must not also press whatever button is underneath
   document.addEventListener("click", (e) => { if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
   window.addEventListener("dockly-layout", wake);
+
+
+  // ---------- three fingers anywhere = mute / unmute, with a big animation ----------
+  const fx = document.createElement("div");
+  fx.className = "mutefx";
+  fx.innerHTML = `<div class="vig"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
+    <div class="core"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path class="spk" d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="none"/>
+      <path class="w1" d="M15 9q3 3 0 6"/><path class="w2" d="M18 6.5q5 5.5 0 11"/>
+      <path class="x1" d="M16 9.5l5 5"/><path class="x2" d="M21 9.5l-5 5"/></svg></div><div class="txt"></div>`;
+  document.body.appendChild(fx);
+  let fxTimer = null;
+  function playMuteFx(muted) {
+    fx.classList.remove("show"); void fx.offsetWidth;                   // restart the animation if it is already running
+    fx.classList.toggle("on", !muted);
+    fx.querySelector(".txt").textContent = muted ? "MUTED" : "SOUND ON";
+    fx.classList.add("show");
+    clearTimeout(fxTimer); fxTimer = setTimeout(() => fx.classList.remove("show"), 1250);
+    if (navigator.vibrate) navigator.vibrate(muted ? [30, 40, 60] : [20, 30, 20, 30, 20]);
+  }
+  let threeDown = false, muteHold = null;
+  document.addEventListener("touchstart", (e) => {
+    if (PREVIEW || e.touches.length !== 3 || threeDown) return;
+    threeDown = true;
+    const vol = lastMetrics && lastMetrics.volume;
+    // our own last gesture wins for 2 s, so a server update that is still on its way can't make a quick second gesture repeat it
+    const current = muteHold && Date.now() < muteHold.until ? muteHold.val : !!(vol && vol.muted);
+    const muted = !current;                                             // the state we are switching to
+    muteHold = { val: muted, until: Date.now() + 2000 };
+    if (vol) vol.muted = muted;                                         // optimistic; the next update confirms it
+    volumeCmd({ mute: muted ? "on" : "off" });                          // explicit on/off, never a blind toggle
+    playMuteFx(muted);
+    swallowUntil = Date.now() + 700;                                    // the lift-off must not press a button
+  }, { passive: true });
+  const threeEnd = (e) => { if (e.touches.length === 0) threeDown = false; };
+  document.addEventListener("touchend", threeEnd, { passive: true });
+  document.addEventListener("touchcancel", threeEnd, { passive: true });
 
   start();
   if (PREVIEW) window.parent.postMessage({ type: "dockly-preview-ready" }, location.origin);
