@@ -109,13 +109,14 @@
     $$("#cardSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.card));
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
-    $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false;
+    $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#labelsOn").checked = cfg.ui.labels !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
   $("#radius").oninput = (e) => { cfg.theme.radius = +e.target.value; $("#radiusVal").textContent = e.target.value + "px"; changed(); };
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
+  $("#labelsOn").onchange = (e) => { cfg.ui.labels = e.target.checked; changed(); };
   function renderSwatches() {
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
@@ -268,7 +269,7 @@
         ${["x", "y", "w", "h"].map((k) => `<label>${k.toUpperCase()}<input type="number" data-geo="${k}" value="${w[k]}" /></label>`).join("")}
       </div>
       ${w.type === "button" ? `<label>Action<select id="pAction">${actionOpts}</select></label>
-        <label>Colour <input type="range" id="pHue" min="0" max="360" value="${w.opts.hue ?? hueOf(w.opts.action || "")}" /></label>
+        <label class="check"><input type="checkbox" id="pLabel" ${w.opts.label === false ? "" : "checked"} /> Show label under the icon</label>
         <div class="city-hint">Tip: edit what the action does in the Control Deck tab.</div>` : ""}
       ${(def.fields || []).map((f) => fieldHtml(f, w, def)).join("")}
       <div class="row"><button id="pDup">Duplicate</button><button id="pDel" class="danger">Delete</button></div>
@@ -301,8 +302,8 @@
     };
     const pa = $("#pAction");
     if (pa) pa.onchange = () => { w.opts.action = pa.value; renderEditor(); renderProps(); changed(); };
-    const ph = $("#pHue");
-    if (ph) ph.oninput = () => { w.opts.hue = +ph.value; $("#pOpts").value = JSON.stringify(w.opts, null, 2); changed(); };
+    const pl = $("#pLabel");
+    if (pl) pl.onchange = () => { if (pl.checked) delete w.opts.label; else w.opts.label = false; $("#pOpts").value = JSON.stringify(w.opts, null, 2); changed(); };
     $("#pDup").onclick = duplicateSelected;
     $("#pDel").onclick = deleteSelected;
     $("#pApply").onclick = () => {
@@ -484,7 +485,7 @@
     cfg = await (await fetch("/api/settings")).json();
     // older config files don't have the newer appearance keys yet
     cfg.theme = { card: "glass", radius: 22, density: "cozy", ...cfg.theme };
-    cfg.ui = { dim_after_min: 0, island: true, ...(cfg.ui || {}) };
+    cfg.ui = { dim_after_min: 0, island: true, labels: true, ...(cfg.ui || {}) };
     savedJson = JSON.stringify(cfg);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();

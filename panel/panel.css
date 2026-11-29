@@ -159,12 +159,18 @@ body[data-card="outline"] .card { background: rgba(0, 0, 0, .18); border: 1.5px 
 .app-ic.emoji b { font-size: 78%; font-weight: 400; line-height: 1; filter: drop-shadow(0 4px 7px rgba(0, 0, 0, .4)); }
 /* the logo is the button: big, centred, nothing around it */
 .btn { background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02) 70%); }
-.btn .icon { width: clamp(50px, calc(var(--vh, 1vh) * 27), 128px); height: clamp(50px, calc(var(--vh, 1vh) * 27), 128px); border-radius: 0; background: none; box-shadow: none; font-size: inherit; transition: transform .15s; }
-.btn .name { margin-top: 6px; }
+/* The logo takes ALL the space the card has left after the label: it grows with the card instead of using a fixed size. */
+.card.btn { padding: 6px 6px 5px; justify-content: center; }
+body.nolabels .btn .name { display: none; }
+body.nolabels .card.btn { padding: 5px; }
+.btn .icon { flex: 1 1 0; min-height: 0; width: auto; height: auto; aspect-ratio: 1 / 1; max-width: 100%; align-self: center;
+  border-radius: 0; background: none; box-shadow: none; font-size: inherit; transition: transform .15s; }
+.btn .name { flex: none; margin-top: 3px; font-size: clamp(10px, calc(var(--vh, 1vh) * 2.6), 14px); line-height: 1.15; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.btn.nolabel .name { display: none; }
 .btn:active .icon, .btn.hold .icon { transform: scale(.9); }
 .btn.hold { box-shadow: 0 0 0 2px rgba(255, 255, 255, .4); }
-@media (max-height: 440px) and (orientation: landscape) { .btn .icon { width: clamp(40px, calc(var(--vh, 1vh) * 30), 78px); height: clamp(40px, calc(var(--vh, 1vh) * 30), 78px); } .btn .name { margin-top: 3px; } }
-body.portrait .btn .icon { width: 62px; height: 62px; }
+@media (max-height: 440px) and (orientation: landscape) { .card.btn { padding: 3px 3px 3px; } .btn .name { margin-top: 0; font-size: 9.5px; font-weight: 600; } body.nolabels .card.btn { padding: 3px; } }
+body.portrait .btn .icon { flex: none; width: 66px; height: 66px; }
 
 /* ---------- equaliser bars (island + now playing) ---------- */
 .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; flex: none; }
@@ -262,7 +268,6 @@ body.portrait .grid { padding-bottom: max(50px, calc(env(safe-area-inset-bottom)
   .ring .arc, .ring .track { stroke-width: 10; }
   .gauge-row { gap: 8px; margin-top: 2px; }
   .gauge-info canvas { min-height: 12px; margin-top: 4px; }
-  .btn .icon { width: clamp(40px, calc(var(--vh, 1vh) * 30), 78px); height: clamp(40px, calc(var(--vh, 1vh) * 30), 78px); }
   .btn .name { margin-top: 4px; font-size: 10.5px; }
   .net-line { margin-top: 1px; }
   .disk-row { margin-top: 4px; } .bar { height: 5px; margin-top: 3px; }

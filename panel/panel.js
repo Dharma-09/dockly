@@ -64,6 +64,7 @@
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
+    document.body.classList.toggle("nolabels", !!(layout.ui && layout.ui.labels === false)); // icon-only buttons = bigger logos
     if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.configure(!(layout.ui && layout.ui.island === false));
     const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t.background;
   }

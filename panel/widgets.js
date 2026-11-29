@@ -174,6 +174,7 @@
     mount(el, o, ctx) {
       const a = ctx.actions[o.action] || { label: "Unset", icon: "❔" };
       el.classList.add("btn");
+      if (o.label === false) el.classList.add("nolabel"); // icon-only button: the logo gets the whole card
       const hue = o.hue != null ? Number(o.hue) : hueOf(o.action || a.label);
       el.style.setProperty("--h", hue);
       // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
