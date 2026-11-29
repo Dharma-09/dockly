@@ -63,14 +63,21 @@ def _launch_app(value):
 def _system(value):
     if value == "lock":
         if OS == "Windows":
-            subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"])
+            # Call the API directly. `rundll32 user32.dll,LockWorkStation` exits 0 but silently does
+            # nothing when the agent isn't started from a normal interactive shell.
+            import ctypes
+            if not ctypes.windll.user32.LockWorkStation():
+                raise RuntimeError(f"LockWorkStation failed (error {ctypes.GetLastError()})")
         elif OS == "Darwin":
             subprocess.Popen(["pmset", "displaysleepnow"])
         else:
             subprocess.Popen(["loginctl", "lock-session"])
     elif value == "sleep":
         if OS == "Windows":
-            subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+            import ctypes
+            # SetSuspendState(hibernate=False, forceCritical=True, disableWakeEvent=False)
+            if not ctypes.windll.powrprof.SetSuspendState(False, True, False):
+                raise RuntimeError(f"SetSuspendState failed (error {ctypes.GetLastError()})")
         elif OS == "Darwin":
             subprocess.Popen(["pmset", "sleepnow"])
         else:
