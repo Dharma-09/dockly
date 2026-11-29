@@ -5,6 +5,7 @@ import os
 import re
 import secrets
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent  # repo root
@@ -119,6 +120,7 @@ class Config:
     def __init__(self):
         self._lock = threading.Lock()
         self.data = self._load()
+        self.version = time.time_ns() // 1_000_000  # changes on every save; phones compare it to know when to re-fetch the layout
 
     def _load(self):
         data = copy.deepcopy(DEFAULT_CONFIG)
@@ -144,6 +146,7 @@ class Config:
             clean["token"] = self.data["token"]  # token can't be overwritten from the editor
             self.data = clean
             self._write(self.data)
+            self.version = time.time_ns() // 1_000_000
 
     def rotate_token(self):
         with self._lock:

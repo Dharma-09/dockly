@@ -122,15 +122,36 @@ def post_action(action_id: str, request: Request):
     return {"ok": True}
 
 
+_build = {"t": 0.0, "id": ""}
+
+
+def build_id() -> str:
+    """Changes whenever a panel file changes on disk. Phones reload themselves when it changes,
+    so updating Dockly never needs a manual refresh on the phone. Checked at most once a second."""
+    if time.monotonic() - _build["t"] > 1:
+        try:
+            _build["id"] = str(max(p.stat().st_mtime_ns for p in (ROOT / "panel").iterdir() if p.is_file()))
+        except (OSError, ValueError):
+            pass
+        _build["t"] = time.monotonic()
+    return _build["id"]
+
+
 @router.websocket("/ws")
 async def ws_metrics(ws: WebSocket):
-    if not _token_ok(ws.query_params.get("token")):
+    token = ws.query_params.get("token")
+    if not _token_ok(token):
         await ws.close(code=4401)
         return
     await ws.accept()
     try:
         while True:
-            await ws.send_json({"type": "metrics", "data": await get_snapshot()})
+            # Re-check every tick so "Rotate token" really disconnects phones that are already connected.
+            if not _token_ok(token):
+                await ws.close(code=4401)
+                return
+            # v = layout version (phone re-fetches layout when it changes), build = panel code version (phone reloads)
+            await ws.send_json({"type": "metrics", "data": await get_snapshot(), "v": cfg.version, "build": build_id()})
             await asyncio.sleep(1)
     except (WebSocketDisconnect, RuntimeError):
         pass

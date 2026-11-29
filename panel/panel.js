@@ -136,15 +136,32 @@
     keepAwake(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
   }
 
-  // ---------- live metrics ----------
-  let lastMetrics = null;
+  // ---------- live updates ----------
+  // The agent stamps every WebSocket message with the layout version (v) and the panel code version (build):
+  //   v changed     -> someone pressed Save in Settings: re-fetch the layout now (no 30s wait)
+  //   build changed -> Dockly's own files were updated: reload this page
+  let lastMetrics = null, serverV = null, serverBuild = null;
+
+  async function refreshLayout() {
+    if (PREVIEW) return; // the editor pushes unsaved layouts into the preview
+    try {
+      const r = await fetch("/api/layout", { headers: { "x-dockly-token": token }, cache: "no-store" });
+      if (r.status === 401) return askForToken("Token rejected. It may have been changed on the PC.");
+      if (!r.ok) return;
+      const fresh = await r.json();
+      if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); }
+    } catch {}
+  }
+
   function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
-    ws.onopen = () => setStatus("live", "ok");
+    ws.onopen = () => { setStatus("live", "ok"); refreshLayout(); }; // catch edits made while we were disconnected
     ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data);
       if (msg.type !== "metrics") return;
+      if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
+      if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }
       lastMetrics = msg.data;
       for (const m of mounted) { try { m.def.update(msg.data, m.el); } catch (e) { console.error(e); } }
     };
@@ -169,16 +186,8 @@
     render();
     connectWs();
     if (PREVIEW) return; // the editor pushes layout changes; never overwrite them from the server
-    // Reload layout every 30s so changes from Settings show up without touching the phone
-    setInterval(async () => {
-      try {
-        const r = await fetch("/api/layout", { headers: { "x-dockly-token": token } });
-        if (r.status === 401) return askForToken("Token rejected. It may have been changed on the PC.");
-        if (!r.ok) return;
-        const fresh = await r.json();
-        if (JSON.stringify(fresh) !== JSON.stringify(layout)) { layout = fresh; applyTheme(); render(); }
-      } catch {}
-    }, 30000);
+    // Changes arrive instantly over the WebSocket (see above); this slow poll is only a safety net.
+    setInterval(refreshLayout, 30000);
   }
 
   // Settings editor -> preview iframe (same origin only)
