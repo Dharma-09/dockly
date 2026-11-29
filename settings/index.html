@@ -64,6 +64,9 @@
           <select id="dimSel"><option value="0">Never</option><option value="1">After 1 min</option><option value="5">After 5 min</option><option value="15">After 15 min</option><option value="30">After 30 min</option><option value="60">After 1 hour</option></select>
           <div class="city-hint" style="margin-top:6px">Shows a dark clock; tap the phone to wake it.</div>
         </div>
+        <div class="field"><label class="switch"><input type="checkbox" id="islandOn" /><i></i> Now Playing island</label>
+          <div class="city-hint" style="margin-top:6px">A pill at the top of the phone showing the song playing on your PC. Tap to expand.</div>
+        </div>
       </aside>
 
       <!-- centre: pages + canvas -->
@@ -135,7 +138,18 @@
     </div>
   </div>
 
+  <!-- ================= ICON PICKER ================= -->
+  <div id="iconModal" class="modal" hidden>
+    <div class="modal-card" style="width:min(760px,100%)">
+      <div class="modal-head"><h3>Choose an icon</h3><button id="closeIcons" class="ghost">✕</button></div>
+      <div id="iconGrid"></div>
+      <div class="field" style="margin-top:14px"><span class="flabel">…or use any emoji / short text</span>
+        <div class="city-row"><input id="iconEmoji" maxlength="8" placeholder="🚀" style="max-width:120px" /><button id="iconEmojiUse">Use</button></div></div>
+    </div>
+  </div>
+
   <div id="toast"></div>
+  <script src="../panel/icons.js"></script>
   <script src="../panel/widgets.js"></script>
   <script src="presets.js"></script>
   <script src="settings.js"></script>

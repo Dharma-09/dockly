@@ -109,12 +109,13 @@
     $$("#cardSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.card));
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
-    $("#dimSel").value = String(cfg.ui.dim_after_min);
+    $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
   $("#radius").oninput = (e) => { cfg.theme.radius = +e.target.value; $("#radiusVal").textContent = e.target.value + "px"; changed(); };
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
+  $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
   function renderSwatches() {
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
@@ -187,7 +188,8 @@
       const a = w.type === "button" ? cfg.actions[w.opts.action] : null;
       const ico = a ? a.icon || "▶" : def.icon || "❓";
       const title = a ? a.label || "button" : (def.title || w.type).replace(/ \(.*\)/, "");
-      el.innerHTML = `<div class="in"><div class="ico">${esc(ico)}</div><div class="t">${esc(title)}</div><div class="s">${w.w}×${w.h}</div></div><div class="rz"></div>`;
+      const icoHtml = a ? `<div class="ico tile">${window.DOCKLY_ICON(ico)}</div>` : `<div class="ico">${esc(ico)}</div>`;
+      el.innerHTML = `<div class="in">${icoHtml}<div class="t">${esc(title)}</div><div class="s">${w.w}×${w.h}</div></div><div class="rz"></div>`;
       el.addEventListener("pointerdown", (e) => startDrag(e, w, e.target.classList.contains("rz")));
       ed.appendChild(el);
     }
@@ -318,7 +320,8 @@
     return pre.pages[0].widgets.map((w) => {
       const a = w.type === "button" ? pre.actions[w.opts.action] : null;
       const icon = a ? a.icon : (W[w.type] || {}).icon || "";
-      return `<b style="--h:${w.type === "button" ? hueOf(w.opts.action) : hueOf(w.type)};left:${(w.x / cols) * 100}%;top:${(w.y / rows) * 100}%;width:calc(${(w.w / cols) * 100}% - 3px);height:calc(${(w.h / rows) * 100}% - 3px);margin:1.5px">${esc(icon)}</b>`;
+      const inner = a ? window.DOCKLY_ICON(icon) : esc(icon);
+      return `<b style="--h:${w.type === "button" ? hueOf(w.opts.action) : hueOf(w.type)};left:${(w.x / cols) * 100}%;top:${(w.y / rows) * 100}%;width:calc(${(w.w / cols) * 100}% - 3px);height:calc(${(w.h / rows) * 100}% - 3px);margin:1.5px">${inner}</b>`;
     }).join("");
   }
   function renderTemplates() {
@@ -361,7 +364,7 @@
   function renderActions() {
     $("#actionList").innerHTML = Object.entries(cfg.actions).map(([id, a]) => `
       <div class="act" data-id="${esc(id)}">
-        <input class="a-icon" data-f="icon" value="${esc(a.icon || "")}" maxlength="8" title="Icon (emoji)" />
+        <button class="a-iconbtn" data-icon title="Change icon">${window.DOCKLY_ICON(a.icon || "")}</button>
         <input data-f="label" value="${esc(a.label || "")}" placeholder="Label" maxlength="40" />
         <select data-f="kind">${Object.keys(KINDS).map((k) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${KINDS[k].icon} ${k}</option>`).join("")}</select>
         ${valueControl(a)}
@@ -375,6 +378,7 @@
         if (f === "kind") { const k = KINDS[inp.value]; cfg.actions[id].value = k.options ? k.options[0] : ""; renderActions(); }
         renderEditor(); changed();
       });
+      row.querySelector("[data-icon]").onclick = () => openIconPicker(id);
       row.querySelector("[data-test]").onclick = () => testAction(id);
       row.querySelector("[data-del]").onclick = () => {
         const used = cfg.pages.some((p) => p.widgets.some((w) => w.type === "button" && w.opts.action === id));
@@ -383,6 +387,26 @@
       };
     });
   }
+  // ---------- icon picker ----------
+  let pickFor = null;
+  function openIconPicker(id) {
+    pickFor = id;
+    const groups = {};
+    for (const i of window.DOCKLY_ICON_LIST) (groups[i.group] ||= []).push(i);
+    $("#iconGrid").innerHTML = Object.entries(groups).map(([g, items]) =>
+      `<h5>${esc(g)}</h5>` + items.map((i) => `<button class="ic-item" data-key="${esc(i.key)}" title="${esc(i.label)}">${window.DOCKLY_ICON(i.key)}<span>${esc(i.label)}</span></button>`).join("")).join("");
+    $$("#iconGrid .ic-item").forEach((b) => b.onclick = () => setIcon(b.dataset.key));
+    $("#iconEmoji").value = ""; $("#iconModal").hidden = false;
+  }
+  function setIcon(value) {
+    if (!pickFor || !cfg.actions[pickFor]) return;
+    cfg.actions[pickFor].icon = value; $("#iconModal").hidden = true;
+    renderActions(); renderEditor(); changed();
+  }
+  $("#iconEmojiUse").onclick = () => { const v = $("#iconEmoji").value.trim(); if (v) setIcon(v); };
+  $("#closeIcons").onclick = () => ($("#iconModal").hidden = true);
+  $("#iconModal").addEventListener("click", (e) => { if (e.target.id === "iconModal") $("#iconModal").hidden = true; });
+
   $("#addAction").onclick = () => {
     if (Object.keys(cfg.actions).length >= 100) return toast("Max 100 actions", true);
     const id = uid("a"); cfg.actions[id] = { label: "New action", icon: "⭐", kind: "url", value: "https://" };
@@ -460,7 +484,7 @@
     cfg = await (await fetch("/api/settings")).json();
     // older config files don't have the newer appearance keys yet
     cfg.theme = { card: "glass", radius: 22, density: "cozy", ...cfg.theme };
-    cfg.ui = { dim_after_min: 0, ...(cfg.ui || {}) };
+    cfg.ui = { dim_after_min: 0, island: true, ...(cfg.ui || {}) };
     savedJson = JSON.stringify(cfg);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();

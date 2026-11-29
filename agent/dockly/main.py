@@ -25,7 +25,8 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from .actions import run_action
+from . import nowplaying
+from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
 
@@ -98,8 +99,9 @@ async def get_snapshot():
     gave wrong rates; it also does blocking work (psutil, nvidia-smi), so run it off the event loop."""
     async with _snap_lock:
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
-            _snap["data"] = await asyncio.to_thread(metrics.snapshot)
-            _snap["t"] = time.monotonic()
+            data = await asyncio.to_thread(metrics.snapshot)
+            data["media"] = await nowplaying.current()  # what's playing (None if nothing); async WinRT call
+            _snap["data"], _snap["t"] = data, time.monotonic()
         return _snap["data"]
 
 
@@ -109,8 +111,22 @@ async def get_metrics(request: Request):
     return await get_snapshot()
 
 
+TRANSPORT = {"next", "prev", "playpause"}
+media_limiter = RateLimiter(limit=60, window=10)
+
+
+async def _transport(cmd: str, arg: float | None = None) -> bool:
+    """Ask the active player directly (SMTC); if it can't (no session / player says no), press the media key."""
+    if await nowplaying.control(cmd, arg):
+        return True
+    if cmd in TRANSPORT:
+        await asyncio.to_thread(press_media_key, cmd)
+        return True
+    return False
+
+
 @router.post("/api/action/{action_id}")
-def post_action(action_id: str, request: Request):
+async def post_action(action_id: str, request: Request):
     require_token(request)
     action = cfg.data["actions"].get(action_id)
     if not action:
@@ -118,10 +134,33 @@ def post_action(action_id: str, request: Request):
     if not (repeat_limiter if is_repeatable(action) else action_limiter).allow():
         raise HTTPException(429, "too many actions, slow down")
     try:
-        run_action(action)
+        if action.get("kind") == "media" and action.get("value") in TRANSPORT:
+            await _transport(action["value"])
+        else:
+            await asyncio.to_thread(run_action, action)
     except Exception as e:
         raise HTTPException(500, str(e))
     return {"ok": True}
+
+
+@router.post("/api/media/{cmd}")
+async def post_media(cmd: str, request: Request, pos: float | None = None):
+    """Built-in transport controls for the Now Playing widget / island: prev | next | playpause | seek?pos=seconds."""
+    require_token(request)
+    if cmd not in TRANSPORT | {"seek"} or (cmd == "seek" and pos is None):
+        raise HTTPException(400, "unknown media command")
+    if not media_limiter.allow():
+        raise HTTPException(429, "too many requests")
+    return {"ok": await _transport(cmd, pos)}
+
+
+@router.get("/api/nowplaying/art")
+def now_playing_art(request: Request, id: int = 0):
+    require_token(request)  # token via ?token= so an <img> tag can load it
+    data, mime = nowplaying.art()
+    if not data:
+        raise HTTPException(404, "no cover")
+    return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
 
 
 phones: list[dict] = []                      # phones currently connected over WebSocket

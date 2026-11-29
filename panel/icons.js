@@ -1,0 +1,92 @@
+/* App-icon library: the app's own logo, drawn big with NO coloured tile around it. Inline SVG - no image
+   files, no network. An action's `icon` field is an emoji ("🔒") or "ic:<name>" (e.g. "ic:youtube").
+   Logos are simplified original drawings in each service's colours, not official artwork.
+   Usage: DOCKLY_ICON("ic:youtube") -> HTML string.   DOCKLY_ICON_LIST -> [{key,label,group}] for pickers. */
+(function () {
+  const S = (body, extra = "") => `<svg viewBox="0 0 64 64" ${extra} stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  const W = "#fff";
+  const FONT = "system-ui,-apple-system,Segoe UI,sans-serif";
+
+  const speaker = `<path d="M8 25h10l16-12.5v39L18 39H8z" fill="${W}"/>`;
+  const gear = (() => {
+    let t = ""; for (let i = 0; i < 8; i++) t += `<line x1="32" y1="5" x2="32" y2="14" transform="rotate(${i * 45} 32 32)"/>`;
+    return `<g stroke="${W}" stroke-width="7" fill="none"><circle cx="32" cy="32" r="15"/>${t}</g>`;
+  })();
+  const burst = (() => {
+    let t = ""; for (let i = 0; i < 6; i++) t += `<line x1="32" y1="5" x2="32" y2="59" transform="rotate(${i * 30} 32 32)"/>`;
+    return `<g stroke="#e8855f" stroke-width="6.5">${t}</g>`;
+  })();
+
+  // today's date, like the real Calendar icon
+  const calendar = () => {
+    const d = new Date(), wd = d.toLocaleDateString("en", { weekday: "short" }).toUpperCase();
+    return { svg: S(`<rect x="3" y="3" width="58" height="58" rx="13" fill="#fff"/><path d="M3 16a13 13 0 0 1 13-13h32a13 13 0 0 1 13 13v6H3z" fill="#ff3b30"/>
+      <text x="32" y="19" font-size="12" font-weight="700" fill="#fff" text-anchor="middle" font-family="${FONT}">${wd}</text>
+      <text x="32" y="54" font-size="31" font-weight="300" fill="#1c1c1e" text-anchor="middle" font-family="${FONT}">${d.getDate()}</text>`), label: "Calendar", group: "Apps" };
+  };
+
+  // Entries: { label, group, svg, tint? }. `tint` recolours the white glyph (system / media / editor icons).
+  const ICONS = {
+    // ----- apps / services (own colours) -----
+    youtube:  { label: "YouTube", group: "Apps", svg: S(`<rect x="2" y="12" width="60" height="40" rx="13" fill="#ff0033"/><path d="M26 22v20l18-10z" fill="#fff"/>`) },
+    ytmusic:  { label: "YouTube Music", group: "Apps", svg: S(`<circle cx="32" cy="32" r="27" fill="#ff0033"/><circle cx="32" cy="32" r="18" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M27 23.5v17l14.5-8.5z" fill="#fff"/>`) },
+    spotify:  { label: "Spotify", group: "Apps", svg: S(`<circle cx="32" cy="32" r="29" fill="#1ed760"/><g fill="none" stroke="#0b0b0b" stroke-linecap="round"><path d="M15 23q17-5 34 2" stroke-width="5"/><path d="M17 33q15-4 30 1" stroke-width="4.2"/><path d="M19.5 42q12-3 25 1" stroke-width="3.4"/></g>`) },
+    netflix:  { label: "Netflix", group: "Apps", svg: S(`<rect x="13" y="3" width="10" height="58" fill="#b20710"/><rect x="41" y="3" width="10" height="58" fill="#b20710"/><path d="M13 3h10l28 58H41z" fill="#e50914"/>`, 'stroke="none"') },
+    twitch:   { label: "Twitch", group: "Apps", svg: S(`<path d="M8 4h50v34L44 52H32l-9 9v-9H8z" fill="#9146ff"/><rect x="29" y="16" width="5.5" height="16" rx="1" fill="#fff" stroke="none"/><rect x="42" y="16" width="5.5" height="16" rx="1" fill="#fff" stroke="none"/>`, 'stroke="none"') },
+    prime:    { label: "Prime Video", group: "Apps", svg: S(`<text x="32" y="36" font-size="25" font-weight="800" fill="#1fb6ff" text-anchor="middle" font-family="${FONT}">prime</text><path d="M7 45q25 12 50 0" fill="none" stroke="#ffa31a" stroke-width="4.5"/><path d="M50 40l7 4-5 5" fill="none" stroke="#ffa31a" stroke-width="4"/>`) },
+    gmail:    { label: "Gmail", group: "Apps", svg: S(`<rect x="3" y="11" width="58" height="42" rx="6" fill="#fff"/><rect x="3" y="11" width="9" height="42" rx="3" fill="#4285f4"/><rect x="52" y="11" width="9" height="42" rx="3" fill="#34a853"/><path d="M6 15l26 20 26-20" fill="none" stroke="#ea4335" stroke-width="8"/>`) },
+    calendar: calendar,
+    notion:   { label: "Notion", group: "Apps", svg: S(`<rect x="7" y="4" width="50" height="56" rx="7" fill="#fff"/><rect x="7" y="4" width="50" height="56" rx="7" fill="none" stroke="#1c1c1e" stroke-width="3.5"/><text x="32" y="46" font-size="38" font-weight="700" fill="#1c1c1e" text-anchor="middle" font-family="Georgia,'Times New Roman',serif">N</text>`) },
+    slack:    { label: "Slack", group: "Apps", svg: S(`<g stroke-width="0"><rect x="20" y="4" width="11" height="56" rx="5.5" fill="#e01e5a"/><rect x="35" y="8" width="11" height="56" rx="5.5" fill="#36c5f0" transform="translate(0 -4)"/><rect x="4" y="20" width="56" height="11" rx="5.5" fill="#2eb67d"/><rect x="8" y="35" width="56" height="11" rx="5.5" fill="#ecb22e" transform="translate(-4 0)"/></g>`) },
+    vscode:   { label: "VS Code", group: "Apps", svg: S(`<path d="M47 3L20 27 9 19l-6 4v18l6 4 11-8 27 24 11-5V8z" fill="#2aa6ff" stroke="none"/><path d="M47 18v28L29 32z" fill="#0b5fb8" stroke="none"/>`, 'stroke="none"') },
+    terminal: { label: "Terminal", group: "Apps", svg: S(`<path d="M10 14l22 18-22 18" fill="none" stroke="#fff" stroke-width="8"/><path d="M36 52h22" fill="none" stroke="#34d399" stroke-width="8"/>`) },
+    claude:   { label: "Claude", group: "Apps", svg: S(burst) },
+    github:   { label: "GitHub", group: "Apps", svg: S(`<g fill="none" stroke="#fff" stroke-width="6"><circle cx="17" cy="13" r="7"/><circle cx="17" cy="51" r="7"/><circle cx="47" cy="27" r="7"/><path d="M17 20v24"/><path d="M47 34c0 11-12 11-30 14"/></g>`) },
+    chrome:   { label: "Chrome / Browser", group: "Apps", svg: S(`<path d="M32 32L7 17.5A29 29 0 0 1 57 17.5z" fill="#ea4335"/><path d="M32 32L57 17.5A29 29 0 0 1 32 61z" fill="#fbbc05"/><path d="M32 32L32 61A29 29 0 0 1 7 17.5z" fill="#34a853"/><circle cx="32" cy="32" r="13" fill="#fff"/><circle cx="32" cy="32" r="9.5" fill="#4285f4"/>`, 'stroke="none"') },
+    drive:    { label: "Google Drive", group: "Apps", svg: S(`<g fill="none" stroke-width="12"><path d="M32 12L9 52" stroke="#0f9d58"/><path d="M9 52h46" stroke="#4285f4"/><path d="M55 52L32 12" stroke="#fbbc05"/></g>`, 'stroke-linejoin="round"') },
+    meet:     { label: "Meet / Video", group: "Apps", svg: S(`<rect x="3" y="14" width="40" height="36" rx="8" fill="#00ac47" stroke="none"/><path d="M45 26l16-10v32L45 38z" fill="#00ac47" stroke="none"/>`) },
+    docs:     { label: "Docs", group: "Apps", svg: S(`<path d="M12 3h27l16 16v42H12z" fill="#4285f4" stroke="none"/><path d="M39 3v16h16z" fill="#a8c7fa" stroke="none"/><g stroke="#fff" stroke-width="4"><path d="M21 33h24"/><path d="M21 42h24"/><path d="M21 51h14"/></g>`) },
+    globe:    { label: "Web / localhost", group: "Apps", svg: S(`<g fill="none" stroke="#3ea0ff" stroke-width="5"><circle cx="32" cy="32" r="27"/><ellipse cx="32" cy="32" rx="12" ry="27"/><path d="M5 32h54"/></g>`) },
+    folder:   { label: "Files", group: "Apps", svg: S(`<path d="M3 17a6 6 0 0 1 6-6h17l7 8h22a6 6 0 0 1 6 6v28a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z" fill="#2f9bff" stroke="none"/><path d="M3 27h58v27a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z" fill="#6cc0ff" stroke="none"/>`) },
+
+    // ----- media keys (white glyph, tinted) -----
+    playpause:{ label: "Play / Pause", group: "Media", tint: "#ff5577", svg: S(`<path d="M5 12v40l27-20z" fill="${W}"/><rect x="38" y="12" width="9" height="40" rx="3" fill="${W}"/><rect x="51" y="12" width="9" height="40" rx="3" fill="${W}"/>`, 'stroke="none"') },
+    next:     { label: "Next", group: "Media", tint: "#8c89ff", svg: S(`<path d="M5 12v40l36-20z" fill="${W}"/><rect x="47" y="12" width="10" height="40" rx="3" fill="${W}"/>`, 'stroke="none"') },
+    prev:     { label: "Previous", group: "Media", tint: "#8c89ff", svg: S(`<path d="M59 12v40L23 32z" fill="${W}"/><rect x="7" y="12" width="10" height="40" rx="3" fill="${W}"/>`, 'stroke="none"') },
+    volup:    { label: "Volume up", group: "Media", tint: "#4db5ff", svg: S(`${speaker}<g fill="none" stroke="${W}" stroke-width="5.5"><path d="M42 22q10 10 0 20"/><path d="M50 13q16 19 0 38"/></g>`) },
+    voldown:  { label: "Volume down", group: "Media", tint: "#4db5ff", svg: S(`${speaker}<g fill="none" stroke="${W}" stroke-width="5.5"><path d="M42 22q10 10 0 20"/></g>`) },
+    mute:     { label: "Mute", group: "Media", tint: "#c7c7cc", svg: S(`${speaker}<g stroke="${W}" stroke-width="6"><path d="M42 24l16 16"/><path d="M58 24L42 40"/></g>`) },
+
+    // ----- system -----
+    lock:     { label: "Lock", group: "System", tint: "#d1d1d6", svg: S(`<rect x="10" y="27" width="44" height="33" rx="8" fill="${W}" stroke="none"/><path d="M17 27v-8a15 15 0 0 1 30 0v8" fill="none" stroke="${W}" stroke-width="7"/>`) },
+    moon:     { label: "Sleep", group: "System", tint: "#8c89ff", svg: S(`<path d="M40 4a29 29 0 1 0 20 38A24 24 0 0 1 40 4z" fill="${W}" stroke="none"/>`) },
+    gear:     { label: "Settings", group: "System", tint: "#d1d1d6", svg: S(gear) },
+    chart:    { label: "Task Manager", group: "System", tint: "#43e07c", svg: S(`<g fill="${W}" stroke="none"><rect x="6" y="34" width="13" height="26" rx="3.5"/><rect x="25.5" y="19" width="13" height="41" rx="3.5"/><rect x="45" y="4" width="13" height="56" rx="3.5"/></g>`) },
+
+    // ----- editor shortcuts -----
+    search:   { label: "Search / Palette", group: "Editor", tint: "#4db5ff", svg: S(`<g fill="none" stroke="${W}" stroke-width="7"><circle cx="27" cy="27" r="18"/><path d="M41 41l17 17"/></g>`) },
+    save:     { label: "Save", group: "Editor", tint: "#43e07c", svg: S(`<path d="M7 7h40l10 10v40H7z" fill="none" stroke="${W}" stroke-width="6"/><rect x="17" y="7" width="26" height="17" fill="${W}" stroke="none"/><rect x="16" y="35" width="32" height="22" rx="3" fill="${W}" stroke="none"/>`) },
+    run:      { label: "Run / Debug", group: "Editor", tint: "#43e07c", svg: S(`<circle cx="32" cy="32" r="28" fill="none" stroke="${W}" stroke-width="6"/><path d="M25 19v26l22-13z" fill="${W}" stroke="none"/>`) },
+    sidebar:  { label: "Sidebar", group: "Editor", tint: "#64d2ff", svg: S(`<rect x="6" y="9" width="52" height="46" rx="8" fill="none" stroke="${W}" stroke-width="6"/><rect x="6" y="9" width="19" height="46" rx="5" fill="${W}" stroke="none"/>`) },
+    window:   { label: "Toggle panel", group: "Editor", tint: "#c779ff", svg: S(`<rect x="6" y="9" width="52" height="46" rx="8" fill="none" stroke="${W}" stroke-width="6"/><rect x="6" y="35" width="52" height="20" rx="5" fill="${W}" stroke="none"/>`) },
+    star:     { label: "Star", group: "Other", tint: "#ffd60a", svg: S(`<path d="M32 3l8.6 18.4 20.2 2.4-14.9 13.8 4 19.9L32 47.7 14.1 57.5l4-19.9L3.2 23.8l20.2-2.4z" fill="${W}" stroke="none"/>`) },
+    apps:     { label: "Generic app", group: "Other", tint: "#d1d1d6", svg: S(`<g fill="${W}" stroke="none"><rect x="6" y="6" width="22" height="22" rx="6"/><rect x="36" y="6" width="22" height="22" rx="6"/><rect x="6" y="36" width="22" height="22" rx="6"/><rect x="36" y="36" width="22" height="22" rx="6"/></g>`) },
+  };
+
+  const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+  const escA = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  /** icon string -> HTML for one bare logo (sized by CSS: .app-ic fills its parent) */
+  window.DOCKLY_ICON = function (icon, hue) {
+    const name = typeof icon === "string" && icon.startsWith("ic:") ? icon.slice(3) : null;
+    let def = name && ICONS[name];
+    if (typeof def === "function") def = def();
+    if (def) return `<span class="app-ic">${def.tint ? def.svg.split(W).join(def.tint) : def.svg}</span>`;
+    // emoji / short text: shown big on its own, no tile
+    return `<span class="app-ic emoji"><b>${escA(icon || "▶")}</b></span>`;
+  };
+  window.DOCKLY_ICON_LIST = Object.entries(ICONS).map(([key, v]) => {
+    const d = typeof v === "function" ? v() : v;
+    return { key: "ic:" + key, label: d.label || key, group: d.group || "Other" };
+  });
+})();

@@ -158,6 +158,21 @@ button:disabled { opacity: .35; cursor: default; } button:disabled:hover { borde
 .empty-canvas b { font-size: 16px; color: var(--text); } .empty-canvas .big { font-size: 38px; }
 .empty-canvas button { pointer-events: auto; }
 
+/* ---------- app icons (same look as the phone panel) + icon picker ---------- */
+.app-ic { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; }
+.app-ic svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .45)); }
+.app-ic.emoji b { font-size: 78%; font-weight: 400; line-height: 1; }
+.w .ico.tile { width: clamp(30px, 4.4vw, 56px); height: clamp(30px, 4.4vw, 56px); }
+.mini b { background: transparent !important; border-color: hsla(var(--h), 85%, 70%, .25) !important; }
+.mini b .app-ic { width: 70%; height: 70%; }
+.act .a-iconbtn { width: 50px; height: 50px; padding: 7px; border-radius: 12px; background: rgba(255, 255, 255, .03); overflow: hidden; }
+.act .a-iconbtn:hover { border-color: var(--accent); }
+#iconGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin-top: 8px; max-height: 56vh; overflow: auto; }
+#iconGrid h5 { grid-column: 1 / -1; margin: 10px 0 0; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.ic-item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px 4px 7px; font-size: 11px; background: transparent; border-color: transparent; color: var(--muted); }
+.ic-item .app-ic { width: 54px; height: 54px; }
+.ic-item:hover { background: rgba(var(--accent-rgb), .12); color: var(--text); }
+
 /* ---------- templates modal ---------- */
 .modal { position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 10, .7); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center; padding: 24px; }
 .modal[hidden] { display: none; }

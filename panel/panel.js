@@ -64,6 +64,7 @@
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
+    if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.configure(!(layout.ui && layout.ui.island === false));
     const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t.background;
   }
 
@@ -91,6 +92,18 @@
       return r.ok;
     } catch { return false; }
   }
+
+  // transport controls + cover art for the Now Playing widget and the island (built-in, not Control Deck actions)
+  async function mediaCmd(cmd, arg) {
+    if (PREVIEW) return true;
+    try {
+      const q = arg != null ? `?pos=${encodeURIComponent(arg)}` : "";
+      const r = await fetch(`/api/media/${encodeURIComponent(cmd)}${q}`, { method: "POST", headers: { "x-dockly-token": token } });
+      return r.ok;
+    } catch { return false; }
+  }
+  const artUrl = (id) => `/api/nowplaying/art?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token || "")}`;
+  window.DOCKLY_API = { media: mediaCmd, artUrl };
 
   // ---------- render ----------
   function render() {
@@ -128,7 +141,7 @@
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${esc(w.type)}</div>`; return; }
       try {
-        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, state: (states[w.id] ||= {}) });
+        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, media: mediaCmd, artUrl, state: (states[w.id] ||= {}) });
         if (typeof stop === "function") cleanups.push(stop);
       } catch (e) { console.error(e); el.innerHTML = `<div class="label">${esc(w.type)} failed to load</div>`; return; }
       if (def.update) { mounted.push({ def, el }); if (lastMetrics) { try { def.update(lastMetrics, el); } catch {} } }
@@ -199,6 +212,7 @@
       if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
       if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }
       lastMetrics = msg.data;
+      if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.data.media);
       for (const m of mounted) { try { m.def.update(msg.data, m.el); } catch (e) { console.error(e); } }
     };
     ws.onclose = (ev) => {

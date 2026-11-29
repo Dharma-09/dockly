@@ -22,6 +22,31 @@ except Exception:  # pynput missing or no display (headless Linux)
     _kb, Key = None, None
 
 
+# Windows virtual-key codes for the media keys
+_WIN_MEDIA_VK = {"playpause": 0xB3, "next": 0xB0, "prev": 0xB1, "stop": 0xB2, "mute": 0xAD, "voldown": 0xAE, "volup": 0xAF}
+
+
+def press_media_key(name: str):
+    """Press a media key. On Windows this calls keybd_event directly (works without pynput and for every
+    player/browser); elsewhere it uses pynput."""
+    if OS == "Windows":
+        vk = _WIN_MEDIA_VK.get(name)
+        if vk is None:
+            raise ValueError(f"unknown media key: {name}")
+        import ctypes, time
+        user32 = ctypes.windll.user32
+        KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x1, 0x2
+        user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0)
+        time.sleep(0.03)  # some players ignore a zero-length key press
+        user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0)
+        return
+    key = _media_key(name)
+    if key is None:
+        raise RuntimeError("media keys need pynput (pip install pynput)")
+    _kb.press(key)
+    _kb.release(key)
+
+
 def _media_key(name):
     if not Key:
         return None
@@ -110,11 +135,7 @@ def run_action(action: dict):
     elif kind == "hotkey":
         _hotkey(value)
     elif kind == "media":
-        key = _media_key(value)
-        if key is None:
-            raise RuntimeError("media keys need pynput (pip install pynput)")
-        _kb.press(key)
-        _kb.release(key)
+        press_media_key(value)
     elif kind == "system":
         _system(value)
     else:

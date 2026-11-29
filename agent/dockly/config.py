@@ -18,7 +18,7 @@ DEFAULT_CONFIG = {
     "token": "",           # generated on first run
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
-    "ui": {"dim_after_min": 0},   # phone: dim the screen after N idle minutes (0 = never); tap to wake
+    "ui": {"dim_after_min": 0, "island": True},   # phone: idle dim (minutes, 0 = never) + "Now Playing" island
     "pages": [
         {
             "name": "Main",
@@ -103,7 +103,9 @@ def validate_settings(body) -> dict:
 
     ui_in = body.get("ui", {})
     _need(isinstance(ui_in, dict), "ui must be an object")
-    ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min")}
+    island = ui_in.get("island", True)
+    _need(isinstance(island, bool), "ui.island must be true/false")
+    ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min"), "island": island}
 
     pages_in = body.get("pages")
     _need(isinstance(pages_in, list) and 1 <= len(pages_in) <= 20, "need 1-20 pages")

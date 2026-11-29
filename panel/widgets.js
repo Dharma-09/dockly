@@ -174,8 +174,10 @@
     mount(el, o, ctx) {
       const a = ctx.actions[o.action] || { label: "Unset", icon: "❔" };
       el.classList.add("btn");
-      el.style.setProperty("--h", o.hue != null ? Number(o.hue) : hueOf(o.action || a.label));
-      el.innerHTML = `<div class="icon">${esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
+      const hue = o.hue != null ? Number(o.hue) : hueOf(o.action || a.label);
+      el.style.setProperty("--h", hue);
+      // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
+      el.innerHTML = `<div class="icon">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
       const ripple = (e) => {
         const r = el.getBoundingClientRect(), rip = document.createElement("span");
         rip.className = "ripple"; rip.style.left = e.clientX - r.left + "px"; rip.style.top = e.clientY - r.top + "px";
@@ -293,6 +295,56 @@
       if (st.endAt) run();
       draw();
       return () => clearInterval(iv);
+    },
+  };
+
+  W.nowplaying = {
+    title: "Now Playing", icon: "🎵", size: { w: 6, h: 2 },
+    mount(el, o, ctx) {
+      el.classList.add("np", "idle");
+      el.innerHTML = `<div class="np-in"><div class="np-art">♪</div><div class="np-main">
+        <div class="np-head"><span class="label">Now playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+        <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div>
+        <div class="np-bar"><span class="cur">0:00</span><div class="np-track"><i></i></div><span class="dur">0:00</span></div>
+        <div class="np-ctl">
+          <button data-c="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+          <button data-c="playpause" class="pp" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+          <button data-c="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+        </div></div></div>`;
+      const q = (s) => el.querySelector(s), fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+      el._np = null;
+      const pos = () => { const s = el._np; if (!s) return 0; const p = s.position + (s.playing ? (performance.now() - s.at) / 1000 : 0); return s.duration ? Math.min(p, s.duration) : p; };
+      const draw = () => {
+        const s = el._np; if (!s) return;
+        q(".cur").textContent = fmt(pos()); q(".dur").textContent = s.duration ? fmt(s.duration) : "live";
+        q(".np-track i").style.width = s.duration ? `${Math.min(100, (pos() / s.duration) * 100)}%` : "0%";
+      };
+      const iv = setInterval(draw, 250);
+      el.querySelectorAll(".np-ctl button").forEach((b) => b.addEventListener("click", () => {
+        if (navigator.vibrate) navigator.vibrate(10);
+        if (b.dataset.c === "playpause" && el._np) { el._np = { ...el._np, position: pos(), at: performance.now(), playing: !el._np.playing }; el.classList.toggle("paused", !el._np.playing); }
+        ctx.media(b.dataset.c);
+      }));
+      q(".np-track").addEventListener("click", (e) => {
+        const s = el._np; if (!s || !s.duration) return;
+        const r = e.currentTarget.getBoundingClientRect(), ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+        el._np = { ...s, position: ratio * s.duration, at: performance.now() }; draw(); ctx.media("seek", Math.round(ratio * s.duration));
+      });
+      return () => clearInterval(iv);
+    },
+    update(m, el) {
+      const md = m.media, q = (s) => el.querySelector(s);
+      el.classList.toggle("idle", !md);
+      if (!md) { el._np = null; q(".np-t").textContent = "Nothing playing"; q(".np-a").textContent = "Play something on your PC"; el.classList.add("paused"); return; }
+      el._np = { position: md.position, duration: md.duration, playing: md.playing, at: performance.now() };
+      el.classList.toggle("paused", !md.playing);
+      q(".np-t").textContent = md.title; q(".np-a").textContent = [md.artist, md.app].filter(Boolean).join(" · ");
+      if (el._art !== md.art) { // cover changed
+        el._art = md.art;
+        const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art) : "";
+        q(".np-art").style.backgroundImage = url ? `url("${url}")` : ""; q(".np-art").textContent = url ? "" : "♪";
+        el.style.setProperty("--art", url ? `url("${url}")` : "none");
+      }
     },
   };
 
