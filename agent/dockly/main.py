@@ -347,9 +347,14 @@ async def ws_metrics(ws: WebSocket):
     # Track real phones (connected to the phone app, not the editor's preview iframe) for the Settings status chip
     me = None
     if ws.scope.get("app") is phone:
-        me = {"ip": ws.client.host if ws.client else "?", "since": time.time(), "device": dev["id"], "name": dev["name"]}
+        ua = ws.headers.get("user-agent", "")
+        ip = ws.client.host if ws.client else "?"
+        me = {"ip": ip, "since": time.time(), "device": dev["id"], "name": device_name(ua) if dev["id"] == "legacy" else dev["name"]}
+        if dev["id"] != "legacy":
+            dev["last_ip"] = ip
         phones.append(me)
         presence["ever"] = True
+        print(f"[dockly] phone connected: {me['name']} ({ip})", flush=True)
     wake = asyncio.Event()
     _wakers.add(wake)
     last_full, last_sig, last_pos, last_pos_at = 0.0, None, 0.0, 0.0
@@ -386,6 +391,7 @@ async def ws_metrics(ws: WebSocket):
         if me in phones:
             phones.remove(me)
             presence["last"] = time.time()
+            print(f"[dockly] phone disconnected: {me['name']} ({me['ip']})", flush=True)
             try:
                 cfg.flush()            # remember "last seen" of paired phones
             except Exception:
@@ -567,11 +573,14 @@ def pair_qr(code: str = ""):
 @admin.get("/api/devices")
 def list_devices():
     online = {p.get("device") for p in phones}
-    out = [{"id": d["id"], "name": d["name"], "created": d["created"], "last_seen": d["last_seen"], "online": d["id"] in online}
+    out = [{"id": d["id"], "name": d["name"], "created": d["created"], "last_seen": d["last_seen"], "online": d["id"] in online,
+            "ip": next((p["ip"] for p in phones if p.get("device") == d["id"]), d.get("last_ip", "")),
+            "since": next((p["since"] for p in phones if p.get("device") == d["id"]), None)}
            for d in cfg.data.get("devices", [])]
     if cfg.data.get("legacy_phone_token", True):
-        out.insert(0, {"id": "legacy", "name": "Original link (reusable, retired by your next pairing)", "created": None,
-                       "last_seen": None, "online": "legacy" in online})
+        leg = next((p for p in phones if p.get("device") == "legacy"), None)
+        out.insert(0, {"id": "legacy", "name": (leg["name"] + " · " if leg else "") + "old reusable link (retired by your next pairing)", "created": None,
+                       "last_seen": None, "online": leg is not None, "ip": leg["ip"] if leg else "", "since": leg["since"] if leg else None})
     return out
 
 

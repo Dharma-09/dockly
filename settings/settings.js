@@ -450,7 +450,7 @@
     try {
       const list = await (await fetch("/api/devices")).json();
       $("#deviceList").innerHTML = list.map((d) => `<div class="dev ${d.online ? "online" : ""}"><i></i>
-        <div class="nm"><b>${esc(d.name)}</b><small>${d.online ? "connected now" : d.last_seen ? "last seen " + ago(d.last_seen) : "not used yet"}</small></div>
+        <div class="nm"><b>${esc(d.name)}</b><small>${d.online ? "connected now" + (d.since ? " (" + ago(d.since).replace(" ago", "") + ")" : "") : d.last_seen ? "last seen " + ago(d.last_seen) : "not used yet"}${d.ip ? " · " + esc(d.ip) : ""}</small></div>
         <button data-rm="${esc(d.id)}" class="danger" style="margin:0">Remove</button></div>`).join("") || `<p class="muted">No phone paired yet. Scan the QR or type the code.</p>`;
       $$("#deviceList [data-rm]").forEach((b) => b.onclick = async () => {
         if (!confirm("Remove this phone? It will have to pair again.")) return;
@@ -533,8 +533,9 @@
       const s = await (await fetch("/api/status", { cache: "no-store" })).json();
       const n = s.phones.length, chip = $("#phoneChip");
       chip.classList.toggle("on", n > 0);
-      chip.querySelector("span").textContent = n > 0 ? `${n} phone${n > 1 ? "s" : ""} connected` : s.ever_connected ? "Phone disconnected" : "No phone yet";
-      chip.title = n > 0 ? s.phones.map((p) => p.ip).join(", ") : "Open Connect phone";
+      // say WHICH device: "iPhone (Safari) connected", or "2 phones" with the names in the tooltip
+      chip.querySelector("span").textContent = n === 1 ? `${s.phones[0].name || "Phone"} connected` : n > 1 ? `${n} phones connected` : s.ever_connected ? "Phone disconnected" : "No phone yet";
+      chip.title = n > 0 ? s.phones.map((p) => `${p.name || "Phone"} · ${p.ip} · connected ${ago(p.since)}`).join(String.fromCharCode(10)) : "Open Connect phone";
       if (n > 0 && lastCount === 0 && statusReady) toast("📱 Phone connected!");
       if (n > 0) hideOnboarding(true);
       else if (!statusReady && !s.ever_connected && !onboarded()) $("#onboard").hidden = false;
