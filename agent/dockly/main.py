@@ -25,7 +25,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying
+from . import nowplaying, volume
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -100,7 +100,15 @@ async def get_snapshot():
     async with _snap_lock:
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
-            data["media"] = await nowplaying.current()  # what's playing (None if nothing); async WinRT call
+            # A slow/hung OS call must never freeze the whole stream: each optional source gets a short timeout.
+            try:
+                data["media"] = await asyncio.wait_for(nowplaying.current(), 2.0)  # what's playing (None if nothing)
+            except asyncio.TimeoutError:
+                data["media"] = None
+            try:
+                data["volume"] = await asyncio.wait_for(asyncio.to_thread(volume.get), 2.0)  # {"level","muted"} or None
+            except asyncio.TimeoutError:
+                data["volume"] = None
             _snap["data"], _snap["t"] = data, time.monotonic()
         return _snap["data"]
 
@@ -147,11 +155,28 @@ async def post_action(action_id: str, request: Request):
 async def post_media(cmd: str, request: Request, pos: float | None = None):
     """Built-in transport controls for the Now Playing widget / island: prev | next | playpause | seek?pos=seconds."""
     require_token(request)
-    if cmd not in TRANSPORT | {"seek"} or (cmd == "seek" and pos is None):
+    if cmd not in TRANSPORT | {"seek", "shuffle", "repeat"} or (cmd == "seek" and pos is None):
         raise HTTPException(400, "unknown media command")
     if not media_limiter.allow():
         raise HTTPException(429, "too many requests")
     return {"ok": await _transport(cmd, pos)}
+
+
+@router.post("/api/volume")
+async def post_volume(request: Request, level: float | None = None, mute: str | None = None):
+    """Master volume: ?level=0-100 sets it, ?mute=on|off|toggle mutes. Uses the repeat budget (slider drags)."""
+    require_token(request)
+    if not repeat_limiter.allow():
+        raise HTTPException(429, "too many requests")
+    if level is None and mute is None:
+        raise HTTPException(400, "need level or mute")
+    ok = True
+    if level is not None:
+        ok = await asyncio.to_thread(volume.set_level, max(0.0, min(100.0, level)))
+    if mute is not None:
+        ok = await asyncio.to_thread(volume.set_mute, {"on": True, "off": False}.get(mute)) and ok
+    _snap["t"] = 0.0  # next sample reflects the change immediately
+    return {"ok": ok}
 
 
 @router.get("/api/nowplaying/art")
@@ -291,7 +316,8 @@ async def put_settings(request: Request):
 @admin.get("/api/status")
 def status():
     return {"phones": [{"ip": p["ip"], "since": p["since"]} for p in phones], "ever_connected": presence["ever"],
-            "last_seen": presence["last"], "version": __version__}
+            "last_seen": presence["last"], "version": __version__,
+            "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error}}
 
 
 @admin.get("/api/pair")

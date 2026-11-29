@@ -103,8 +103,13 @@
       return r.ok;
     } catch { return false; }
   }
+  async function volumeCmd({ level, mute } = {}) { // slider / mute button: { level: 0-100 } or { mute: "toggle"|"on"|"off" }
+    if (PREVIEW) return true;
+    const q = new URLSearchParams(); if (level != null) q.set("level", level); if (mute != null) q.set("mute", mute);
+    try { return (await fetch(`/api/volume?${q}`, { method: "POST", headers: { "x-dockly-token": token } })).ok; } catch { return false; }
+  }
   const artUrl = (id) => `/api/nowplaying/art?id=${encodeURIComponent(id)}&token=${encodeURIComponent(token || "")}`;
-  window.DOCKLY_API = { media: mediaCmd, artUrl };
+  window.DOCKLY_API = { media: mediaCmd, volume: volumeCmd, artUrl };
 
   // ---------- render ----------
   function render() {
@@ -125,6 +130,8 @@
     if (page >= layout.pages.length) page = 0;                 // a page was deleted in Settings
     const p = layout.pages[page];
     document.body.classList.toggle("multi", layout.pages.length > 1);
+    // the island is for pages WITHOUT a What's Playing card; if this page has one, the card does the job
+    if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.suppress(p.widgets.some((w) => w.type === "nowplaying" || w.type === "mediacontrol"));
     // reading order (top-to-bottom, left-to-right) is what portrait flows in
     const ordered = portrait ? [...p.widgets].sort((a, b) => a.y - b.y || a.x - b.x) : p.widgets;
     ordered.forEach((w, i) => {
@@ -142,12 +149,26 @@
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${esc(w.type)}</div>`; return; }
       try {
-        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, media: mediaCmd, artUrl, state: (states[w.id] ||= {}) });
+        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, media: mediaCmd, volume: volumeCmd, artUrl, state: (states[w.id] ||= {}) });
         if (typeof stop === "function") cleanups.push(stop);
       } catch (e) { console.error(e); el.innerHTML = `<div class="label">${esc(w.type)} failed to load</div>`; return; }
       if (def.update) { mounted.push({ def, el }); if (lastMetrics) { try { def.update(lastMetrics, el); } catch {} } }
     });
-    pager.innerHTML = layout.pages.length > 1 ? layout.pages.map((_, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}"></span>`).join("") : "";
+    drawPager();
+  }
+
+  // Page indicator: a tiny overlay pill (just dots, no names) that appears when you change page or swipe, then slides away.
+  // It takes no layout space at all, so the dashboard uses the whole screen.
+  let pagerTimer = null;
+  function drawPager() {
+    pager.innerHTML = layout.pages.length > 1
+      ? `<span class="pg-dots">${layout.pages.map((_, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}"></span>`).join("")}</span>`
+      : "";
+  }
+  function showPager(ms = 1700) {
+    if (!layout || layout.pages.length < 2) return;
+    pager.classList.add("show"); clearTimeout(pagerTimer);
+    pagerTimer = setTimeout(() => pager.classList.remove("show"), ms);
   }
 
   function goPage(n, dir) {
@@ -156,12 +177,20 @@
     page = (n + total) % total;
     grid.classList.remove("slide-l", "slide-r"); void grid.offsetWidth; // restart the animation
     grid.classList.add(dir < 0 ? "slide-r" : "slide-l");
-    render();
+    render(); showPager();
   }
 
   // Swipe left/right to change pages; tap a pager dot to jump
   let sx = null, sy = null;
-  document.addEventListener("touchstart", (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  document.addEventListener("touchstart", (e) => {
+    // sliders / progress bars / note text use horizontal drags themselves: never turn those into page swipes
+    if (e.target.closest && e.target.closest("[data-noswipe],textarea,input")) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    if (sy > window.innerHeight - 46) showPager(2200);          // touching the bottom edge peeks the indicator
+  }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    if (sx !== null && Math.abs(e.touches[0].clientX - sx) > 28) showPager(1200); // a swipe has started
+  }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (sx === null || !layout) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
@@ -213,7 +242,7 @@
       if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
       if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }
       lastMetrics = msg.data;
-      if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.data.media);
+      if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.data.media, msg.data.volume);
       for (const m of mounted) { try { m.def.update(msg.data, m.el); } catch (e) { console.error(e); } }
     };
     ws.onclose = (ev) => {
@@ -235,7 +264,7 @@
       return setTimeout(start, 3000);
     }
     applyTheme();
-    render();
+    render(); showPager(2400); // a quick hint on launch that there are more pages
     connectWs();
     window.dispatchEvent(new Event("dockly-layout")); // starts the idle-dim timer
     if (PREVIEW) return; // the editor pushes layout changes; never overwrite them from the server

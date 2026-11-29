@@ -83,7 +83,11 @@ async def current():
             position = min(position, duration)
 
         c = info.controls
+        shuffle = info.is_shuffle_active  # None when the player has no shuffle
+        repeat = info.auto_repeat_mode    # None, or 0 off / 1 track / 2 list
         return {
+            "shuffle": None if shuffle is None else bool(shuffle),
+            "repeat": None if repeat is None else int(repeat),
             "title": title, "artist": props.artist or "", "album": props.album_title or "",
             "app": (s.source_app_user_model_id or "").replace(".exe", ""),
             "playing": playing, "position": round(position, 1), "duration": round(duration, 1),
@@ -112,6 +116,13 @@ async def control(cmd: str, arg: float | None = None) -> bool:
             return bool(await s.try_skip_previous_async())
         if cmd == "playpause" and c.is_play_pause_toggle_enabled:
             return bool(await s.try_toggle_play_pause_async())
+        if cmd == "shuffle" and c.is_shuffle_enabled:
+            return bool(await s.try_change_shuffle_active_async(not bool(s.get_playback_info().is_shuffle_active)))
+        if cmd == "repeat" and c.is_repeat_enabled:
+            cur = s.get_playback_info().auto_repeat_mode
+            nxt = {None: 2, 0: 2, 2: 1, 1: 0}[None if cur is None else int(cur)]  # off -> list -> track -> off
+            from winsdk.windows.media import MediaPlaybackAutoRepeatMode as _Mode
+            return bool(await s.try_change_auto_repeat_mode_async(_Mode(nxt)))
         if cmd == "seek" and arg is not None and c.is_playback_position_enabled:
             start = s.get_timeline_properties().start_time.total_seconds()
             return bool(await s.try_change_playback_position_async(int((start + float(arg)) * 10_000_000)))

@@ -11,6 +11,43 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   window.DOCKLY_ESC = esc;
 
+  // ---------- shared by the player cards and the island ----------
+  window.DOCKLY_MEDIA_UI = (() => {
+    const ICON = {
+      prev: '<svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg>',
+      next: '<svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg>',
+      back15: '<svg class="sk" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 3.5V7h3.5"/><text x="12" y="15.2" font-size="7.4" font-weight="700" text-anchor="middle">15</text></svg>',
+      fwd15: '<svg class="sk" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path d="M20 3.5V7h-3.5"/><text x="12" y="15.2" font-size="7.4" font-weight="700" text-anchor="middle">15</text></svg>',
+    };
+    /** Previous / Next: use the player's own track skip when it has one; otherwise (e.g. a single YouTube video)
+     *  turn the button into "-15 s" / "+15 s" so every button always does something. */
+    function transport(prevB, nextB, m) {
+      const set = (b, role) => {
+        if (!b) return;
+        const ok = role === "prev" ? m.can_prev : m.can_next;
+        const mode = ok !== false ? "track" : m.can_seek !== false && m.duration ? "skip" : "hide";
+        if (b.dataset.mode === mode) return;
+        b.dataset.mode = mode;
+        b.style.display = mode === "hide" ? "none" : "";
+        if (mode === "skip") { b.dataset.skip = role === "prev" ? "-15" : "15"; b.innerHTML = role === "prev" ? ICON.back15 : ICON.fwd15; b.title = role === "prev" ? "Back 15 s" : "Forward 15 s"; }
+        else { delete b.dataset.skip; b.innerHTML = ICON[role]; b.title = role === "prev" ? "Previous" : "Next"; }
+      };
+      set(prevB, "prev"); set(nextB, "next");
+    }
+    const skipOf = (b) => (b.dataset.skip ? Number(b.dataset.skip) : null);
+    /** Drag or tap a progress bar to seek. onMove(ratio) while the finger is down, onCommit(ratio) on release. */
+    function scrub(track, getDur, onMove, onCommit) {
+      let active = false;
+      const ratio = (e) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+      track.addEventListener("pointerdown", (e) => { if (!getDur()) return; active = true; try { track.setPointerCapture(e.pointerId); } catch {} onMove(ratio(e)); });
+      track.addEventListener("pointermove", (e) => { if (active) onMove(ratio(e)); });
+      track.addEventListener("pointerup", (e) => { if (!active) return; active = false; onCommit(ratio(e)); });
+      track.addEventListener("pointercancel", () => { active = false; });
+    }
+    const appIcon = (app) => { const a = String(app || "").toLowerCase(); return a.includes("spotify") ? "ic:spotify" : /brave|chrome|edge|firefox|opera|vivaldi/.test(a) ? "ic:chrome" : ""; };
+    return { ICON, transport, skipOf, scrub, appIcon };
+  })();
+
   const fmtBytes = (b) => {
     const u = ["B/s", "KB/s", "MB/s", "GB/s"]; let i = 0;
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
@@ -220,6 +257,42 @@
     },
   };
 
+  // ---------- Weather: big temperature, "Rainy - City", H/L, and a soft 3D-style cloud in the corner ----------
+  let svgSeq = 0;
+  function weatherArt(kind) { // inline SVG illustration, drawn with gradients (no image files)
+    const id = "wx" + ++svgSeq;
+    const dark = kind === "rain" || kind === "storm";
+    const c = dark ? ["#dfe4ef", "#98a0b3", "#525a6b", "#2d323e"] : ["#ffffff", "#e3e7ef", "#a2a9b9", "#626a7b"];
+    const defs = `<defs>
+      <radialGradient id="${id}c" cx="32%" cy="20%" r="88%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".42" stop-color="${c[1]}"/><stop offset=".78" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[3]}"/></radialGradient>
+      <radialGradient id="${id}u" cx="40%" cy="38%" r="70%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#ff8f1f"/></radialGradient>
+      <filter id="${id}s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".4"/></filter>
+      <filter id="${id}b"><feGaussianBlur stdDeviation="7"/></filter>
+      <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>`;
+    const blobs = [[58, 104, 36], [104, 78, 50], [152, 100, 40], [92, 114, 44], [138, 122, 34], [30, 122, 26], [180, 124, 24]];
+    const cloud = (tf = "") => `<g transform="${tf}" filter="url(#${id}s)">${blobs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}c)"/>`).join("")}
+      ${blobs.map(([x, y, r]) => `<circle cx="${x - r * .3}" cy="${y - r * .34}" r="${r * .55}" fill="#fff" opacity="${dark ? ".16" : ".32"}" filter="url(#${id}b)"/>`).join("")}</g>`;
+    const sun = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r * 1.7}" fill="#ffb02e" opacity=".35" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}u)"/>`;
+    let body = "";
+    if (kind === "clear") body = sun(135, 90, 52);
+    else if (kind === "partly") body = sun(78, 66, 38) + cloud("translate(22 22) scale(.86)");
+    else if (kind === "fog") body = [0, 1, 2, 3].map((i) => `<rect x="${24 + (i % 2) * 22}" y="${62 + i * 28}" width="${150 - (i % 2) * 18}" height="14" rx="7" fill="url(#${id}c)" opacity="${.95 - i * .15}"/>`).join("");
+    else {
+      body = cloud();
+      if (kind === "rain") body += [0, 1, 2, 3, 4, 5].map((i) => `<line x1="${62 + i * 21}" y1="${150 + (i % 2) * 8}" x2="${54 + i * 21}" y2="${172 + (i % 2) * 8}" stroke="#a8ceff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`).join("");
+      if (kind === "storm") body += `<polygon points="118,128 94,168 112,168 102,196 140,150 120,150 132,128" fill="#ffd84a" stroke="#ffb400" stroke-width="2" stroke-linejoin="round"/>`;
+      if (kind === "snow") body += [[70, 158], [100, 172], [130, 156], [158, 170], [86, 186], [120, 190]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" opacity=".9"/>`).join("");
+    }
+    return `<svg viewBox="0 0 210 200" xmlns="http://www.w3.org/2000/svg">${defs}${body}</svg>`;
+  }
+  const WX = { // open-meteo weather_code -> illustration + text
+    0: ["clear", "Clear"], 1: ["clear", "Mostly clear"], 2: ["partly", "Partly cloudy"], 3: ["cloud", "Cloudy"], 45: ["fog", "Foggy"], 48: ["fog", "Foggy"],
+    51: ["rain", "Drizzle"], 53: ["rain", "Drizzle"], 55: ["rain", "Drizzle"], 56: ["rain", "Freezing drizzle"], 57: ["rain", "Freezing drizzle"],
+    61: ["rain", "Rainy"], 63: ["rain", "Rainy"], 65: ["rain", "Heavy rain"], 66: ["rain", "Freezing rain"], 67: ["rain", "Freezing rain"],
+    71: ["snow", "Snowy"], 73: ["snow", "Snowy"], 75: ["snow", "Heavy snow"], 77: ["snow", "Snow grains"], 80: ["rain", "Showers"], 81: ["rain", "Showers"], 82: ["rain", "Heavy showers"],
+    85: ["snow", "Snow showers"], 86: ["snow", "Snow showers"], 95: ["storm", "Stormy"], 96: ["storm", "Stormy"], 99: ["storm", "Stormy"],
+  };
+
   W.weather = {
     title: "Weather", icon: "⛅", size: { w: 4, h: 2 },
     defaults: { city: "London", lat: 51.51, lon: -0.13 },
@@ -227,24 +300,69 @@
              { key: "fahrenheit", label: "Use °F", type: "bool" }],
     mount(el, o) {
       el.classList.add("weather");
-      el.innerHTML = `<div class="label">${esc(o.city || "Weather")}</div><div class="wx"><div class="wx-ico">–</div><div><div class="big">–</div><div class="sub"></div></div></div>`;
-      const codes = { 0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"], 45: ["🌫️", "Fog"], 48: ["🌫️", "Fog"],
-        51: ["🌦️", "Drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌦️", "Drizzle"], 61: ["🌧️", "Rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"],
-        71: ["🌨️", "Snow"], 73: ["🌨️", "Snow"], 75: ["❄️", "Heavy snow"], 80: ["🌦️", "Showers"], 81: ["🌧️", "Showers"], 82: ["⛈️", "Showers"], 95: ["⛈️", "Storm"] };
+      el.innerHTML = `<div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${o.fahrenheit ? "F" : "C"}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
       const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
+      let lastKind = "";
       const load = async () => {
         try {
-          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
           const j = await r.json();
-          const [ico, txt] = codes[j.current.weather_code] || ["🌡️", ""];
-          el.querySelector(".wx-ico").textContent = ico;
-          el.querySelector(".big").textContent = `${Math.round(j.current.temperature_2m)}°${o.fahrenheit ? "F" : "C"}`;
-          el.querySelector(".sub").textContent = `${txt} · H ${Math.round(j.daily.temperature_2m_max[0])}° L ${Math.round(j.daily.temperature_2m_min[0])}° · 💨 ${Math.round(j.current.wind_speed_10m)}`;
-        } catch { el.querySelector(".sub").textContent = "weather unavailable"; }
+          const [kind, txt] = WX[j.current.weather_code] || ["cloud", "Weather"];
+          el.querySelector(".wx-temp").textContent = `${Math.round(j.current.temperature_2m)}° ${o.fahrenheit ? "F" : "C"}`;
+          el.querySelector(".wx-cond").textContent = o.city ? `${txt} - ${o.city}` : txt;
+          el.querySelector(".wx-hl").textContent = `H:${Math.round(j.daily.temperature_2m_max[0])}° L:${Math.round(j.daily.temperature_2m_min[0])}°`;
+          if (kind !== lastKind) { lastKind = kind; el.querySelector(".wx-art").innerHTML = weatherArt(kind); }
+        } catch { el.querySelector(".wx-cond").textContent = "Weather unavailable"; }
       };
       load();
       const iv = setInterval(load, 15 * 60 * 1000);
       return () => clearInterval(iv);
+    },
+  };
+
+  // ---------- Reminder: checklist. Items come from Settings; tick them on the phone; "+" adds your own ----------
+  W.reminder = {
+    title: "Reminder", icon: "✏️", size: { w: 4, h: 3 },
+    defaults: { title: "Reminder", icon: "✏️", items: ["Plan the day", "Reply to emails", "Review the project"] },
+    fields: [{ key: "title", label: "Title", type: "text", placeholder: "Reminder" },
+             { key: "icon", label: "Icon (emoji)", type: "text", placeholder: "✏️" },
+             { key: "items", label: "Items (one per line)", type: "lines" }],
+    mount(el, o, ctx) {
+      el.classList.add("rem");
+      const key = "dockly-rem-" + ctx.id;
+      let st = { done: {}, extra: [] };
+      try { st = { ...st, ...JSON.parse(localStorage.getItem(key) || "{}") }; } catch {}
+      const save = () => { try { localStorage.setItem(key, JSON.stringify(st)); } catch {} };
+      const base = (Array.isArray(o.items) ? o.items : []).map(String).filter(Boolean);
+      el.innerHTML = `<div class="rem-head"><span class="rem-title">${esc(o.icon || "✏️")} ${esc(o.title || "Reminder")}</span>
+        <span class="rem-right"><span class="rem-count"></span><button class="rem-plus" aria-label="Add reminder">+</button></span></div>
+        <ul class="rem-list"></ul><form class="rem-add"><input maxlength="80" placeholder="Add a reminder…" enterkeyhint="done" /></form>`;
+      const list = el.querySelector(".rem-list"), count = el.querySelector(".rem-count"), form = el.querySelector(".rem-add"), input = form.querySelector("input");
+      const draw = () => {
+        const items = [...base.map((t) => ({ t, extra: false })), ...st.extra.map((t) => ({ t, extra: true }))];
+        list.innerHTML = items.map((it, i) => `<li class="${st.done[it.t] ? "done" : ""}" data-i="${i}"><i class="rem-box"></i><span>${esc(it.t)}</span></li>`).join("")
+          || `<li class="rem-empty">Nothing to do. Tap + to add one.</li>`;
+        count.textContent = `${items.filter((it) => st.done[it.t]).length}/${items.length}`;
+        list.querySelectorAll("li[data-i]").forEach((li) => {
+          const it = items[+li.dataset.i]; let timer = null, longed = false;
+          li.addEventListener("pointerdown", () => {
+            longed = false;
+            if (it.extra) timer = setTimeout(() => { // hold to delete your own items
+              longed = true; if (navigator.vibrate) navigator.vibrate(20);
+              st.extra = st.extra.filter((x) => x !== it.t); delete st.done[it.t]; save(); draw();
+            }, 650);
+          });
+          for (const ev of ["pointerup", "pointerleave", "pointercancel"]) li.addEventListener(ev, () => clearTimeout(timer));
+          li.addEventListener("click", () => { if (longed) return; if (navigator.vibrate) navigator.vibrate(8); st.done[it.t] = !st.done[it.t]; save(); draw(); });
+        });
+      };
+      el.querySelector(".rem-plus").addEventListener("click", () => { el.classList.toggle("adding"); if (el.classList.contains("adding")) input.focus(); });
+      form.addEventListener("submit", (e) => {
+        e.preventDefault(); const t = input.value.trim(); if (!t) return;
+        if (!base.includes(t) && !st.extra.includes(t)) st.extra.push(t);
+        input.value = ""; save(); draw();
+      });
+      draw();
     },
   };
 
@@ -299,53 +417,152 @@
     },
   };
 
+  // ---------- What's Playing + Media Control (cover, app icon, title, progress you can drag, working controls) ----------
+  const MU = window.DOCKLY_MEDIA_UI;
+  const IC = {
+    prev: MU.ICON.prev, next: MU.ICON.next,
+    play: '<svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h3c4 0 5 10 9 10h5M3 17h3c1.5 0 2.5-1.2 3.4-2.6M14.6 9.6C15.5 8.2 16.5 7 18 7h2"/><path d="M18 4l3 3-3 3M18 14l3 3-3 3"/></svg>',
+    repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3l3 3-3 3"/><path d="M4 11V9a3 3 0 0 1 3-3h13"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v2a3 3 0 0 1-3 3H4"/></svg>',
+    volLow: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9.5q2.5 2.5 0 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    volHigh: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M15 9q3 3 0 6M18 6.5q5 5.5 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  };
+  const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+  /** Shared behaviour for both player cards. `ctlSel` = the controls container (".np-ctl" or ".mc-ctl"). */
+  function bindPlayer(el, ctx, ctlSel) {
+    const q = (s) => el.querySelector(s);
+    el._np = null;
+    const pos = () => {
+      const s = el._np; if (!s) return 0;
+      if (s.scrub != null) return s.scrub * s.duration;                       // finger on the bar
+      const p = s.position + (s.playing ? (performance.now() - s.at) / 1000 : 0);
+      return s.duration ? Math.min(p, s.duration) : p;
+    };
+    const draw = () => {
+      const s = el._np; if (!s) return;
+      q(".cur").textContent = fmtTime(pos()); q(".dur").textContent = s.duration ? fmtTime(s.duration) : "live";
+      q(".np-track i").style.width = s.duration ? `${Math.min(100, (pos() / s.duration) * 100)}%` : "0%";
+    };
+    const iv = setInterval(draw, 250);
+    const seekTo = (sec) => { // jump (tap on the bar, drag release, or the +-15 s buttons)
+      const s = el._np; if (!s || !s.duration) return;
+      sec = Math.max(0, Math.min(s.duration, sec));
+      el._np = { ...s, position: sec, at: performance.now(), scrub: null }; draw();
+      ctx.media("seek", Math.round(sec));
+    };
+    q(ctlSel).querySelectorAll("button[data-c]").forEach((b) => b.addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(10);
+      const c = b.dataset.c, skip = MU.skipOf(b);
+      if (skip != null) return seekTo(pos() + skip);                           // player has no previous/next: skip 15 s instead
+      if (c === "playpause" && el._np) { el._np = { ...el._np, position: pos(), at: performance.now(), playing: !el._np.playing }; el.classList.toggle("paused", !el._np.playing); }
+      ctx.media(c);
+    }));
+    MU.scrub(q(".np-track"), () => el._np && el._np.duration,
+      (ratio) => { el._np.scrub = ratio; draw(); }, (ratio) => seekTo(ratio * el._np.duration));
+
+    return {
+      cleanup: () => clearInterval(iv),
+      none() {
+        el.classList.add("idle", "paused"); el._np = null;
+        q(".np-t").textContent = "Nothing playing"; q(".np-a").textContent = "Play something on your PC";
+        q(".np-art").style.backgroundImage = ""; q(".np-art").textContent = "♪"; el.style.setProperty("--art", "none"); el._art = undefined;
+        const ai = q(".np-appic"); if (ai) ai.innerHTML = "";
+        q(ctlSel).querySelectorAll('button[data-c="prev"],button[data-c="next"]').forEach((b) => { b.style.display = "none"; delete b.dataset.mode; }); // mode reset so they come back with the next track
+      },
+      show(md) {
+        el.classList.remove("idle"); el.classList.toggle("paused", !md.playing);
+        const keepScrub = el._np && el._np.scrub != null ? el._np.scrub : null;
+        el._np = { position: md.position, duration: md.duration, playing: md.playing, at: performance.now(), scrub: keepScrub };
+        MU.transport(q(`${ctlSel} [data-c="prev"]`), q(`${ctlSel} [data-c="next"]`), md);
+        q(".np-t").textContent = md.title; q(".np-a").textContent = [md.artist, md.album].filter(Boolean)[0] || "";
+        const ai = q(".np-appic"), key = MU.appIcon(md.app);
+        if (ai) { ai.innerHTML = key ? window.DOCKLY_ICON(key) : ""; }
+        if (el._art !== md.art) { // cover changed
+          el._art = md.art;
+          const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art) : "";
+          q(".np-art").style.backgroundImage = url ? `url("${url}")` : ""; q(".np-art").textContent = url ? "" : "♪";
+          el.style.setProperty("--art", url ? `url("${url}")` : "none");
+        }
+      },
+    };
+  }
+
   W.nowplaying = {
-    title: "Now Playing", icon: "🎵", size: { w: 6, h: 2 },
+    title: "What's Playing", icon: "🎵", size: { w: 6, h: 2 },
     mount(el, o, ctx) {
-      el.classList.add("np", "idle");
+      el.classList.add("np", "idle", "paused");
+      el.dataset.player = "1"; // panel.js hides the island on pages that have a player card
       el.innerHTML = `<div class="np-in"><div class="np-art">♪</div><div class="np-main">
-        <div class="np-head"><span class="label">Now playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+        <div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
         <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div>
-        <div class="np-bar"><span class="cur">0:00</span><div class="np-track"><i></i></div><span class="dur">0:00</span></div>
+        <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
         <div class="np-ctl">
-          <button data-c="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
-          <button data-c="playpause" class="pp" aria-label="Play / pause"><svg class="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg><svg class="i-pause" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
-          <button data-c="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5l11 7-11 7z"/></svg></button>
+          <button data-c="prev" aria-label="Previous">${IC.prev}</button>
+          <button data-c="playpause" class="pp" aria-label="Play / pause">${IC.play}</button>
+          <button data-c="next" aria-label="Next">${IC.next}</button>
         </div></div></div>`;
-      const q = (s) => el.querySelector(s), fmt = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-      el._np = null;
-      const pos = () => { const s = el._np; if (!s) return 0; const p = s.position + (s.playing ? (performance.now() - s.at) / 1000 : 0); return s.duration ? Math.min(p, s.duration) : p; };
-      const draw = () => {
-        const s = el._np; if (!s) return;
-        q(".cur").textContent = fmt(pos()); q(".dur").textContent = s.duration ? fmt(s.duration) : "live";
-        q(".np-track i").style.width = s.duration ? `${Math.min(100, (pos() / s.duration) * 100)}%` : "0%";
-      };
-      const iv = setInterval(draw, 250);
-      el.querySelectorAll(".np-ctl button").forEach((b) => b.addEventListener("click", () => {
-        if (navigator.vibrate) navigator.vibrate(10);
-        if (b.dataset.c === "playpause" && el._np) { el._np = { ...el._np, position: pos(), at: performance.now(), playing: !el._np.playing }; el.classList.toggle("paused", !el._np.playing); }
-        ctx.media(b.dataset.c);
-      }));
-      q(".np-track").addEventListener("click", (e) => {
-        const s = el._np; if (!s || !s.duration) return;
-        const r = e.currentTarget.getBoundingClientRect(), ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-        el._np = { ...s, position: ratio * s.duration, at: performance.now() }; draw(); ctx.media("seek", Math.round(ratio * s.duration));
-      });
-      return () => clearInterval(iv);
+      const p = bindPlayer(el, ctx, ".np-ctl");
+      el._player = p;
+      return p.cleanup;
     },
     update(m, el) {
-      const md = m.media, q = (s) => el.querySelector(s);
-      el.classList.toggle("idle", !md);
-      if (!md) { el._np = null; q(".np-t").textContent = "Nothing playing"; q(".np-a").textContent = "Play something on your PC"; el.classList.add("paused"); return; }
-      el._np = { position: md.position, duration: md.duration, playing: md.playing, at: performance.now() };
-      el.classList.toggle("paused", !md.playing);
-      q(".np-t").textContent = md.title; q(".np-a").textContent = [md.artist, md.app].filter(Boolean).join(" · ");
-      if (el._art !== md.art) { // cover changed
-        el._art = md.art;
-        const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art) : "";
-        q(".np-art").style.backgroundImage = url ? `url("${url}")` : ""; q(".np-art").textContent = url ? "" : "♪";
-        el.style.setProperty("--art", url ? `url("${url}")` : "none");
+      const md = m.media;
+      if (!md) return el._player.none();
+      el.querySelector(".np-app").textContent = md.app || "What's playing";
+      el._player.show(md);
+    },
+  };
+
+  W.mediacontrol = {
+    title: "What's Playing + Volume", icon: "🎚️", size: { w: 6, h: 3 },
+    mount(el, o, ctx) {
+      el.classList.add("np", "mc", "idle", "paused");
+      el.dataset.player = "1";
+      el.innerHTML = `<div class="mc-in">
+        <div class="mc-top"><div class="np-art">♪</div>
+          <div class="np-main"><div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
+            <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div></div></div>
+        <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
+        <div class="mc-ctl">
+          <button data-c="shuffle" class="sm" aria-label="Shuffle">${IC.shuffle}</button>
+          <button data-c="prev" aria-label="Previous">${IC.prev}</button>
+          <button data-c="playpause" class="pp" aria-label="Play / pause">${IC.play}</button>
+          <button data-c="next" aria-label="Next">${IC.next}</button>
+          <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button>
+        </div>
+        <div class="mc-vol"><button class="mute" aria-label="Mute">${IC.volHigh}</button><input type="range" min="0" max="100" value="50" aria-label="Volume" data-noswipe /><span class="pct">50</span></div>
+      </div>`;
+      const q = (s) => el.querySelector(s);
+      const p = bindPlayer(el, ctx, ".mc-ctl");
+      el._player = p;
+      // volume: drag the slider (sent ~10x/s), tap the speaker to mute
+      const slider = q(".mc-vol input"), pct = q(".mc-vol .pct");
+      let dragging = false, lastSend = 0, hold = null;
+      slider.addEventListener("input", () => {
+        dragging = true; pct.textContent = slider.value; slider.style.setProperty("--fill", slider.value + "%");
+        const t = performance.now(); if (t - lastSend > 90) { lastSend = t; ctx.volume({ level: +slider.value }); }
+        clearTimeout(hold); hold = setTimeout(() => { dragging = false; ctx.volume({ level: +slider.value }); }, 350);
+      });
+      q(".mute").addEventListener("click", () => { if (navigator.vibrate) navigator.vibrate(10); ctx.volume({ mute: "toggle" }); });
+      el._vol = { slider, pct, isDragging: () => dragging };
+      return () => { p.cleanup(); clearTimeout(hold); };
+    },
+    update(m, el) {
+      const q = (s) => el.querySelector(s), md = m.media, vol = m.volume;
+      q(".mc-vol").style.display = vol ? "" : "none";
+      if (vol && !el._vol.isDragging()) {
+        el._vol.slider.value = vol.level; el._vol.pct.textContent = vol.muted ? "mute" : vol.level;
+        q(".mute").innerHTML = vol.muted ? IC.muted : vol.level < 40 ? IC.volLow : IC.volHigh;
+        el.classList.toggle("vmuted", vol.muted); el._vol.slider.style.setProperty("--fill", vol.level + "%");
       }
+      const sh = q('[data-c="shuffle"]'), rp = q('[data-c="repeat"]');
+      if (!md) { el._player.none(); sh.style.visibility = rp.style.visibility = "hidden"; return; }
+      q(".np-app").textContent = md.app || "What's playing";
+      el._player.show(md);
+      sh.style.visibility = md.shuffle == null ? "hidden" : ""; sh.classList.toggle("on", !!md.shuffle);
+      rp.style.visibility = md.repeat == null ? "hidden" : ""; rp.classList.toggle("on", md.repeat > 0); rp.classList.toggle("one", md.repeat === 1);
     },
   };
 

@@ -250,6 +250,7 @@
   // ---------- inspector ----------
   function fieldHtml(f, w, def) {
     const val = w.opts[f.key] ?? (def.defaults || {})[f.key] ?? "";
+    if (f.type === "lines") return `<label>${esc(f.label)}<textarea data-opt="${f.key}" data-lines rows="5" placeholder="One item per line">${esc((Array.isArray(val) ? val : []).join("\n"))}</textarea></label>`;
     if (f.type === "bool") return `<label class="check"><input type="checkbox" data-opt="${f.key}" ${val ? "checked" : ""}/> ${esc(f.label)}</label>`;
     if (f.type === "city") return `<label>${esc(f.label)}<div class="city-row"><input data-opt="${f.key}" value="${esc(val)}" placeholder="Type a city…"/><button data-find>Find</button></div></label>
       <div class="city-hint">lat ${esc(w.opts.lat ?? "–")} · lon ${esc(w.opts.lon ?? "–")}</div>`;
@@ -285,7 +286,8 @@
     });
     box.querySelectorAll("[data-opt]").forEach((inp) => inp.oninput = inp.onchange = () => {
       const k = inp.dataset.opt;
-      if (inp.type === "checkbox") w.opts[k] = inp.checked;
+      if (inp.dataset.lines !== undefined) w.opts[k] = inp.value.split("\n").map((x) => x.trim()).filter(Boolean);
+      else if (inp.type === "checkbox") w.opts[k] = inp.checked;
       else if (inp.type === "number") { const n = Number(inp.value); if (inp.value !== "" && !Number.isNaN(n)) w.opts[k] = n; else delete w.opts[k]; }
       else if (inp.value === "") delete w.opts[k]; else w.opts[k] = inp.value;
       $("#pOpts").value = JSON.stringify(w.opts, null, 2); changed();
