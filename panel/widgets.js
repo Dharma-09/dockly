@@ -44,7 +44,8 @@
     const m = max || Math.max(1, ...series.flat());
     series.forEach((data, si) => {
       if (data.length < 2) return;
-      const pts = data.map((v, i) => [(i / (HIST - 1)) * w, h - (Math.min(v, m) / m) * (h - 5) - 2]);
+      // newest sample on the right edge: the graph grows in from the right instead of piling up on the left
+      const pts = data.map((v, i) => [((HIST - data.length + i) / (HIST - 1)) * w, h - (Math.min(v, m) / m) * (h - 5) - 2]);
       const path = () => {
         c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
         for (let i = 1; i < pts.length; i++) {
@@ -73,7 +74,7 @@
       update(m, el) {
         const r = read(m);
         if (!r) { el.querySelector(".sub").textContent = "not available"; return; }
-        el._h = el._h || []; push(el._h, r.percent);
+        el._h = el._h || new Array(HIST).fill(r.percent); push(el._h, r.percent); // start as a flat line, not an empty graph
         setRing(el, r.percent, typeof color === "function" ? color() : color);
         el.querySelector(".sub").textContent = r.sub;
         sparkline(el.querySelector("canvas"), [el._h], 100, [typeof color === "function" ? "#" + hex(color()) : color]);
@@ -129,7 +130,7 @@
         <div class="net-line"><i>DOWN</i><span class="down" style="color:var(--accent)">–</span></div><canvas></canvas>`;
     },
     update(m, el) {
-      el._u = el._u || []; el._d = el._d || [];
+      el._u = el._u || new Array(HIST).fill(m.net.up_bps); el._d = el._d || new Array(HIST).fill(m.net.down_bps);
       push(el._u, m.net.up_bps); push(el._d, m.net.down_bps);
       el.querySelector(".up").textContent = fmtBytes(m.net.up_bps);
       el.querySelector(".down").textContent = fmtBytes(m.net.down_bps);

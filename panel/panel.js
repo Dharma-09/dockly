@@ -9,13 +9,31 @@
   const pager = document.getElementById("pager");
   const PREVIEW = window.parent !== window;
 
+  // ---------- real viewport size ----------
+  // iOS Safari's 100vh includes the area behind its toolbars, so bottom rows got cut off. Measure what is
+  // actually visible and expose it as CSS variables (--vh = 1% of the visible height, --app-h = all of it).
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  function setViewport() {
+    const h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
+    const root = document.documentElement.style;
+    root.setProperty("--vh", h / 100 + "px"); root.setProperty("--app-h", h + "px");
+  }
+  setViewport();
+  window.addEventListener("resize", setViewport);
+  window.addEventListener("orientationchange", () => setTimeout(setViewport, 250)); // iOS reports the old size at first
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", setViewport);
+  // iOS ignores user-scalable=no: block pinch-zoom and double-tap zoom explicitly
+  for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, (e) => e.preventDefault());
+
   // Token: from ?token=... (first time) then remembered on the phone
   const params = new URLSearchParams(location.search);
   let token = params.get("token");
   try {
     if (token) {
       localStorage.setItem("dockly-token", token);
-      history.replaceState(null, "", location.pathname); // keep the token out of the address bar / history
+      // Keep the token out of the address bar/history, except on iOS: a Home Screen app is a separate
+      // storage jail there and can only learn the token from the URL it was added with.
+      if (!IOS) history.replaceState(null, "", location.pathname);
     } else token = localStorage.getItem("dockly-token");
   } catch {}
 
