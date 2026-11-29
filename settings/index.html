@@ -8,72 +8,107 @@
 </head>
 <body>
   <header>
-    <h1>📱 Dockly</h1>
-    <nav>
-      <button data-tab="layout" class="on">Layout</button>
-      <button data-tab="actions">Control Deck</button>
-      <button data-tab="connect">Connect phone</button>
+    <div class="logo"><span class="logo-mark">◧</span> Dockly</div>
+    <nav id="tabs">
+      <button data-tab="layout" class="on">🧩 Layout</button>
+      <button data-tab="actions">🎛️ Control Deck</button>
+      <button data-tab="connect">📱 Connect phone</button>
     </nav>
-    <button id="save" class="primary">Save</button>
+    <div class="head-right">
+      <span id="dirty" class="dirty" hidden>● Unsaved changes</span>
+      <button id="save" class="primary">Save</button>
+    </div>
   </header>
 
-  <!-- LAYOUT TAB -->
+  <!-- ================= LAYOUT TAB ================= -->
   <section id="tab-layout" class="tab on">
-    <div class="toolbar">
-      <label>Page <select id="pageSel"></select></label>
-      <button id="addPage">+ Page</button>
-      <button id="delPage">Delete page</button>
-      <label>Add widget <select id="addType"></select></label>
-      <button id="addWidget">Add</button>
-      <label>Accent <input type="color" id="accent" /></label>
+    <div class="workspace">
+
+      <!-- left: palette + appearance -->
+      <aside class="side">
+        <button id="openTemplates" class="tpl-btn"><span>✨</span><div><b>Templates</b><small>Coding · Productivity · Entertainment · System · Desk</small></div></button>
+
+        <h4>Add widget <small class="muted">click to add</small></h4>
+        <div id="palette" class="palette"></div>
+
+        <h4>Appearance</h4>
+        <div class="field"><span class="flabel">Accent colour</span>
+          <div id="accentSwatches" class="swatches"></div>
+          <label class="custom-color">Custom <input type="color" id="accent" /></label>
+        </div>
+        <div class="field"><span class="flabel">Background</span>
+          <div id="bgSwatches" class="swatches"></div>
+        </div>
+      </aside>
+
+      <!-- centre: pages + canvas -->
+      <main class="center">
+        <div class="pagebar">
+          <div id="pageChips" class="chips"></div>
+          <button id="addPage" class="ghost" title="Add page">＋ Page</button>
+          <span class="spacer"></span>
+          <button id="renamePage" class="ghost">Rename</button>
+          <button id="delPage" class="ghost danger-text">Delete page</button>
+        </div>
+        <div class="canvas-wrap"><div id="editor" class="editor"></div></div>
+        <p class="hint">Drag to move · drag the corner to resize · arrow keys nudge · <kbd>Del</kbd> removes · <kbd>Ctrl</kbd>+<kbd>D</kbd> duplicates</p>
+      </main>
+
+      <!-- right: preview + inspector -->
+      <aside class="side right">
+        <h4>Live preview <small class="muted">updates as you edit</small></h4>
+        <div class="phone"><div class="screen" id="screen"><iframe id="preview" title="phone preview"></iframe></div></div>
+        <h4>Selected widget</h4>
+        <div id="props" class="props"></div>
+      </aside>
     </div>
-    <div class="layout-wrap">
-      <div id="editor" class="editor"></div>
-      <aside id="props" class="props"><p class="muted">Click a widget to edit it. Drag to move, drag the corner to resize.</p></aside>
-    </div>
-    <h3>Live preview</h3>
-    <iframe id="preview" class="preview"></iframe>
   </section>
 
-  <!-- ACTIONS TAB -->
+  <!-- ================= ACTIONS TAB ================= -->
   <section id="tab-actions" class="tab">
-    <p class="muted">Actions run on this PC. The phone only knows the ID, label and icon.</p>
-    <table id="actionsTable">
-      <thead><tr><th>ID</th><th>Icon</th><th>Label</th><th>Kind</th><th>Value</th><th></th></tr></thead>
-      <tbody></tbody>
-    </table>
-    <button id="addAction">+ Add action</button>
-    <div class="help">
-      <b>Kinds:</b> <code>url</code> https://… · <code>app</code> notepad / Spotify / code ·
-      <code>command</code> python C:/scripts/x.py · <code>hotkey</code> ctrl+shift+m ·
-      <code>media</code> playpause|next|prev|volup|voldown|mute · <code>system</code> lock|sleep
+    <div class="page-head">
+      <div><h2>Control Deck</h2><p class="muted">Actions run on this PC. The phone only ever knows an action's ID, label and icon, never its command.</p></div>
+      <button id="addAction" class="primary">＋ New action</button>
     </div>
+    <div id="actionList" class="action-list"></div>
   </section>
 
-  <!-- CONNECT TAB -->
+  <!-- ================= CONNECT TAB ================= -->
   <section id="tab-connect" class="tab">
+    <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pick USB (safest) or Wi-Fi (easiest).</p></div></div>
     <div class="cards">
       <div class="box">
-        <h3>USB (recommended)</h3>
-        <ol>
-          <li>Enable Developer options → USB debugging on the phone.</li>
-          <li>Run <code>scripts/usb.sh</code> (Mac/Linux) or <code>scripts\usb.ps1</code> (Windows).</li>
-          <li>Open the Dockly app (or Chrome) on the phone with this URL:</li>
+        <div class="box-title"><span class="pill">USB</span><h3>Recommended</h3></div>
+        <ol class="steps">
+          <li>Phone: enable <b>Developer options → USB debugging</b>.</li>
+          <li>PC: run <code>scripts\usb.ps1</code> (Windows) or <code>scripts/usb.sh</code>.</li>
+          <li>Phone: open this URL in Chrome or the Dockly app:</li>
         </ol>
-        <input id="usbUrl" readonly />
+        <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy</button></div>
       </div>
       <div class="box">
-        <h3>Wi-Fi</h3>
-        <label><input type="checkbox" id="lan" /> Allow phone over Wi-Fi (restart agent after saving)</label>
+        <div class="box-title"><span class="pill wifi">Wi-Fi</span><h3>Same network</h3></div>
+        <label class="switch"><input type="checkbox" id="lan" /><i></i> Allow phone over Wi-Fi <small class="muted">(Save, then restart the agent)</small></label>
         <div id="qrWrap"><img id="qr" alt="pairing QR" /></div>
-        <input id="wifiUrl" readonly />
+        <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy</button></div>
+        <p class="muted small">Wi-Fi uses plain HTTP and the token is in the link. Only use it on a network you trust.</p>
         <button id="rotate" class="danger">Rotate token (unpairs all phones)</button>
       </div>
     </div>
   </section>
 
+  <!-- ================= TEMPLATES MODAL ================= -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card">
+      <div class="modal-head"><h3>✨ Templates</h3><button id="closeModal" class="ghost">✕</button></div>
+      <p class="muted">Start from a ready-made page. <b>Add</b> keeps what you have, <b>Replace</b> starts fresh. Buttons are Windows-first; edit any of them in Control Deck.</p>
+      <div id="tplGrid" class="tpl-grid"></div>
+    </div>
+  </div>
+
   <div id="toast"></div>
   <script src="../panel/widgets.js"></script>
+  <script src="presets.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

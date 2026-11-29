@@ -1,162 +1,395 @@
-/* Settings editor: drag/resize grid editor, widget options, actions table, pairing. */
+/* Settings editor: widget palette, drag/resize canvas, inspector, templates, actions, pairing, live preview.
+   Everything is edited in `cfg` (in memory); "Save" PUTs it to the agent. The preview iframe gets the
+   unsaved layout through postMessage, so what you see is what the phone will show. */
 (function () {
-  const W = window.DOCKLY_WIDGETS;
+  const W = window.DOCKLY_WIDGETS, PRESETS = window.DOCKLY_PRESETS || [], esc = window.DOCKLY_ESC;
   const $ = (s) => document.querySelector(s);
-  let cfg = null, page = 0, selected = null;
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  let cfg = null, page = 0, selected = null, savedJson = "", token = "";
 
-  const toast = (msg) => { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1800); };
+  const ACCENTS = ["#4f9dff", "#7c5cff", "#ff5d8f", "#ff8a3d", "#ffc83d", "#3ddc97", "#2ee6d6", "#e8edf5"];
+  const BACKGROUNDS = ["#0b0f17", "#000000", "#0d1117", "#120d1a", "#0c1512", "#161616", "#10131c", "#1a1020"];
+  const KINDS = {
+    url: { icon: "🌐", ph: "https://example.com" }, app: { icon: "🚀", ph: "notepad · code · spotify: · notion:" },
+    command: { icon: "⌨️", ph: 'wt claude · python C:/scripts/x.py' }, hotkey: { icon: "⌥", ph: "ctrl+shift+p" },
+    media: { icon: "🎵", options: ["playpause", "next", "prev", "volup", "voldown", "mute"] },
+    system: { icon: "⚙️", options: ["lock", "sleep"] },
+  };
+
   const uid = (p) => p + Math.random().toString(36).slice(2, 7);
   const curPage = () => cfg.pages[page];
-  const esc = window.DOCKLY_ESC;
-
-  // ---------- tabs ----------
-  document.querySelectorAll("nav button").forEach((b) => b.onclick = () => {
-    document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-    document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
-    if (b.dataset.tab === "connect") loadPairing();
-  });
-
-  // ---------- layout editor ----------
-  function renderPages() {
-    $("#pageSel").innerHTML = cfg.pages.map((p, i) => `<option value="${i}" ${i === page ? "selected" : ""}>${esc(p.name)}</option>`).join("");
+  const widgetOf = (id) => curPage().widgets.find((x) => x.id === id);
+  const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  let toastTimer = null;
+  function toast(msg, err) {
+    const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ""), 2200);
   }
 
-  function renderEditor() {
-    const ed = $("#editor");
+  // ---------- change tracking + live preview ----------
+  let previewTimer = null;
+  function changed() {
+    $("#dirty").hidden = JSON.stringify(cfg) === savedJson;
+    clearTimeout(previewTimer); previewTimer = setTimeout(sendPreview, 60);
+  }
+  function sendPreview() {
+    const f = $("#preview"); if (!f.contentWindow || !cfg) return;
+    const layout = {
+      grid: cfg.grid, theme: cfg.theme, pages: cfg.pages,
+      actions: Object.fromEntries(Object.entries(cfg.actions).map(([k, a]) => [k, { label: a.label, icon: a.icon }])),
+    };
+    f.contentWindow.postMessage({ type: "dockly-preview", layout, page }, location.origin);
+  }
+  window.addEventListener("message", (e) => {
+    if (e.origin === location.origin && e.source === $("#preview").contentWindow && e.data && e.data.type === "dockly-preview-ready") sendPreview();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (cfg && JSON.stringify(cfg) !== savedJson) { e.preventDefault(); e.returnValue = ""; }
+  });
+
+  // scale the 800x360 preview iframe to the width of its frame
+  function fitPreview() {
+    const s = $("#screen"), f = $("#preview"); if (!s || !s.clientWidth) return;
+    const k = s.clientWidth / 800;
+    f.style.transform = `scale(${k})`; s.style.height = `${360 * k}px`;
+  }
+  window.addEventListener("resize", fitPreview);
+  if (window.ResizeObserver && $("#screen")) new ResizeObserver(fitPreview).observe($("#screen"));
+
+  // ---------- tabs ----------
+  $$("#tabs button").forEach((b) => b.onclick = () => {
+    $$("#tabs button").forEach((x) => x.classList.toggle("on", x === b));
+    $$(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
+    if (b.dataset.tab === "connect") loadPairing();
+    if (b.dataset.tab === "actions") renderActions();
+  });
+
+  // ---------- appearance ----------
+  function applyThemeToUi() {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(cfg.theme.accent.slice(i, i + 2), 16));
+    document.documentElement.style.setProperty("--accent", cfg.theme.accent);
+    document.documentElement.style.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
+    $("#accent").value = cfg.theme.accent;
+    $$("#accentSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.accent.toLowerCase()));
+    $$("#bgSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.background.toLowerCase()));
+  }
+  function renderSwatches() {
+    $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
+    $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
+    $$("#accentSwatches .sw").forEach((s) => s.onclick = () => { cfg.theme.accent = s.dataset.c; applyThemeToUi(); changed(); });
+    $$("#bgSwatches .sw").forEach((s) => s.onclick = () => { cfg.theme.background = s.dataset.c; applyThemeToUi(); changed(); });
+  }
+  $("#accent").oninput = (e) => { cfg.theme.accent = e.target.value; applyThemeToUi(); changed(); };
+
+  // ---------- palette ----------
+  function renderPalette() {
+    $("#palette").innerHTML = Object.entries(W).map(([k, v]) =>
+      `<button class="pal" data-type="${esc(k)}" title="${esc(v.title)}"><i>${esc(v.icon || "▫️")}</i><span>${esc(v.title.replace(/ \(.*\)/, ""))}</span></button>`).join("");
+    $$("#palette .pal").forEach((b) => b.onclick = () => addWidget(b.dataset.type));
+  }
+  const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  function findSpot(w, h) {
     const { cols, rows } = cfg.grid;
+    for (let y = 0; y + h <= rows; y++) for (let x = 0; x + w <= cols; x++)
+      if (!curPage().widgets.some((o) => overlaps({ x, y, w, h }, o))) return { x, y };
+    return { x: 0, y: 0 };
+  }
+  function addWidget(type) {
+    const def = W[type], size = def.size || { w: 3, h: 2 };
+    const w = clamp(size.w, 1, cfg.grid.cols), h = clamp(size.h, 1, cfg.grid.rows);
+    const opts = { ...(def.defaults || {}) };
+    if (type === "button") opts.action = Object.keys(cfg.actions)[0] || "";
+    const wd = { id: uid("w"), type, ...findSpot(w, h), w, h, opts };
+    curPage().widgets.push(wd); selected = wd.id; renderEditor(); renderProps(); changed();
+  }
+
+  // ---------- pages ----------
+  function renderPages() {
+    $("#pageChips").innerHTML = cfg.pages.map((p, i) => `<button class="chip ${i === page ? "on" : ""}" data-i="${i}">${esc(p.name)}</button>`).join("");
+    $$("#pageChips .chip").forEach((c) => c.onclick = () => { page = +c.dataset.i; selected = null; renderPages(); renderEditor(); renderProps(); sendPreview(); });
+  }
+  $("#addPage").onclick = () => {
+    const name = prompt("Page name?", `Page ${cfg.pages.length + 1}`); if (!name) return;
+    if (cfg.pages.length >= 20) return toast("Max 20 pages", true);
+    cfg.pages.push({ name: name.slice(0, 40), widgets: [] }); page = cfg.pages.length - 1; selected = null;
+    renderPages(); renderEditor(); renderProps(); changed();
+  };
+  $("#renamePage").onclick = () => {
+    const name = prompt("Rename page", curPage().name); if (!name) return;
+    curPage().name = name.slice(0, 40); renderPages(); changed();
+  };
+  $("#delPage").onclick = () => {
+    if (cfg.pages.length < 2) return toast("Need at least one page", true);
+    if (!confirm(`Delete page "${curPage().name}"?`)) return;
+    cfg.pages.splice(page, 1); page = 0; selected = null; renderPages(); renderEditor(); renderProps(); changed();
+  };
+
+  // ---------- canvas ----------
+  function renderEditor() {
+    const ed = $("#editor"), { cols, rows } = cfg.grid;
     ed.style.backgroundSize = `${100 / cols}% ${100 / rows}%`;
     ed.innerHTML = "";
     for (const w of curPage().widgets) {
+      const def = W[w.type] || {};
       const el = document.createElement("div");
       el.className = "w" + (selected === w.id ? " sel" : "");
+      el.dataset.id = w.id;
       el.style.left = `${(w.x / cols) * 100}%`; el.style.top = `${(w.y / rows) * 100}%`;
       el.style.width = `${(w.w / cols) * 100}%`; el.style.height = `${(w.h / rows) * 100}%`;
-      const sub = w.type === "button" ? (cfg.actions[w.opts.action]?.label || "no action") : `${w.w}×${w.h}`;
-      el.innerHTML = `<div class="t">${esc(W[w.type]?.title || w.type)}</div><div class="s">${esc(sub)}</div><div class="rz"></div>`;
+      const a = w.type === "button" ? cfg.actions[w.opts.action] : null;
+      const ico = a ? a.icon || "▶" : def.icon || "❓";
+      const title = a ? a.label || "button" : (def.title || w.type).replace(/ \(.*\)/, "");
+      el.innerHTML = `<div class="in"><div class="ico">${esc(ico)}</div><div class="t">${esc(title)}</div><div class="s">${w.w}×${w.h}</div></div><div class="rz"></div>`;
       el.addEventListener("pointerdown", (e) => startDrag(e, w, e.target.classList.contains("rz")));
       ed.appendChild(el);
     }
   }
 
   function startDrag(e, w, resizing) {
+    if (e.button !== 0) return;
     e.preventDefault();
-    selected = w.id; renderEditor(); renderProps();
+    const wasSel = selected === w.id; selected = w.id;
     const ed = $("#editor").getBoundingClientRect();
     const cw = ed.width / cfg.grid.cols, ch = ed.height / cfg.grid.rows;
     const start = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h };
+    let moved = false;
+    renderEditor(); renderProps();
+    const mark = () => { const el = $(`.w[data-id="${w.id}"]`); if (el) el.classList.add("drag"); };
     const move = (ev) => {
       const dx = Math.round((ev.clientX - start.x) / cw), dy = Math.round((ev.clientY - start.y) / ch);
       if (resizing) {
-        w.w = Math.max(1, Math.min(cfg.grid.cols - w.x, start.ww + dx));
-        w.h = Math.max(1, Math.min(cfg.grid.rows - w.y, start.wh + dy));
+        w.w = clamp(start.ww + dx, 1, cfg.grid.cols - w.x); w.h = clamp(start.wh + dy, 1, cfg.grid.rows - w.y);
       } else {
-        w.x = Math.max(0, Math.min(cfg.grid.cols - w.w, start.wx + dx));
-        w.y = Math.max(0, Math.min(cfg.grid.rows - w.h, start.wy + dy));
+        w.x = clamp(start.wx + dx, 0, cfg.grid.cols - w.w); w.y = clamp(start.wy + dy, 0, cfg.grid.rows - w.h);
       }
-      renderEditor();
+      if (dx || dy) moved = true;
+      renderEditor(); mark(); if (moved) changed();
     };
-    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); renderProps(); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    const up = () => {
+      window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+      renderEditor(); renderProps(); if (moved) changed();
+    };
+    mark();
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (!cfg || !selected || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || !$("#tab-layout").classList.contains("on")) return;
+    const w = widgetOf(selected); if (!w) return;
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (step) {
+      e.preventDefault();
+      if (e.shiftKey) { w.w = clamp(w.w + step[0], 1, cfg.grid.cols - w.x); w.h = clamp(w.h + step[1], 1, cfg.grid.rows - w.y); }
+      else { w.x = clamp(w.x + step[0], 0, cfg.grid.cols - w.w); w.y = clamp(w.y + step[1], 0, cfg.grid.rows - w.h); }
+      renderEditor(); renderProps(); changed();
+    } else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); deleteSelected(); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") { e.preventDefault(); duplicateSelected(); }
+  });
+  function deleteSelected() {
+    curPage().widgets = curPage().widgets.filter((x) => x.id !== selected); selected = null;
+    renderEditor(); renderProps(); changed();
+  }
+  function duplicateSelected() {
+    const w = widgetOf(selected); if (!w) return;
+    const copy = JSON.parse(JSON.stringify(w)); copy.id = uid("w");
+    Object.assign(copy, findSpot(w.w, w.h)); curPage().widgets.push(copy); selected = copy.id;
+    renderEditor(); renderProps(); changed();
+  }
+
+  // ---------- inspector ----------
+  function fieldHtml(f, w, def) {
+    const val = w.opts[f.key] ?? (def.defaults || {})[f.key] ?? "";
+    if (f.type === "bool") return `<label class="check"><input type="checkbox" data-opt="${f.key}" ${val ? "checked" : ""}/> ${esc(f.label)}</label>`;
+    if (f.type === "city") return `<label>${esc(f.label)}<div class="city-row"><input data-opt="${f.key}" value="${esc(val)}" placeholder="Type a city…"/><button data-find>Find</button></div></label>
+      <div class="city-hint">lat ${esc(w.opts.lat ?? "–")} · lon ${esc(w.opts.lon ?? "–")}</div>`;
+    return `<label>${esc(f.label)}<input data-opt="${f.key}" type="${f.type === "number" ? "number" : "text"}" value="${esc(val)}"
+      ${f.min != null ? `min="${f.min}"` : ""} ${f.max != null ? `max="${f.max}"` : ""} placeholder="${esc(f.placeholder || "")}"/></label>`;
   }
 
   function renderProps() {
-    const box = $("#props");
-    const w = curPage().widgets.find((x) => x.id === selected);
-    if (!w) { box.innerHTML = `<p class="muted">Click a widget to edit it. Drag to move, drag the corner to resize.</p>`; return; }
+    const box = $("#props"), w = widgetOf(selected);
+    if (!w) { box.innerHTML = `<p class="empty">Click a widget on the canvas to edit it, or add one from the palette.</p>`; return; }
+    const def = W[w.type] || {};
     const actionOpts = Object.entries(cfg.actions).map(([id, a]) =>
-      `<option value="${esc(id)}" ${w.opts.action === id ? "selected" : ""}>${esc(a.icon || "")} ${esc(a.label)} (${esc(id)})</option>`).join("");
+      `<option value="${esc(id)}" ${w.opts.action === id ? "selected" : ""}>${esc(a.icon || "")} ${esc(a.label)}</option>`).join("");
     box.innerHTML = `
-      <h3 style="margin-top:0">${esc(W[w.type]?.title || w.type)}</h3>
-      <label>Position x,y <input value="${w.x},${w.y}" disabled /></label>
-      <label>Size w×h <input value="${w.w}×${w.h}" disabled /></label>
-      ${w.type === "button" ? `<label>Action <select id="pAction">${actionOpts}</select></label>` : ""}
-      <label>Options (JSON) <textarea id="pOpts">${esc(JSON.stringify(w.opts, null, 2))}</textarea></label>
-      <button id="pApply">Apply options</button> <button id="pDel" class="danger">Delete</button>`;
-    $("#pApply").onclick = () => {
-      try { w.opts = JSON.parse($("#pOpts").value || "{}"); renderEditor(); toast("Options applied"); }
-      catch { toast("Invalid JSON"); }
+      <div class="ptitle"><span>${esc(def.icon || "")}</span> ${esc((def.title || w.type))}</div>
+      <div class="grid4">
+        ${["x", "y", "w", "h"].map((k) => `<label>${k.toUpperCase()}<input type="number" data-geo="${k}" value="${w[k]}" /></label>`).join("")}
+      </div>
+      ${w.type === "button" ? `<label>Action<select id="pAction">${actionOpts}</select></label>
+        <label>Colour <input type="range" id="pHue" min="0" max="360" value="${w.opts.hue ?? hueOf(w.opts.action || "")}" /></label>
+        <div class="city-hint">Tip: edit what the action does in the Control Deck tab.</div>` : ""}
+      ${(def.fields || []).map((f) => fieldHtml(f, w, def)).join("")}
+      <div class="row"><button id="pDup">Duplicate</button><button id="pDel" class="danger">Delete</button></div>
+      <details><summary>Advanced (JSON options)</summary>
+        <textarea id="pOpts">${esc(JSON.stringify(w.opts, null, 2))}</textarea>
+        <button id="pApply" style="margin-top:6px">Apply JSON</button></details>`;
+
+    box.querySelectorAll("[data-geo]").forEach((inp) => inp.onchange = () => {
+      const k = inp.dataset.geo, v = parseInt(inp.value, 10); if (Number.isNaN(v)) return renderProps();
+      if (k === "x") w.x = clamp(v, 0, cfg.grid.cols - w.w); if (k === "y") w.y = clamp(v, 0, cfg.grid.rows - w.h);
+      if (k === "w") w.w = clamp(v, 1, cfg.grid.cols - w.x); if (k === "h") w.h = clamp(v, 1, cfg.grid.rows - w.y);
+      renderEditor(); renderProps(); changed();
+    });
+    box.querySelectorAll("[data-opt]").forEach((inp) => inp.oninput = inp.onchange = () => {
+      const k = inp.dataset.opt;
+      if (inp.type === "checkbox") w.opts[k] = inp.checked;
+      else if (inp.type === "number") { const n = Number(inp.value); if (inp.value !== "" && !Number.isNaN(n)) w.opts[k] = n; else delete w.opts[k]; }
+      else if (inp.value === "") delete w.opts[k]; else w.opts[k] = inp.value;
+      $("#pOpts").value = JSON.stringify(w.opts, null, 2); changed();
+    });
+    const find = box.querySelector("[data-find]");
+    if (find) find.onclick = async () => {
+      const q = box.querySelector('[data-opt="city"]').value.trim(); if (!q) return;
+      try {
+        const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`);
+        const hit = (await r.json()).results?.[0]; if (!hit) return toast("City not found", true);
+        Object.assign(w.opts, { city: hit.name, lat: +hit.latitude.toFixed(3), lon: +hit.longitude.toFixed(3) });
+        renderProps(); changed(); toast(`${hit.name}${hit.country ? ", " + hit.country : ""} ✓`);
+      } catch { toast("Lookup failed (offline?)", true); }
     };
-    $("#pDel").onclick = () => { curPage().widgets = curPage().widgets.filter((x) => x !== w); selected = null; renderEditor(); renderProps(); };
     const pa = $("#pAction");
-    if (pa) pa.onchange = () => { w.opts.action = pa.value; $("#pOpts").value = JSON.stringify(w.opts, null, 2); renderEditor(); };
+    if (pa) pa.onchange = () => { w.opts.action = pa.value; renderEditor(); renderProps(); changed(); };
+    const ph = $("#pHue");
+    if (ph) ph.oninput = () => { w.opts.hue = +ph.value; $("#pOpts").value = JSON.stringify(w.opts, null, 2); changed(); };
+    $("#pDup").onclick = duplicateSelected;
+    $("#pDel").onclick = deleteSelected;
+    $("#pApply").onclick = () => {
+      try {
+        const o = JSON.parse($("#pOpts").value || "{}");
+        if (typeof o !== "object" || Array.isArray(o) || o === null) throw 0;
+        w.opts = o; renderEditor(); renderProps(); changed(); toast("Options applied");
+      } catch { toast("Invalid JSON", true); }
+    };
   }
 
-  $("#pageSel").onchange = (e) => { page = +e.target.value; selected = null; renderEditor(); renderProps(); };
-  $("#addPage").onclick = () => {
-    const name = prompt("Page name?", `Page ${cfg.pages.length + 1}`); if (!name) return;
-    cfg.pages.push({ name, widgets: [] }); page = cfg.pages.length - 1; renderPages(); renderEditor();
-  };
-  $("#delPage").onclick = () => {
-    if (cfg.pages.length < 2) return toast("Need at least one page");
-    if (!confirm(`Delete page "${curPage().name}"?`)) return;
-    cfg.pages.splice(page, 1); page = 0; renderPages(); renderEditor(); renderProps();
-  };
-  $("#addType").innerHTML = Object.entries(W).map(([k, v]) => `<option value="${esc(k)}">${esc(v.title)}</option>`).join("");
-  $("#addWidget").onclick = () => {
-    const type = $("#addType").value;
-    const opts = type === "button" ? { action: Object.keys(cfg.actions)[0] } : type === "weather" ? { lat: 51.51, lon: -0.13, city: "London" } : {};
-    const w = { id: uid("w"), type, x: 0, y: 0, w: type === "button" ? 2 : 3, h: 2, opts };
-    curPage().widgets.push(w); selected = w.id; renderEditor(); renderProps();
-  };
-  $("#accent").oninput = (e) => { cfg.theme.accent = e.target.value; };
+  // ---------- templates ----------
+  function miniHtml(pre) {
+    const { cols, rows } = cfg.grid;
+    return pre.pages[0].widgets.map((w) => {
+      const a = w.type === "button" ? pre.actions[w.opts.action] : null;
+      const icon = a ? a.icon : (W[w.type] || {}).icon || "";
+      return `<b style="--h:${w.type === "button" ? hueOf(w.opts.action) : hueOf(w.type)};left:${(w.x / cols) * 100}%;top:${(w.y / rows) * 100}%;width:calc(${(w.w / cols) * 100}% - 3px);height:calc(${(w.h / rows) * 100}% - 3px);margin:1.5px">${esc(icon)}</b>`;
+    }).join("");
+  }
+  function renderTemplates() {
+    $("#tplGrid").innerHTML = PRESETS.map((p) => `
+      <div class="tpl" style="--h:${p.hue}">
+        <div class="mini">${miniHtml(p)}</div>
+        <h3>${esc(p.icon)} ${esc(p.name)}</h3><p>${esc(p.desc)}</p>
+        <div class="row"><button data-add="${p.key}" class="primary">Add</button><button data-replace="${p.key}">Replace</button></div>
+      </div>`).join("");
+    $$("#tplGrid [data-add]").forEach((b) => b.onclick = () => applyPreset(b.dataset.add, false));
+    $$("#tplGrid [data-replace]").forEach((b) => b.onclick = () => applyPreset(b.dataset.replace, true));
+  }
+  function applyPreset(key, replace) {
+    const pre = PRESETS.find((p) => p.key === key); if (!pre) return;
+    if (replace && !confirm(`Replace all pages and actions with the "${pre.name}" template?`)) return;
+    const pages = JSON.parse(JSON.stringify(pre.pages)).map((p) => ({ name: p.name, widgets: p.widgets.map((w) => ({ id: uid("w"), ...w })) }));
+    const actions = JSON.parse(JSON.stringify(pre.actions));
+    if (replace) { cfg.pages = pages; cfg.actions = actions; page = 0; }
+    else {
+      if (cfg.pages.length + pages.length > 20) return toast("Too many pages", true);
+      const names = new Set(cfg.pages.map((p) => p.name));
+      for (const p of pages) { let n = p.name, i = 2; while (names.has(n)) n = `${p.name} ${i++}`; p.name = n; names.add(n); }
+      Object.assign(cfg.actions, actions); cfg.pages.push(...pages); page = cfg.pages.length - pages.length;
+    }
+    selected = null; $("#modal").hidden = true;
+    renderPages(); renderEditor(); renderProps(); renderActions(); changed();
+    toast(`${pre.name} ${replace ? "applied" : "added"} - remember to Save`);
+  }
+  $("#openTemplates").onclick = () => { renderTemplates(); $("#modal").hidden = false; };
+  $("#closeModal").onclick = () => ($("#modal").hidden = true);
+  $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") $("#modal").hidden = true; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal").hidden = true; });
 
-  // ---------- actions table ----------
+  // ---------- actions ----------
+  function valueControl(a) {
+    const k = KINDS[a.kind] || {};
+    if (k.options) return `<select data-f="value">${k.options.map((o) => `<option ${a.value === o ? "selected" : ""}>${o}</option>`).join("")}</select>`;
+    return `<input data-f="value" value="${esc(a.value || "")}" placeholder="${esc(k.ph || "")}" />`;
+  }
   function renderActions() {
-    const kinds = ["url", "app", "command", "hotkey", "media", "system"];
-    $("#actionsTable tbody").innerHTML = Object.entries(cfg.actions).map(([id, a]) => `
-      <tr data-id="${esc(id)}">
-        <td><code>${esc(id)}</code></td>
-        <td><input data-f="icon" value="${esc(a.icon || "")}" /></td>
-        <td><input data-f="label" value="${esc(a.label || "")}" /></td>
-        <td><select data-f="kind">${kinds.map((k) => `<option ${a.kind === k ? "selected" : ""}>${k}</option>`).join("")}</select></td>
-        <td><input data-f="value" value="${esc(a.value || "")}" /></td>
-        <td><button data-del>✕</button></td>
-      </tr>`).join("");
-    document.querySelectorAll("#actionsTable tr[data-id]").forEach((tr) => {
-      const id = tr.dataset.id;
-      tr.querySelectorAll("[data-f]").forEach((inp) => inp.oninput = inp.onchange = () => { cfg.actions[id][inp.dataset.f] = inp.value; });
-      tr.querySelector("[data-del]").onclick = () => { delete cfg.actions[id]; renderActions(); };
+    $("#actionList").innerHTML = Object.entries(cfg.actions).map(([id, a]) => `
+      <div class="act" data-id="${esc(id)}">
+        <input class="a-icon" data-f="icon" value="${esc(a.icon || "")}" maxlength="8" title="Icon (emoji)" />
+        <input data-f="label" value="${esc(a.label || "")}" placeholder="Label" maxlength="40" />
+        <select data-f="kind">${Object.keys(KINDS).map((k) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${KINDS[k].icon} ${k}</option>`).join("")}</select>
+        ${valueControl(a)}
+        <div class="btns"><button class="test" data-test title="Run this action now (saved version)">▶ Test</button><button data-del class="danger" title="Delete">✕</button></div>
+        <div class="a-id">id: <code>${esc(id)}</code></div>
+      </div>`).join("") || `<p class="muted">No actions yet. Add one, or pick a template in the Layout tab.</p>`;
+    $$("#actionList .act").forEach((row) => {
+      const id = row.dataset.id;
+      row.querySelectorAll("[data-f]").forEach((inp) => inp.oninput = inp.onchange = () => {
+        const f = inp.dataset.f; cfg.actions[id][f] = inp.value;
+        if (f === "kind") { const k = KINDS[inp.value]; cfg.actions[id].value = k.options ? k.options[0] : ""; renderActions(); }
+        renderEditor(); changed();
+      });
+      row.querySelector("[data-test]").onclick = () => testAction(id);
+      row.querySelector("[data-del]").onclick = () => {
+        const used = cfg.pages.some((p) => p.widgets.some((w) => w.type === "button" && w.opts.action === id));
+        if (used && !confirm("A button uses this action. Delete anyway?")) return;
+        delete cfg.actions[id]; renderActions(); renderEditor(); renderProps(); changed();
+      };
     });
   }
-  $("#addAction").onclick = () => { cfg.actions[uid("a")] = { label: "New", icon: "⭐", kind: "url", value: "https://" }; renderActions(); };
+  $("#addAction").onclick = () => {
+    if (Object.keys(cfg.actions).length >= 100) return toast("Max 100 actions", true);
+    const id = uid("a"); cfg.actions[id] = { label: "New action", icon: "⭐", kind: "url", value: "https://" };
+    renderActions(); changed();
+    document.querySelector(`.act[data-id="${id}"] [data-f="label"]`).select();
+  };
+  async function testAction(id) {
+    if (JSON.stringify(cfg) !== savedJson) return toast("Save first, then test", true);
+    try {
+      const r = await fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: { "x-dockly-token": token } });
+      if (r.ok) toast("Ran ✓"); else toast("Failed: " + ((await r.json()).detail || r.status), true);
+    } catch { toast("Request failed", true); }
+  }
 
   // ---------- connect tab ----------
   async function loadPairing() {
     const p = await (await fetch("/api/pair")).json();
+    token = new URL(p.usb_url).searchParams.get("token");
     $("#usbUrl").value = p.usb_url;
-    $("#wifiUrl").value = p.wifi_url || "Enable Wi-Fi, Save, then restart the agent";
+    $("#wifiUrl").value = p.wifi_url || "Turn on Wi-Fi above, Save, then restart the agent";
     $("#qr").src = "/api/pair/qr.svg?" + Date.now();
     $("#lan").checked = cfg.lan_enabled;
     return p;
   }
-  $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; toast("Click Save, then restart the agent"); };
+  $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); toast("Click Save, then restart the agent"); };
   $("#rotate").onclick = async () => {
     if (!confirm("Rotate token? Every paired phone will need to pair again.")) return;
-    await fetch("/api/token/rotate", { method: "POST" }); await loadPairing(); refreshPreview(); toast("Token rotated");
+    await fetch("/api/token/rotate", { method: "POST" }); await loadPairing(); loadPreview(); toast("Token rotated");
   };
+  $$("[data-copy]").forEach((b) => b.onclick = async () => {
+    const inp = $("#" + b.dataset.copy);
+    try { await navigator.clipboard.writeText(inp.value); } catch { inp.select(); document.execCommand("copy"); }
+    toast("Copied ✓");
+  });
 
-  // ---------- save + preview ----------
-  async function refreshPreview() {
-    const p = await (await fetch("/api/pair")).json();
-    $("#preview").src = p.usb_url.replace(/^http:\/\/127\.0\.0\.1:\d+/, "") + "&t=" + Date.now();
-  }
+  // ---------- save ----------
   $("#save").onclick = async () => {
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cfg) });
-    if (r.ok) { savedJson = JSON.stringify(cfg); toast("Saved ✓"); refreshPreview(); }
-    else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status)); }
+    if (r.ok) { savedJson = JSON.stringify(cfg); changed(); toast("Saved ✓"); }
+    else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status), true); }
   };
+  document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); $("#save").click(); } });
 
-  // Warn before closing the tab with unsaved edits
-  let savedJson = "";
-  window.addEventListener("beforeunload", (e) => {
-    if (cfg && JSON.stringify(cfg) !== savedJson) { e.preventDefault(); e.returnValue = ""; }
-  });
+  async function loadPreview() {
+    const p = await (await fetch("/api/pair")).json();
+    token = new URL(p.usb_url).searchParams.get("token");
+    $("#preview").src = "/panel/?token=" + encodeURIComponent(token) + "&t=" + Date.now();
+  }
 
   (async function init() {
     cfg = await (await fetch("/api/settings")).json();
     savedJson = JSON.stringify(cfg);
-    $("#accent").value = cfg.theme.accent;
-    renderPages(); renderEditor(); renderActions(); refreshPreview();
+    renderSwatches(); applyThemeToUi(); renderPalette();
+    renderPages(); renderEditor(); renderProps(); renderActions();
+    await loadPreview();
   })();
 })();

@@ -1,159 +1,212 @@
-/* Widget registry. Each widget: { title, mount(el, opts, ctx), update?(metrics) }
+/* Widget registry. Each widget:
+     { title, icon, size:{w,h}, defaults?, fields?, mount(el, opts, ctx) -> cleanup?, update?(metrics, el) }
+   - `fields` describes the friendly options form in the Settings editor.
+   - `mount` may return a cleanup function (panel.js calls it before re-rendering).
    To add a new widget: add an entry here, then it shows up in the settings editor too. */
 (function () {
+  const HIST = 60; // samples kept per sparkline (1/s -> last minute)
+  const C = 2 * Math.PI * 42; // ring circumference (r = 42 in a 100x100 viewBox)
+
+  // Escape anything that ends up in innerHTML (labels from config, process names from the PC...).
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  window.DOCKLY_ESC = esc;
+
   const fmtBytes = (b) => {
     const u = ["B/s", "KB/s", "MB/s", "GB/s"]; let i = 0;
     while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; }
     return `${b.toFixed(i ? 1 : 0)} ${u[i]}`;
   };
-  // Escape anything that ends up in innerHTML (labels from config, process names from the PC...).
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  window.DOCKLY_ESC = esc;
-  const levelClass =(p) => (p >= 90 ? "bar bad" : p >= 70 ? "bar warn" : "bar");
-  const bar = (p) => `<div class="${levelClass(p)}"><div style="width:${p}%"></div></div>`;
+  const level = (p) => (p >= 90 ? "bad" : p >= 70 ? "warn" : "");
+  const bar = (p) => `<div class="bar ${level(p)}"><div style="width:${Math.min(100, p)}%"></div></div>`;
+  const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const push = (arr, v) => { arr.push(v); if (arr.length > HIST) arr.shift(); };
+  const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
 
-  // Tiny sparkline drawn on a canvas (no chart library needed)
-  const HIST = 60; // samples kept per sparkline (1/s -> last minute)
+  // ---------- ring gauge (SVG) ----------
+  const ringHtml = (cls = "") => `<div class="ring ${cls}"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle class="arc" cx="50" cy="50" r="42"/></svg><div class="num">–</div></div>`;
+  function setRing(el, percent, color, text) {
+    const p = Math.max(0, Math.min(100, percent || 0));
+    const arc = el.querySelector(".ring .arc");
+    arc.style.strokeDashoffset = C * (1 - p / 100);
+    const lv = level(p);
+    el.style.setProperty("--ring", lv === "bad" ? "var(--bad)" : lv === "warn" ? "var(--warn)" : color);
+    el.querySelector(".ring .num").innerHTML = text ?? `${Math.round(p)}<small>%</small>`;
+  }
+
+  // ---------- smooth sparkline with gradient fill (canvas, no chart lib) ----------
   function sparkline(canvas, series, max, colors) {
+    if (!canvas) return;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    canvas.width = w * dpr; canvas.height = h * dpr;
-    const c = canvas.getContext("2d"); c.scale(dpr, dpr); c.clearRect(0, 0, w, h);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = w * dpr; canvas.height = h * dpr; }
+    const c = canvas.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+    const m = max || Math.max(1, ...series.flat());
     series.forEach((data, si) => {
-      const m = max || Math.max(1, ...series.flat());
-      c.beginPath(); c.lineWidth = 2; c.strokeStyle = colors[si];
-      data.forEach((v, i) => {
-        const x = (i / (HIST - 1)) * w, y = h - (v / m) * (h - 4) - 2;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
-      });
-      c.stroke();
+      if (data.length < 2) return;
+      const pts = data.map((v, i) => [(i / (HIST - 1)) * w, h - (Math.min(v, m) / m) * (h - 5) - 2]);
+      const path = () => {
+        c.beginPath(); c.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) {
+          const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2;
+          c.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my);
+        }
+        c.lineTo(pts[pts.length - 1][0], pts[pts.length - 1][1]);
+      };
+      if (si === 0) { // soft fill under the first series
+        path(); c.lineTo(pts[pts.length - 1][0], h); c.lineTo(pts[0][0], h); c.closePath();
+        const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, colors[si] + "55"); g.addColorStop(1, colors[si] + "00");
+        c.fillStyle = g; c.fill();
+      }
+      path(); c.lineWidth = 2; c.lineJoin = "round"; c.strokeStyle = colors[si]; c.shadowColor = colors[si]; c.shadowBlur = 6; c.stroke(); c.shadowBlur = 0;
     });
   }
-  const push = (arr, v) => { arr.push(v); if (arr.length > HIST) arr.shift(); };
-  const accent = () => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+  const accent = () => cssVar("--accent");
+
+  // gauge widget factory: cpu / ram / gpu share one layout
+  function gauge(title, label, color, read) {
+    return {
+      title, size: { w: 4, h: 2 },
+      mount(el) {
+        el.innerHTML = `<div class="label">${label}</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">waiting…</div><canvas></canvas></div></div>`;
+      },
+      update(m, el) {
+        const r = read(m);
+        if (!r) { el.querySelector(".sub").textContent = "not available"; return; }
+        el._h = el._h || []; push(el._h, r.percent);
+        setRing(el, r.percent, typeof color === "function" ? color() : color);
+        el.querySelector(".sub").textContent = r.sub;
+        sparkline(el.querySelector("canvas"), [el._h], 100, [typeof color === "function" ? "#" + hex(color()) : color]);
+      },
+    };
+  }
+  // canvas needs a real hex colour (css vars don't work for gradients' alpha suffix)
+  function hex(c) { return c.replace("#", "").slice(0, 6); }
 
   const W = {};
 
   W.clock = {
-    title: "Clock",
+    title: "Clock", icon: "🕒", size: { w: 4, h: 2 },
+    fields: [{ key: "label", label: "Label", type: "text", placeholder: "Time" },
+             { key: "hour12", label: "12-hour clock", type: "bool" },
+             { key: "seconds", label: "Show seconds", type: "bool" }],
     mount(el, o) {
       el.classList.add("clock");
+      el.innerHTML = `<div class="label">${esc(o.label || "Time")}</div><div class="big"></div><div class="sub"></div>`;
+      const big = el.querySelector(".big"), sub = el.querySelector(".sub");
       const tick = () => {
         const d = new Date();
-        el.innerHTML = `<div class="label">${esc(o.label || "Time")}</div>
-          <div class="big">${d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 })}</div>
-          <div class="sub">${d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" })}</div>`;
+        const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 });
+        big.innerHTML = esc(t) + (o.seconds ? `<span class="sec">${String(d.getSeconds()).padStart(2, "0")}</span>` : "");
+        sub.textContent = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
       };
       tick();
       const iv = setInterval(tick, 1000);
-      return () => clearInterval(iv); // panel.js calls this before re-rendering
+      return () => clearInterval(iv);
     },
   };
 
-  W.cpu = {
-    title: "CPU",
-    mount(el) { el.innerHTML = `<div class="label">CPU</div><div class="big">–</div><div class="sub"></div><canvas></canvas>`; },
-    update(m, el) {
-      el._h = el._h || []; push(el._h, m.cpu.percent);
-      el.querySelector(".big").textContent = `${Math.round(m.cpu.percent)}%`;
-      el.querySelector(".sub").textContent = `${m.cpu.cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(2) + " GHz" : ""}`;
-      sparkline(el.querySelector("canvas"), [el._h], 100, [accent()]);
-    },
-  };
+  W.cpu = gauge("CPU", "CPU", () => accent(), (m) => ({
+    percent: m.cpu.percent,
+    sub: `${m.cpu.cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(2) + " GHz" : ""}`,
+  }));
+  W.cpu.icon = "🧠";
 
-  W.ram = {
-    title: "Memory",
-    mount(el) { el.innerHTML = `<div class="label">Memory</div><div class="big">–</div><div class="sub"></div><div class="b"></div><canvas></canvas>`; },
-    update(m, el) {
-      el._h = el._h || []; push(el._h, m.ram.percent);
-      el.querySelector(".big").textContent = `${Math.round(m.ram.percent)}%`;
-      el.querySelector(".sub").textContent = `${m.ram.used_gb} / ${m.ram.total_gb} GB`;
-      el.querySelector(".b").innerHTML = bar(m.ram.percent);
-      sparkline(el.querySelector("canvas"), [el._h], 100, ["#b98cff"]);
-    },
-  };
+  W.ram = gauge("Memory", "Memory", "#b98cff", (m) => ({ percent: m.ram.percent, sub: `${m.ram.used_gb} / ${m.ram.total_gb} GB` }));
+  W.ram.icon = "💾";
 
-  W.gpu = {
-    title: "GPU (NVIDIA)",
-    mount(el) { el.innerHTML = `<div class="label">GPU</div><div class="big">–</div><div class="sub">nvidia-smi not found</div><canvas></canvas>`; },
-    update(m, el) {
-      if (!m.gpu) return;
-      el._h = el._h || []; push(el._h, m.gpu.percent);
-      el.querySelector(".big").textContent = `${Math.round(m.gpu.percent)}%`;
-      el.querySelector(".sub").textContent = `${m.gpu.temp}°C · ${(m.gpu.mem_used_mb / 1024).toFixed(1)}/${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB`;
-      sparkline(el.querySelector("canvas"), [el._h], 100, ["#55e39b"]);
-    },
-  };
+  W.gpu = gauge("GPU (NVIDIA)", "GPU", "#3ddc97", (m) => m.gpu && ({
+    percent: m.gpu.percent,
+    sub: `${m.gpu.temp}°C · ${(m.gpu.mem_used_mb / 1024).toFixed(1)}/${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB`,
+  }));
+  W.gpu.icon = "🎮";
 
   W.net = {
-    title: "Network",
-    mount(el) { el.innerHTML = `<div class="label">Network</div><div class="sub up">↑ –</div><div class="sub down">↓ –</div><canvas></canvas>`; },
+    title: "Network", icon: "📶", size: { w: 4, h: 2 },
+    mount(el) {
+      el.innerHTML = `<div class="label">Network</div>
+        <div class="net-line"><i>UP</i><span class="up" style="color:#ffb547">–</span></div>
+        <div class="net-line"><i>DOWN</i><span class="down" style="color:var(--accent)">–</span></div><canvas></canvas>`;
+    },
     update(m, el) {
       el._u = el._u || []; el._d = el._d || [];
       push(el._u, m.net.up_bps); push(el._d, m.net.down_bps);
-      el.querySelector(".up").innerHTML = `<b style="color:#ffb547;font-size:18px">↑ ${fmtBytes(m.net.up_bps)}</b>`;
-      el.querySelector(".down").innerHTML = `<b style="color:${accent()};font-size:18px">↓ ${fmtBytes(m.net.down_bps)}</b>`;
-      sparkline(el.querySelector("canvas"), [el._d, el._u], 0, [accent(), "#ffb547"]);
+      el.querySelector(".up").textContent = fmtBytes(m.net.up_bps);
+      el.querySelector(".down").textContent = fmtBytes(m.net.down_bps);
+      sparkline(el.querySelector("canvas"), [el._d, el._u], 0, ["#" + hex(accent()), "#ffb547"]);
     },
   };
 
   W.disk = {
-    title: "Disks",
+    title: "Disks", icon: "🗄️", size: { w: 4, h: 2 },
     mount(el) { el.innerHTML = `<div class="label">Disks</div><div class="list"></div>`; },
     update(m, el) {
       el.querySelector(".list").innerHTML = m.disks.map((d) =>
-        `<div class="sub" style="margin-top:6px">${esc(d.mount)} —${d.used_gb}/${d.total_gb} GB</div>${bar(d.percent)}`).join("");
+        `<div class="disk-row"><div class="sub"><span>${esc(d.mount)}</span><span>${d.used_gb} / ${d.total_gb} GB</span></div>${bar(d.percent)}</div>`).join("");
     },
   };
 
   W.processes = {
-    title: "Top processes",
+    title: "Top processes", icon: "📋", size: { w: 3, h: 2 },
     mount(el) { el.innerHTML = `<div class="label">Top processes</div><div class="procs"></div>`; },
     update(m, el) {
+      const top = Math.max(1, ...m.processes.map((p) => p.cpu));
       el.querySelector(".procs").innerHTML = m.processes.map((p) =>
-        `<div><span>${esc(p.name)}</span><span>${p.cpu}%</span></div>`).join("");
+        `<div style="--w:${Math.round((p.cpu / top) * 100)}%"><span>${esc(p.name)}</span><span>${p.cpu}%</span></div>`).join("");
     },
   };
 
   W.battery = {
-    title: "PC battery",
-    mount(el) { el.innerHTML = `<div class="label">Battery</div><div class="big">–</div><div class="sub">no battery</div>`; },
+    title: "PC battery", icon: "🔋", size: { w: 3, h: 2 },
+    mount(el) { el.innerHTML = `<div class="label">Battery</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">no battery</div></div></div>`; },
     update(m, el) {
       if (!m.battery) return;
-      el.querySelector(".big").textContent = `${Math.round(m.battery.percent)}%`;
+      // for a battery LOW is bad, so invert the colour logic
+      setRing(el, m.battery.percent, m.battery.percent <= 20 ? "var(--bad)" : "var(--ok)");
+      el.style.setProperty("--ring", m.battery.percent <= 20 ? "var(--bad)" : "var(--ok)");
       el.querySelector(".sub").textContent = m.battery.plugged ? "⚡ charging" : "on battery";
     },
   };
 
   W.button = {
-    title: "Control Deck button",
+    title: "Control Deck button", icon: "🎛️", size: { w: 2, h: 2 },
     mount(el, o, ctx) {
       const a = ctx.actions[o.action] || { label: "Unset", icon: "❔" };
       el.classList.add("btn");
+      el.style.setProperty("--h", o.hue != null ? Number(o.hue) : hueOf(o.action || a.label));
       el.innerHTML = `<div class="icon">${esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
-      el.addEventListener("click", async () => {
+      el.addEventListener("click", async (e) => {
         if (navigator.vibrate) navigator.vibrate(15);
+        const r = el.getBoundingClientRect(), rip = document.createElement("span");
+        rip.className = "ripple"; rip.style.left = e.clientX - r.left + "px"; rip.style.top = e.clientY - r.top + "px";
+        el.appendChild(rip); setTimeout(() => rip.remove(), 650);
         const ok = await ctx.runAction(o.action);
         el.classList.add(ok ? "ok" : "err");
-        setTimeout(() => el.classList.remove("ok", "err"), 500);
+        setTimeout(() => el.classList.remove("ok", "err"), 700);
       });
     },
   };
 
   W.weather = {
-    title: "Weather (Open-Meteo, no key)",
+    title: "Weather", icon: "⛅", size: { w: 4, h: 2 },
+    defaults: { city: "London", lat: 51.51, lon: -0.13 },
+    fields: [{ key: "city", label: "City", type: "city" },
+             { key: "fahrenheit", label: "Use °F", type: "bool" }],
     mount(el, o) {
-      el.innerHTML = `<div class="label">${esc(o.city || "Weather")}</div><div class="big">–</div><div class="sub"></div>`;
-      const codes = { 0: "☀️ Clear", 1: "🌤️ Mostly clear", 2: "⛅ Partly cloudy", 3: "☁️ Cloudy", 45: "🌫️ Fog", 48: "🌫️ Fog",
-        51: "🌦️ Drizzle", 53: "🌦️ Drizzle", 55: "🌦️ Drizzle", 61: "🌧️ Rain", 63: "🌧️ Rain", 65: "🌧️ Heavy rain",
-        71: "🌨️ Snow", 73: "🌨️ Snow", 75: "❄️ Heavy snow", 80: "🌦️ Showers", 81: "🌧️ Showers", 82: "⛈️ Showers", 95: "⛈️ Storm" };
+      el.classList.add("weather");
+      el.innerHTML = `<div class="label">${esc(o.city || "Weather")}</div><div class="wx"><div class="wx-ico">–</div><div><div class="big">–</div><div class="sub"></div></div></div>`;
+      const codes = { 0: ["☀️", "Clear"], 1: ["🌤️", "Mostly clear"], 2: ["⛅", "Partly cloudy"], 3: ["☁️", "Cloudy"], 45: ["🌫️", "Fog"], 48: ["🌫️", "Fog"],
+        51: ["🌦️", "Drizzle"], 53: ["🌦️", "Drizzle"], 55: ["🌦️", "Drizzle"], 61: ["🌧️", "Rain"], 63: ["🌧️", "Rain"], 65: ["🌧️", "Heavy rain"],
+        71: ["🌨️", "Snow"], 73: ["🌨️", "Snow"], 75: ["❄️", "Heavy snow"], 80: ["🌦️", "Showers"], 81: ["🌧️", "Showers"], 82: ["⛈️", "Showers"], 95: ["⛈️", "Storm"] };
+      const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
       const load = async () => {
         try {
-          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto`);
+          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
           const j = await r.json();
-          el.querySelector(".big").textContent = `${Math.round(j.current.temperature_2m)}°C`;
-          el.querySelector(".sub").textContent = `${codes[j.current.weather_code] || ""} · H ${Math.round(j.daily.temperature_2m_max[0])}° L ${Math.round(j.daily.temperature_2m_min[0])}° · 💨 ${Math.round(j.current.wind_speed_10m)} km/h`;
+          const [ico, txt] = codes[j.current.weather_code] || ["🌡️", ""];
+          el.querySelector(".wx-ico").textContent = ico;
+          el.querySelector(".big").textContent = `${Math.round(j.current.temperature_2m)}°${o.fahrenheit ? "F" : "C"}`;
+          el.querySelector(".sub").textContent = `${txt} · H ${Math.round(j.daily.temperature_2m_max[0])}° L ${Math.round(j.daily.temperature_2m_min[0])}° · 💨 ${Math.round(j.current.wind_speed_10m)}`;
         } catch { el.querySelector(".sub").textContent = "weather unavailable"; }
       };
       load();
@@ -163,7 +216,8 @@
   };
 
   W.notes = {
-    title: "Notes (saved on phone)",
+    title: "Notes (saved on phone)", icon: "📝", size: { w: 4, h: 3 },
+    fields: [{ key: "title", label: "Title", type: "text", placeholder: "Notes" }],
     mount(el, o, ctx) {
       el.classList.add("notes");
       const key = "dockly-note-" + ctx.id;
@@ -175,7 +229,9 @@
   };
 
   W.timer = {
-    title: "Pomodoro / timer",
+    title: "Focus timer", icon: "⏱️", size: { w: 3, h: 2 },
+    fields: [{ key: "minutes", label: "Minutes", type: "number", min: 1, max: 600 }],
+    defaults: { minutes: 25 },
     mount(el, o, ctx) {
       el.classList.add("timer");
       const total = Math.max(1, Number(o.minutes) || 25) * 60;
@@ -184,11 +240,16 @@
       const st = ctx.state;
       if (st.left == null) st.left = total;
       let iv = null;
-      el.innerHTML = `<div class="label">Focus timer</div><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div>`;
+      el.innerHTML = `<div class="label">Focus timer</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div></div></div>`;
       const big = el.querySelector(".big"), go = el.querySelector(".go");
       const remaining = () => (st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left);
-      const draw = () => { const s = remaining(); big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
-      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; };
+      const draw = () => {
+        const s = remaining();
+        big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+        setRing(el, (s / total) * 100, "var(--accent)", `<small style="font-size:1em;margin:0">${Math.round((s / total) * 100)}%</small>`);
+        el.style.setProperty("--ring", "var(--accent)");
+      };
+      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; go.classList.add("go"); };
       const run = () => {
         go.textContent = "Pause";
         iv = setInterval(() => {
@@ -196,10 +257,8 @@
           if (remaining() <= 0) { stop(); st.left = total; draw(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
         }, 500);
       };
-      go.onclick = () => {
-        if (st.endAt) return stop();
-        st.endAt = Date.now() + st.left * 1000; run();
-      };
+      go.classList.add("go");
+      go.onclick = () => { if (st.endAt) return stop(); st.endAt = Date.now() + st.left * 1000; run(); };
       el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); };
       if (st.endAt) run();
       draw();

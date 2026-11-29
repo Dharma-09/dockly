@@ -139,6 +139,19 @@ async def ws_metrics(ws: WebSocket):
 # ---------- phone app: panel + token API, nothing else ----------
 phone = FastAPI(title="Dockly Phone API", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
 phone.include_router(router)
+
+
+def _revalidate(response, path: str):
+    """Static panel/settings files must be revalidated on every load. Without this, Chrome/WebView may
+    serve a cached old index.html next to a freshly updated .js file and the app breaks after an update."""
+    if not path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
+@phone.middleware("http")
+async def phone_cache(request: Request, call_next):
+    return _revalidate(await call_next(request), request.url.path)
 phone.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
 
 
@@ -175,7 +188,7 @@ async def admin_guard(request: Request, call_next):
     # A plain <form>/text/plain cross-site POST needs no CORS preflight; a JSON content-type does.
     if request.method == "PUT" and "application/json" not in request.headers.get("content-type", ""):
         return deny("JSON body required")
-    return await call_next(request)
+    return _revalidate(await call_next(request), request.url.path)
 
 
 admin.include_router(router)
