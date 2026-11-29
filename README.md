@@ -131,6 +131,6 @@ Phones are identified by the `dockly_device` cookie set by `/pair?code=` (one-ti
 - **Media/hotkey buttons do nothing:** `pip install pynput`. On macOS, give your terminal *Accessibility* permission.
 - **GPU widget empty:** only NVIDIA (`nvidia-smi`) for now.
 - **Lost phone / leaked code?** Settings → Connect phone → remove the phone, or *Sign out ALL phones*. Pairing codes work once and expire after 10 minutes.
-- **Run it:** `.venv\Scripts\python agentun.py` (or double-click `start-dockly.bat`, or run `./start-dockly.sh` in Git Bash).
+- **Run it:** `.venv\Scripts\python agent\run.py` (or double-click `start-dockly.bat`, or run `./start-dockly.sh` in Git Bash).
 
 MIT License.
