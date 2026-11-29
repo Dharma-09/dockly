@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dockly · Settings</title>
+  <link rel="stylesheet" href="settings.css" />
+</head>
+<body>
+  <header>
+    <h1>📱 Dockly</h1>
+    <nav>
+      <button data-tab="layout" class="on">Layout</button>
+      <button data-tab="actions">Control Deck</button>
+      <button data-tab="connect">Connect phone</button>
+    </nav>
+    <button id="save" class="primary">Save</button>
+  </header>
+
+  <!-- LAYOUT TAB -->
+  <section id="tab-layout" class="tab on">
+    <div class="toolbar">
+      <label>Page <select id="pageSel"></select></label>
+      <button id="addPage">+ Page</button>
+      <button id="delPage">Delete page</button>
+      <label>Add widget <select id="addType"></select></label>
+      <button id="addWidget">Add</button>
+      <label>Accent <input type="color" id="accent" /></label>
+    </div>
+    <div class="layout-wrap">
+      <div id="editor" class="editor"></div>
+      <aside id="props" class="props"><p class="muted">Click a widget to edit it. Drag to move, drag the corner to resize.</p></aside>
+    </div>
+    <h3>Live preview</h3>
+    <iframe id="preview" class="preview"></iframe>
+  </section>
+
+  <!-- ACTIONS TAB -->
+  <section id="tab-actions" class="tab">
+    <p class="muted">Actions run on this PC. The phone only knows the ID, label and icon.</p>
+    <table id="actionsTable">
+      <thead><tr><th>ID</th><th>Icon</th><th>Label</th><th>Kind</th><th>Value</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <button id="addAction">+ Add action</button>
+    <div class="help">
+      <b>Kinds:</b> <code>url</code> https://… · <code>app</code> notepad / Spotify / code ·
+      <code>command</code> python C:/scripts/x.py · <code>hotkey</code> ctrl+shift+m ·
+      <code>media</code> playpause|next|prev|volup|voldown|mute · <code>system</code> lock|sleep
+    </div>
+  </section>
+
+  <!-- CONNECT TAB -->
+  <section id="tab-connect" class="tab">
+    <div class="cards">
+      <div class="box">
+        <h3>USB (recommended)</h3>
+        <ol>
+          <li>Enable Developer options → USB debugging on the phone.</li>
+          <li>Run <code>scripts/usb.sh</code> (Mac/Linux) or <code>scripts\usb.ps1</code> (Windows).</li>
+          <li>Open the Dockly app (or Chrome) on the phone with this URL:</li>
+        </ol>
+        <input id="usbUrl" readonly />
+      </div>
+      <div class="box">
+        <h3>Wi-Fi</h3>
+        <label><input type="checkbox" id="lan" /> Allow phone over Wi-Fi (restart agent after saving)</label>
+        <div id="qrWrap"><img id="qr" alt="pairing QR" /></div>
+        <input id="wifiUrl" readonly />
+        <button id="rotate" class="danger">Rotate token (unpairs all phones)</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast"></div>
+  <script src="../panel/widgets.js"></script>
+  <script src="settings.js"></script>
+</body>
+</html>

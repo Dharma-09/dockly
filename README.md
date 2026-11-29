@@ -1,0 +1,131 @@
+# 📱 Dockly — turn an old phone into a desk dashboard + control deck for your PC
+
+Dockly = **Re**use an old phone as a **Deck**. Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox), rebuilt from scratch with a simpler stack:
+
+| Part | PhoneBox | Dockly |
+|---|---|---|
+| PC agent | .NET 10 | **Python + FastAPI + psutil** |
+| Phone app | Kotlin WebView | **Kotlin WebView** (same idea) |
+| Panel UI | plain JS widgets | **plain JS widgets** (no build step) |
+| Link | adb reverse / Wi-Fi + TLS pinning | **adb reverse / Wi-Fi + token** (TLS in Phase 5) |
+
+```
+dockly/
+├── agent/                 # PC side (Python)
+│   ├── run.py             # start here
+│   ├── requirements.txt
+│   └── dockly/
+│       ├── main.py        # API, WebSocket, static files
+│       ├── config.py      # config.json: layout, actions, token
+│       ├── metrics.py     # CPU/RAM/GPU/disk/net/processes
+│       └── actions.py     # Control Deck actions (url/app/hotkey/media/system/command)
+├── panel/                 # what the PHONE shows (HTML/CSS/JS)
+│   ├── index.html  panel.css  panel.js
+│   └── widgets.js         # widget registry — add new widgets here
+├── settings/              # layout editor on the PC (drag/resize grid)
+├── android/               # Kotlin fullscreen WebView app + QR pairing
+└── scripts/usb.sh|ps1     # adb reverse for USB mode
+```
+
+---
+
+## How it works
+
+```
+ ┌──────────── PC ────────────┐            ┌──────── Phone ────────┐
+ │ agent (FastAPI :8765)      │  USB: adb  │ Dockly app (WebView)  │
+ │  ├ /api/layout   (token)   │◄──reverse──┤  loads /panel/?token= │
+ │  ├ /ws  metrics every 1s   │  or Wi-Fi  │  renders widgets      │
+ │  ├ /api/action/{id}        │            │  taps → action id     │
+ │  └ /settings  (localhost)  │            └───────────────────────┘
+ └────────────────────────────┘
+```
+Security rule: **commands only live on the PC.** The phone just says "run action a2". It never sees what a2 does.
+
+---
+
+## Step-by-step plan
+
+### Phase 1 — Agent + panel in a browser (day 1) ✅ code included
+1. Install Python 3.10+.
+2. ```bash
+   cd dockly
+   python -m venv .venv
+   # Windows: .venv\Scripts\activate    Mac/Linux: source .venv/bin/activate
+   pip install -r agent/requirements.txt
+   python agent/run.py
+   ```
+3. Settings opens at `http://127.0.0.1:8765/settings/`. The **Live preview** at the bottom is exactly what the phone will show.
+4. Learn the code in this order: `metrics.py` → `main.py` → `panel/panel.js` → `panel/widgets.js`.
+
+### Phase 2 — Put it on the phone (day 2) ✅ code included
+**Fastest test (no app):** turn on Wi-Fi mode in Settings → Connect phone, Save, restart the agent, then open the Wi-Fi URL in Chrome on the phone (same network). Allow port 8765 in your firewall if asked.
+
+**USB mode (no Wi-Fi needed):**
+1. On the phone: Settings → About → tap *Build number* 7× → Developer options → enable **USB debugging**.
+2. Install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (gives you `adb`).
+3. Plug in the phone, accept the prompt, run `scripts/usb.sh` (or `scripts\usb.ps1`).
+4. On the phone, open the USB URL from Settings → Connect phone.
+
+### Phase 3 — Build the Android app (day 3–4) ✅ code included
+1. Install Android Studio → *Open* the `android/` folder (it creates the Gradle wrapper for you).
+2. Plug in the phone → ▶ Run. The app is fullscreen, keeps the screen on, and retries if the PC is offline.
+3. First launch: **Scan QR** (from Settings → Connect phone) or paste the URL. Long-press the panel to change it later.
+4. Build an APK: *Build → Build APK(s)*. Copy it to `scripts/dockly.apk` and the USB script installs it automatically.
+
+### Phase 4 — Customize (ongoing) ✅ code included
+- **Layout tab:** add widgets, drag to move, drag the corner to resize, multiple pages (swipe on the phone).
+- **Control Deck tab:** add buttons. Kinds: `url`, `app`, `command`, `hotkey`, `media`, `system`.
+- **Add your own widget:** add one object to `panel/widgets.js`:
+  ```js
+  W.uptime = {
+    title: "Uptime",
+    mount(el) { el.innerHTML = `<div class="label">Uptime</div><div class="big">–</div>`; },
+    update(m, el) { el.querySelector(".big").textContent = Math.floor(m.uptime_s / 3600) + " h"; },
+  };
+  ```
+  It appears in the editor automatically.
+
+### Phase 5 — Hardening (next)
+- [ ] **HTTPS on Wi-Fi** with a self-signed cert + certificate pinning in the Android app (`WebViewClient.onReceivedSslError` checks the cert fingerprint you got from the QR).
+- [ ] Pairing with a check code (show 6 digits on PC + phone, confirm both) instead of a raw token in the QR.
+- [ ] Separate port for USB so `/settings` isn't reachable from the phone (today adb-reverse traffic looks like localhost).
+- [ ] Rate-limit `/api/action`.
+- [ ] Run agent on boot: Task Scheduler (Windows), launchd (Mac), systemd user service (Linux) + a tray icon (`pystray`).
+
+### Phase 6 — Feature roadmap (pick what you like)
+| Feature | How |
+|---|---|
+| Now Playing | Windows: `winsdk` (GlobalSystemMediaTransportControls) · Linux: `playerctl` · Mac: `nowplaying-cli` |
+| Volume slider | Windows: `pycaw` · Linux: `wpctl`/`pactl` · Mac: `osascript` |
+| CPU temps | Windows: LibreHardwareMonitor web server · Linux: `psutil.sensors_temperatures()` |
+| OBS controls | `obsws-python` (OBS WebSocket v5) |
+| Home Assistant | REST API with a long-lived token stored in config |
+| GitHub CI / PR widget | GitHub REST API with a PAT stored on the PC |
+| Webhooks | `POST /api/webhook/{name}` → push value to a widget over the WebSocket |
+| Calendar | parse an ICS URL on the agent |
+| Package it | `pyinstaller --onefile agent/run.py` → single .exe, then a winget/Scoop manifest |
+| GitHub Actions | build APK + exe on every tag and attach to a Release |
+
+---
+
+## API reference
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/layout` | token | widgets + action labels |
+| GET | `/api/metrics` | token | one stats snapshot |
+| WS | `/ws?token=` | token | stats every 1s |
+| POST | `/api/action/{id}` | token | run a Control Deck action |
+| GET/PUT | `/api/settings` | localhost | read/save full config |
+| GET | `/api/pair`, `/api/pair/qr.svg` | localhost | pairing URLs + QR |
+| POST | `/api/token/rotate` | localhost | unpair all phones |
+
+Token goes in `x-dockly-token` header or `?token=`.
+
+## Troubleshooting
+- **Phone can't connect over Wi-Fi:** same network? `lan_enabled` saved + agent restarted? Firewall allowing port 8765?
+- **Media/hotkey buttons do nothing:** `pip install pynput`. On macOS, give your terminal *Accessibility* permission.
+- **GPU widget empty:** only NVIDIA (`nvidia-smi`) for now.
+- **Token leaked?** Settings → Connect phone → Rotate token.
+
+MIT License.

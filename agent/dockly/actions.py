@@ -1,0 +1,103 @@
+"""Runs Control Deck actions. The phone only sends an action id; what it does is defined on the PC.
+
+Kinds:
+  url     -> open a URL in the default browser          value: "https://..."
+  app     -> launch a program                           value: "notepad" / "Spotify" / "code"
+  command -> run a command (no shell)                   value: "python C:/scripts/backup.py"
+  hotkey  -> press a key combo (needs pynput)           value: "ctrl+shift+m"
+  media   -> media key (needs pynput)                   value: playpause | next | prev | volup | voldown | mute
+  system  -> built-in system action                     value: lock | sleep
+"""
+import platform
+import shlex
+import subprocess
+import webbrowser
+
+OS = platform.system()  # "Windows", "Darwin", "Linux"
+
+try:
+    from pynput.keyboard import Controller, Key
+    _kb = Controller()
+except Exception:  # pynput missing or no display (headless Linux)
+    _kb, Key = None, None
+
+
+def _media_key(name):
+    if not Key:
+        return None
+    return {
+        "playpause": Key.media_play_pause, "next": Key.media_next, "prev": Key.media_previous,
+        "volup": Key.media_volume_up, "voldown": Key.media_volume_down, "mute": Key.media_volume_mute,
+    }.get(name)
+
+
+def _parse_key(token):
+    token = token.strip().lower()
+    if Key and hasattr(Key, token):
+        return getattr(Key, token)
+    aliases = {"win": "cmd", "super": "cmd", "control": "ctrl", "option": "alt", "return": "enter"}
+    if Key and token in aliases:
+        return getattr(Key, aliases[token])
+    return token  # normal character
+
+
+def _hotkey(combo):
+    if not _kb:
+        raise RuntimeError("pynput not available - install it with: pip install pynput")
+    keys = [_parse_key(k) for k in combo.split("+")]
+    for k in keys:
+        _kb.press(k)
+    for k in reversed(keys):
+        _kb.release(k)
+
+
+def _launch_app(value):
+    if OS == "Windows":
+        subprocess.Popen(["cmd", "/c", "start", "", value], creationflags=0x08000000)  # no console window
+    elif OS == "Darwin":
+        subprocess.Popen(["open", "-a", value])
+    else:
+        subprocess.Popen(shlex.split(value), start_new_session=True)
+
+
+def _system(value):
+    if value == "lock":
+        if OS == "Windows":
+            subprocess.Popen(["rundll32.exe", "user32.dll,LockWorkStation"])
+        elif OS == "Darwin":
+            subprocess.Popen(["pmset", "displaysleepnow"])
+        else:
+            subprocess.Popen(["loginctl", "lock-session"])
+    elif value == "sleep":
+        if OS == "Windows":
+            subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"])
+        elif OS == "Darwin":
+            subprocess.Popen(["pmset", "sleepnow"])
+        else:
+            subprocess.Popen(["systemctl", "suspend"])
+    else:
+        raise ValueError(f"unknown system action: {value}")
+
+
+def run_action(action: dict):
+    kind, value = action.get("kind"), action.get("value", "")
+    if kind == "url":
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("url must start with http:// or https://")
+        webbrowser.open(value)
+    elif kind == "app":
+        _launch_app(value)
+    elif kind == "command":
+        subprocess.Popen(shlex.split(value, posix=(OS != "Windows")))
+    elif kind == "hotkey":
+        _hotkey(value)
+    elif kind == "media":
+        key = _media_key(value)
+        if key is None:
+            raise RuntimeError("media keys need pynput (pip install pynput)")
+        _kb.press(key)
+        _kb.release(key)
+    elif kind == "system":
+        _system(value)
+    else:
+        raise ValueError(f"unknown action kind: {kind}")

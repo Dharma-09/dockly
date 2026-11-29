@@ -1,0 +1,5 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+psutil>=5.9
+qrcode>=7.4
+pynput>=1.7   # optional: hotkeys + media keys (remove if you don't need them)

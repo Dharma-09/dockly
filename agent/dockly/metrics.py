@@ -1,0 +1,100 @@
+"""Collects PC stats with psutil (+ nvidia-smi for NVIDIA GPUs if present)."""
+import platform
+import shutil
+import subprocess
+import time
+
+import psutil
+
+SKIP_FS = {"squashfs", "tmpfs", "devtmpfs", "overlay", "iso9660"}
+
+
+class Metrics:
+    def __init__(self):
+        self._net = psutil.net_io_counters()
+        self._t = time.time()
+        psutil.cpu_percent(percpu=True)  # prime the counters
+        self._gpu_cache, self._gpu_t = None, 0.0
+        self._proc_cache, self._proc_t = [], 0.0
+        self._disk_cache, self._disk_t = [], 0.0
+        self._has_nvidia = shutil.which("nvidia-smi") is not None
+
+    def _gpu(self):
+        if not self._has_nvidia:
+            return None
+        if time.time() - self._gpu_t < 3:
+            return self._gpu_cache
+        try:
+            out = subprocess.run(
+                ["nvidia-smi", "--query-gpu=name,utilization.gpu,temperature.gpu,memory.used,memory.total",
+                 "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=3,
+            ).stdout.strip().splitlines()[0]
+            name, util, temp, used, total = [s.strip() for s in out.split(",")]
+            self._gpu_cache = {"name": name, "percent": float(util), "temp": float(temp),
+                               "mem_used_mb": float(used), "mem_total_mb": float(total)}
+        except Exception:
+            self._gpu_cache = None
+        self._gpu_t = time.time()
+        return self._gpu_cache
+
+    def _processes(self):
+        if time.time() - self._proc_t < 3:
+            return self._proc_cache
+        procs = []
+        for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"]):
+            info = p.info
+            if info["name"] in ("System Idle Process", "Idle"):
+                continue
+            procs.append({"pid": info["pid"], "name": info["name"] or "?",
+                          "cpu": round(info["cpu_percent"] or 0, 1),
+                          "mem": round(info["memory_percent"] or 0, 1)})
+        procs.sort(key=lambda x: x["cpu"], reverse=True)
+        self._proc_cache, self._proc_t = procs[:6], time.time()
+        return self._proc_cache
+
+    def _disks(self):
+        if time.time() - self._disk_t < 10:
+            return self._disk_cache
+        disks = []
+        for part in psutil.disk_partitions(all=False):
+            if part.fstype in SKIP_FS or "loop" in part.device:
+                continue
+            try:
+                u = psutil.disk_usage(part.mountpoint)
+            except (PermissionError, OSError):
+                continue
+            disks.append({"mount": part.mountpoint, "percent": u.percent,
+                          "used_gb": round(u.used / 1e9, 1), "total_gb": round(u.total / 1e9, 1)})
+        self._disk_cache, self._disk_t = disks[:4], time.time()
+        return self._disk_cache
+
+    def snapshot(self):
+        now = time.time()
+        net = psutil.net_io_counters()
+        dt = max(now - self._t, 1e-3)
+        up = (net.bytes_sent - self._net.bytes_sent) / dt
+        down = (net.bytes_recv - self._net.bytes_recv) / dt
+        self._net, self._t = net, now
+
+        per_core = psutil.cpu_percent(percpu=True)
+        mem = psutil.virtual_memory()
+        batt = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        freq = psutil.cpu_freq()
+
+        return {
+            "ts": now,
+            "host": platform.node(),
+            "os": f"{platform.system()} {platform.release()}",
+            "cpu": {"percent": round(sum(per_core) / max(len(per_core), 1), 1),
+                    "cores": per_core,
+                    "freq_mhz": round(freq.current) if freq else None},
+            "ram": {"percent": mem.percent, "used_gb": round(mem.used / 1e9, 1),
+                    "total_gb": round(mem.total / 1e9, 1)},
+            "net": {"up_bps": round(up), "down_bps": round(down)},
+            "disks": self._disks(),
+            "gpu": self._gpu(),
+            "battery": {"percent": batt.percent, "plugged": batt.power_plugged} if batt else None,
+            "processes": self._processes(),
+            "uptime_s": round(now - psutil.boot_time()),
+        }
