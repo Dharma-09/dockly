@@ -381,3 +381,9 @@ button, select, input, textarea { border-radius: 10px; }
 .tour-count { font-size: 11px; color: var(--accent); font-weight: 700; letter-spacing: .1em; }
 .tour-actions { display: flex; gap: 8px; align-items: center; } .tour-actions .spacer { flex: 1; }
 .tour-actions button { padding: 6px 14px; }
+
+/* primary buttons: Dockly brand colours only (never the phone's accent), calm hover */
+.primary { background: linear-gradient(120deg, #4f9dff, #9b6bff); color: #fff; box-shadow: 0 8px 22px rgba(79, 157, 255, .3); }
+.primary:hover { filter: none; transform: translateY(-1px); box-shadow: 0 12px 28px rgba(79, 157, 255, .42); }
+.primary:active { transform: translateY(0); }
+:root { --accent: #4f9dff; --accent-rgb: 79, 157, 255; }
