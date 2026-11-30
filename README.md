@@ -1,6 +1,6 @@
 <p align="center"><img src="panel/brand/dockly-512.png" width="128" alt="Dockly logo"></p>
 
-# 📱 Dockly: turn an old phone into a desk dashboard + control deck for your PC
+# Dockly: turn an old phone into a desk dashboard + control deck for your PC
 
 <p align="center">
   <a href="https://dharma-09.github.io/dockly/"><img src="docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
