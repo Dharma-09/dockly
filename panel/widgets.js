@@ -215,12 +215,13 @@
       el.style.setProperty("--h", hue);
       // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
       el.innerHTML = `<div class="icon">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
+      const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
       const ripple = (e) => {
         const r = el.getBoundingClientRect(), rip = document.createElement("span");
         rip.className = "ripple"; rip.style.left = e.clientX - r.left + "px"; rip.style.top = e.clientY - r.top + "px";
         el.appendChild(rip); setTimeout(() => rip.remove(), 650);
       };
-      const flash = (ok) => { el.classList.add(ok ? "ok" : "err"); setTimeout(() => el.classList.remove("ok", "err"), 700); };
+      const flash = (ok, cls) => { const c = ok ? cls || "ok" : "err"; el.classList.add(c); setTimeout(() => el.classList.remove(c), 700); };
       el.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press must not open the browser menu
 
       if (a.repeat) {
@@ -234,12 +235,11 @@
           holding = true; const mine = ++token;
           el.classList.add("hold"); tapAnim(); ripple(e);
           if (navigator.vibrate) navigator.vibrate(8);
-          const ok = await ctx.runAction(o.action);
-          if (!ok) { flash(false); stop(); return; }
+          if (!(await ctx.runAction(o.action)).ok) { flash(false); stop(); return; }
           await new Promise((r) => setTimeout(r, 400));
           while (holding && mine === token) {
             if (navigator.vibrate) navigator.vibrate(4);
-            if (!(await ctx.runAction(o.action))) { flash(false); break; }
+            if (!(await ctx.runAction(o.action)).ok) { flash(false); break; }
             await new Promise((r) => setTimeout(r, 110));
           }
         });
@@ -248,49 +248,35 @@
         return () => { stop(); window.removeEventListener("blur", stop); };
       }
 
-      const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
-      el.addEventListener("click", async (e) => {
+      // Apps / websites / commands: a tap focuses the window that is ALREADY open (or launches it if it isn't);
+      // a long press (about half a second) always opens a NEW window or tab.
+      let timer = null, pressing = null, longFired = false;
+      const clearPress = () => { clearTimeout(timer); clearTimeout(pressing); el.classList.remove("pressing"); };
+      if (a.multi) {
+        el.addEventListener("pointerdown", (e) => {
+          if (e.button > 0) return;
+          longFired = false;
+          pressing = setTimeout(() => el.classList.add("pressing"), 160);        // ring grows while you hold
+          timer = setTimeout(() => {
+            longFired = true; el.classList.remove("pressing"); ripple(e);
+            if (navigator.vibrate) navigator.vibrate([14, 40, 22]);
+            tapAnim(); fire(true);
+          }, 520);
+        });
+        for (const ev of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(ev, clearPress);
+      }
+      async function fire(isNew) {
+        const busy = setTimeout(() => el.classList.add("busy"), 150);           // only show "working" if the PC is slow to answer
+        const r = await ctx.runAction(o.action, isNew ? { new: true } : undefined);
+        clearTimeout(busy); el.classList.remove("busy");
+        flash(r.ok, r.did === "focused" ? "focused" : "ok");
+      }
+      el.addEventListener("click", (e) => {
+        if (longFired) { longFired = false; return; }                           // the long press already did its thing
         if (navigator.vibrate) navigator.vibrate(15);
-        tapAnim(); ripple(e);
-        flash(await ctx.runAction(o.action));
+        tapAnim(); ripple(e); fire(false);
       });
     },
-  };
-
-  // ---------- Weather: big temperature, "Rainy - City", H/L, and a soft 3D-style cloud in the corner ----------
-  let svgSeq = 0;
-  function weatherArt(kind) { // inline SVG illustration, drawn with gradients (no image files)
-    const id = "wx" + ++svgSeq;
-    const dark = kind === "rain" || kind === "storm";
-    const c = dark ? ["#dfe4ef", "#98a0b3", "#525a6b", "#2d323e"] : ["#ffffff", "#e3e7ef", "#a2a9b9", "#626a7b"];
-    const defs = `<defs>
-      <radialGradient id="${id}c" cx="32%" cy="20%" r="88%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".42" stop-color="${c[1]}"/><stop offset=".78" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[3]}"/></radialGradient>
-      <radialGradient id="${id}u" cx="40%" cy="38%" r="70%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#ff8f1f"/></radialGradient>
-      <filter id="${id}s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".4"/></filter>
-      <filter id="${id}b"><feGaussianBlur stdDeviation="7"/></filter>
-      <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>`;
-    const blobs = [[58, 104, 36], [104, 78, 50], [152, 100, 40], [92, 114, 44], [138, 122, 34], [30, 122, 26], [180, 124, 24]];
-    const cloud = (tf = "") => `<g transform="${tf}" filter="url(#${id}s)">${blobs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}c)"/>`).join("")}
-      ${blobs.map(([x, y, r]) => `<circle cx="${x - r * .3}" cy="${y - r * .34}" r="${r * .55}" fill="#fff" opacity="${dark ? ".16" : ".32"}" filter="url(#${id}b)"/>`).join("")}</g>`;
-    const sun = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r * 1.7}" fill="#ffb02e" opacity=".35" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}u)"/>`;
-    let body = "";
-    if (kind === "clear") body = sun(135, 90, 52);
-    else if (kind === "partly") body = sun(78, 66, 38) + cloud("translate(22 22) scale(.86)");
-    else if (kind === "fog") body = [0, 1, 2, 3].map((i) => `<rect x="${24 + (i % 2) * 22}" y="${62 + i * 28}" width="${150 - (i % 2) * 18}" height="14" rx="7" fill="url(#${id}c)" opacity="${.95 - i * .15}"/>`).join("");
-    else {
-      body = cloud();
-      if (kind === "rain") body += [0, 1, 2, 3, 4, 5].map((i) => `<line x1="${62 + i * 21}" y1="${150 + (i % 2) * 8}" x2="${54 + i * 21}" y2="${172 + (i % 2) * 8}" stroke="#a8ceff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`).join("");
-      if (kind === "storm") body += `<polygon points="118,128 94,168 112,168 102,196 140,150 120,150 132,128" fill="#ffd84a" stroke="#ffb400" stroke-width="2" stroke-linejoin="round"/>`;
-      if (kind === "snow") body += [[70, 158], [100, 172], [130, 156], [158, 170], [86, 186], [120, 190]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" opacity=".9"/>`).join("");
-    }
-    return `<svg viewBox="0 0 210 200" xmlns="http://www.w3.org/2000/svg">${defs}${body}</svg>`;
-  }
-  const WX = { // open-meteo weather_code -> illustration + text
-    0: ["clear", "Clear"], 1: ["clear", "Mostly clear"], 2: ["partly", "Partly cloudy"], 3: ["cloud", "Cloudy"], 45: ["fog", "Foggy"], 48: ["fog", "Foggy"],
-    51: ["rain", "Drizzle"], 53: ["rain", "Drizzle"], 55: ["rain", "Drizzle"], 56: ["rain", "Freezing drizzle"], 57: ["rain", "Freezing drizzle"],
-    61: ["rain", "Rainy"], 63: ["rain", "Rainy"], 65: ["rain", "Heavy rain"], 66: ["rain", "Freezing rain"], 67: ["rain", "Freezing rain"],
-    71: ["snow", "Snowy"], 73: ["snow", "Snowy"], 75: ["snow", "Heavy snow"], 77: ["snow", "Snow grains"], 80: ["rain", "Showers"], 81: ["rain", "Showers"], 82: ["rain", "Heavy showers"],
-    85: ["snow", "Snow showers"], 86: ["snow", "Snow showers"], 95: ["storm", "Stormy"], 96: ["storm", "Stormy"], 99: ["storm", "Stormy"],
   };
 
   W.weather = {

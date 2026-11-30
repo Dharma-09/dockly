@@ -1,0 +1,24 @@
+{
+  "name": "Dockly",
+  "short_name": "Dockly",
+  "start_url": "/panel/",
+  "scope": "/panel/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "/panel/brand/dockly-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/panel/brand/dockly-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -4,14 +4,21 @@ Kinds:
   url     -> open a URL in the default browser          value: "https://..."
   app     -> launch a program                           value: "notepad" / "Spotify" / "code"
   command -> run a command (no shell)                   value: "python C:/scripts/backup.py"
+  (url/app/command: a press focuses the window if it is already open; a long-press opens a new one. optional `match`:
+   "proc:code" or "title:YouTube" says which window counts as "already open")
   hotkey  -> press a key combo (needs pynput)           value: "ctrl+shift+m"
   media   -> media key (needs pynput)                   value: playpause | next | prev | volup | voldown | mute
   system  -> built-in system action                     value: lock | sleep
 """
+import os
 import platform
+import re
 import shlex
 import subprocess
 import webbrowser
+from urllib.parse import urlparse
+
+from . import winfocus
 
 OS = platform.system()  # "Windows", "Darwin", "Linux"
 
@@ -78,11 +85,24 @@ def _hotkey(combo):
 
 def _launch_app(value):
     if OS == "Windows":
-        subprocess.Popen(["cmd", "/c", "start", "", value], creationflags=0x08000000)  # no console window
+        v = value.strip()
+        # paths, .lnk shortcuts, protocol links (spotify:), shell:AppsFolder\... -> ShellExecute directly: instant.
+        # (the old `cmd /c start` spawned a console host first, which added a noticeable delay on every tap)
+        if re.search(r"[\/]", v) or v.endswith(":") or v.lower().startswith("shell:"):
+            os.startfile(v)
+        else:
+            subprocess.Popen(["cmd", "/c", "start", "", v], creationflags=0x08000000)  # PATH lookups like "code"; no console window
     elif OS == "Darwin":
         subprocess.Popen(["open", "-a", value])
     else:
         subprocess.Popen(shlex.split(value), start_new_session=True)
+
+
+def _open_url(url: str, new: bool):
+    if OS == "Windows":
+        os.startfile(url)              # straight to the default browser (webbrowser.open can be slow to pick one)
+    else:
+        (webbrowser.open_new_tab if new else webbrowser.open)(url)
 
 
 def _system(value):
@@ -122,16 +142,48 @@ def _split_command(value):
     return parts
 
 
-def run_action(action: dict):
+# long-press = "open another one": apps whose plain launch would just focus the old window get a "new window" flag
+_NEW_WINDOW = {"code": "code -n", "wt": "wt -w -1", "chrome": "chrome --new-window", "msedge": "msedge --new-window", "brave": "brave --new-window"}
+
+
+def focus_target(action: dict) -> str:
+    """What window to look for before launching: the action's own `match` ("proc:code" / "title:YouTube" / plain title text),
+    else a guess from the value (app name / website name). "" = no guess, always launch."""
+    m = (action.get("match") or "").strip()
+    if m:
+        return m
+    kind, v = action.get("kind"), (action.get("value") or "").strip()
+    if kind == "app" and v:
+        if v.lower().startswith("shell:appsfolder"):                       # Store app: ...\TradingView.Desktop_xxx!App
+            name = v.split("\\")[-1].split("_")[0].split("!")[0].split(".")[0]
+        elif v.endswith(":") and "\\" not in v:                              # protocol link: spotify: notion: slack:
+            name = v[:-1]
+        else:                                                              # program name or a .lnk/.exe path
+            name = re.split(r"[\\/]", v.split(" ")[0] if " " in v and not re.search(r"[\\/]", v) else v)[-1].rsplit(".", 1)[0]
+        return f"proc:{name.lower()}" if name else ""
+    if kind == "url":
+        host = (urlparse(v).hostname or "").split(".")
+        label = host[-2] if len(host) >= 2 else ""
+        return f"title:{label}" if len(label) >= 4 else ""                  # "x.com" is too short to match titles safely
+    return ""
+
+
+def run_action(action: dict, new: bool = False) -> str:
+    """Run one action. Plain press: if the app/site is already open, bring ITS window forward instead of launching another
+    (returns "focused"). new=True (long-press): always open a new window/tab. Returns what happened."""
     kind, value = action.get("kind"), action.get("value", "")
+    if kind in ("app", "url", "command") and not new and winfocus.AVAILABLE:
+        target = focus_target(action)
+        if target and winfocus.focus(target):
+            return "focused"
     if kind == "url":
         if not value.startswith(("http://", "https://")):
             raise ValueError("url must start with http:// or https://")
-        webbrowser.open(value)
+        _open_url(value, new)
     elif kind == "app":
-        _launch_app(value)
+        _launch_app(_NEW_WINDOW.get(value.strip().lower(), value) if new else value)
     elif kind == "command":
-        subprocess.Popen(_split_command(value))
+        subprocess.Popen(_split_command(_NEW_WINDOW.get(value.strip().lower(), value) if new else value))
     elif kind == "hotkey":
         _hotkey(value)
     elif kind == "media":
@@ -140,3 +192,4 @@ def run_action(action: dict):
         _system(value)
     else:
         raise ValueError(f"unknown action kind: {kind}")
+    return "launched"

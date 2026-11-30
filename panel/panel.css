@@ -474,3 +474,12 @@ body.portrait .card.btn .name { font-size: 11.5px; }
 
 /* real logo images (icons.local.js can register { img: 'logos.local/x.png' }) */
 .app-ic img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 5px 9px rgba(0, 0, 0, .45)); pointer-events: none; -webkit-user-drag: none; }
+
+/* ======================= app buttons: focus existing (tap) / new window (long-press) ======================= */
+.btn.pressing .icon { animation: kHold .5s cubic-bezier(.3, .7, .2, 1) forwards; }
+.btn.pressing::after { content: ""; position: absolute; inset: 6px; border-radius: calc(var(--radius, 22px) - 4px); border: 2px solid hsla(var(--h, 210), 90%, 70%, .85);
+  animation: kRing .52s ease-out forwards; pointer-events: none; }
+@keyframes kHold { to { transform: scale(.86); } }
+@keyframes kRing { from { opacity: 0; transform: scale(1.06); } 30% { opacity: 1; } to { opacity: 0; transform: scale(.96); } }
+.btn.busy .app-ic { animation: kBreathe .6s ease-in-out infinite; }
+.btn.focused { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .9), 0 0 30px rgba(var(--accent-rgb), .5); }

@@ -251,7 +251,7 @@ async def _transport(cmd: str, arg: float | None = None) -> bool:
 
 
 @router.post("/api/action/{action_id}")
-async def post_action(action_id: str, request: Request):
+async def post_action(action_id: str, request: Request, new: bool = False):
     require_token(request)
     action = cfg.data["actions"].get(action_id)
     if not action:
@@ -263,7 +263,8 @@ async def post_action(action_id: str, request: Request):
             await _transport(action["value"])
             after_command()
         else:
-            await asyncio.to_thread(run_action, action)
+            did = await asyncio.to_thread(run_action, action, new)
+            return {"ok": True, "did": did}
     except Exception as e:
         raise HTTPException(500, str(e))
     return {"ok": True}

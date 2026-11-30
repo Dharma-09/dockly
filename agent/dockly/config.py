@@ -131,7 +131,8 @@ def validate_settings(body) -> dict:
         _need(isinstance(aid, str) and _ID.match(aid), f"bad action id {aid!r}")
         _need(isinstance(a, dict) and a.get("kind") in ACTION_KINDS, f"action {aid}: unknown kind")
         actions[aid] = {"label": _str(a.get("label", ""), 40, "label"), "icon": _str(a.get("icon", ""), 16, "icon"),
-                        "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value")}
+                        "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value"),
+                        "match": _str(a.get("match", ""), 100, "match")}
 
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
             "ui": ui, "pages": pages, "actions": actions}
@@ -224,6 +225,7 @@ class Config:
             "ui": d.get("ui", DEFAULT_CONFIG["ui"]),
             "pages": d["pages"],
             # `repeat` tells the phone "holding this button should keep firing" (volume up/down).
-            "actions": {k: {"label": a.get("label", k), "icon": a.get("icon", ""), "repeat": is_repeatable(a)}
+            "actions": {k: {"label": a.get("label", k), "icon": a.get("icon", ""), "repeat": is_repeatable(a),
+                              "multi": a.get("kind") in ("app", "url", "command")}  # long-press = open a new window/tab
                         for k, a in d["actions"].items()},
         }

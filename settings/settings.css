@@ -198,3 +198,7 @@ button:disabled { opacity: .35; cursor: default; } button:disabled:hover { borde
 .dev { display: flex; align-items: center; gap: 12px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
 .dev i { width: 9px; height: 9px; border-radius: 50%; background: #5b657a; flex: none; } .dev.online i { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
 .dev .nm { flex: 1; min-width: 0; } .dev .nm b { display: block; } .dev .nm small { color: var(--muted); }
+
+/* real logo images inside icon tiles (canvas, icon picker, template thumbnails) */
+.app-ic img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .45)); pointer-events: none; -webkit-user-drag: none; }
+.logo-img { width: 30px; height: 30px; border-radius: 8px; display: block; box-shadow: 0 4px 14px rgba(var(--accent-rgb), .4); }

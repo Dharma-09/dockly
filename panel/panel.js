@@ -103,12 +103,15 @@
     input.onkeydown = (e) => { if (e.key === "Enter") go(); };
   }
 
-  async function runAction(id) {
-    if (PREVIEW) return true; // the editor preview must never trigger real actions
+  // Run a Control Deck action. opts.new = long-press: open a NEW window/tab instead of focusing the one already open.
+  // Returns { ok, did } where did is "focused" (existing window brought forward) or "launched".
+  async function runAction(id, opts) {
+    if (PREVIEW) return { ok: true, did: "" }; // the editor preview must never trigger real actions
     try {
-      const r = await fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: authHeaders() });
-      return r.ok;
-    } catch { return false; }
+      const r = await fetch(`/api/action/${encodeURIComponent(id)}${opts && opts.new ? "?new=1" : ""}`, { method: "POST", headers: authHeaders(), keepalive: true });
+      let did = ""; try { did = (await r.json()).did || ""; } catch {}
+      return { ok: r.ok, did };
+    } catch { return { ok: false, did: "" }; }
   }
 
   // transport controls + cover art for the Now Playing widget and the island (built-in, not Control Deck actions)
