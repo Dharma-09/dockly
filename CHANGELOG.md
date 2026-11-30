@@ -3,6 +3,8 @@
 ## Unreleased
 
 **Look and feel**
+- **Stacked media card:** when two players are open at once (Spotify and YouTube in a browser, say) the What's Playing cards show a small dot pill and a stacked edge. Swipe the card sideways, or tap a dot, to choose which player you see and control. Play/pause, skip, seek, shuffle and repeat go to the player you picked
+- The vertical volume bar is grey until you touch it, then lights up in your accent colour and fades back to grey a moment after you let go
 - **Claude agents: tap an agent to read its conversation.** A thread view shows the recent messages (you and Claude), the tools Claude ran, its model, context, tokens and git branch, and refreshes by itself. **Open on PC**, **Fork** and **Stop** are in there (tapping an agent used to open its window straight away)
 - Media card (What's Playing + Volume): the volume bar moved to the left and a scrollable **Playlists** list sits on the right. In portrait the list opens from a button
 - **Playlists** on the What's Playing cards: a small button opens your list of Spotify and YouTube playlists; tap one to play it on the PC. Set the list per card in Settings (one `Name | link` per line). Only Spotify and YouTube playlist links are ever opened, and the phone sends the link, never a command

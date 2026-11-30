@@ -337,3 +337,26 @@ def test_playlist_route_needs_a_token_and_refuses_bad_links(phone, admin):
     tok = main.cfg.data["token"]
     r = admin.post("/api/playlist", json={"url": "https://evil.example/x"}, headers={"x-dockly-token": tok})
     assert r.status_code == 400
+
+
+def test_media_state_lists_every_player_and_commands_can_target_one(monkeypatch):
+    import asyncio
+    players = [{"sid": "Spotify.exe", "current": True, "title": "A", "artist": "x", "playing": True, "duration": 1, "art": 0, "can_next": True, "can_prev": True, "can_seek": True, "shuffle": None, "repeat": None},
+               {"sid": "brave.exe", "current": False, "title": "B", "artist": "y", "playing": False, "duration": 0, "art": 0, "can_next": True, "can_prev": False, "can_seek": False, "shuffle": None, "repeat": None}]
+
+    async def fake_players():
+        return players
+    monkeypatch.setattr(main.nowplaying, "players", fake_players)
+    main._media["t"] = 0.0
+    media, _vol = asyncio.run(main.get_media_state())
+    assert media["title"] == "A" and [p["sid"] for p in media["players"]] == ["Spotify.exe", "brave.exe"]
+    assert main._media_sig(media, None) != main._media_sig({**media, "players": media["players"][:1]}, None)   # a second player appearing redraws the phones
+    seen = []
+
+    async def fake_control(cmd, arg=None, sid=None):
+        seen.append((cmd, sid))
+        return True
+    monkeypatch.setattr(main.nowplaying, "control", fake_control)
+    assert asyncio.run(main._transport("playpause", None, "brave.exe")) is True
+    assert seen == [("playpause", "brave.exe")]
+    main._media["t"] = 0.0

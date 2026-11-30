@@ -766,6 +766,23 @@ body[data-card="liquid"] .pager { background: rgba(255, 255, 255, .16); box-shad
 .mc.has-pl .np-head { padding-right: 0; }
 body.portrait .mc .mc-pl { display: none; } body.portrait .mc .pl-btn { display: flex; }
 
+/* ---------- stacked media cards (swipe sideways between players) + the volume bar that stays grey until you touch it ---------- */
+.np-dots { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); z-index: 4; display: none; gap: 6px; padding: 5px 9px; border-radius: 99px; background: rgba(0, 0, 0, .32); box-shadow: 0 0 0 1px rgba(255, 255, 255, .14); }
+.np.stack .np-dots { display: flex; }
+.np-dots i { position: relative; display: block; width: 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .5); transition: width .25s, background .2s; }
+.np-dots i::after { content: ""; position: absolute; inset: -9px -4px; }
+.np-dots i.on { width: 20px; background: #fff; box-shadow: 0 0 8px rgba(255, 255, 255, .6); }
+.np.stack { touch-action: pan-y; box-shadow: 0 6px 0 -3px rgba(255, 255, 255, .09), 0 12px 0 -6px rgba(255, 255, 255, .05), 0 8px 24px rgba(0, 0, 0, .28); }
+.np.sw-l > :not(.np-dots):not(.pl-sheet):not(.pl-btn) { animation: swL .3s cubic-bezier(.2, .8, .2, 1); }
+.np.sw-r > :not(.np-dots):not(.pl-sheet):not(.pl-btn) { animation: swR .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes swL { from { transform: translateX(22%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes swR { from { transform: translateX(-22%); opacity: 0; } to { transform: none; opacity: 1; } }
+.mc .mc-vol .vtrack i { background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .24)); transition: height .12s linear, background .35s; }
+.mc .mc-vol .pct, .mc .mc-vol .mute { opacity: .5; transition: opacity .35s; }
+.mc .mc-vol.live .vtrack i { background: linear-gradient(180deg, var(--accent), rgba(var(--accent-rgb), .55)); }
+.mc .mc-vol.live .pct, .mc .mc-vol.live .mute { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .np.sw-l > *, .np.sw-r > * { animation: none; } }
+
 /* ---------- battery saver: no endless animation, no blur (the phone can idle, the PC GPU stays quiet) ---------- */
 body::before { animation: none; }                                  /* the drifting background gradient */
 .weather .wx-art { animation: none; }                              /* the floating weather picture */

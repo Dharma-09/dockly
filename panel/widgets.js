@@ -880,7 +880,7 @@
       const s = el._np; if (!s || !s.duration) return;
       sec = clamp(sec, 0, s.duration);
       el._np = { ...s, position: sec, at: now(), scrub: null }; el._seekHold = { pos: sec, until: now() + 1300 };
-      draw(); ctx.media("seek", Math.round(sec));
+      draw(); ctx.media("seek", Math.round(sec), el._sid);
     };
     // fit(): decide what is shown from the card's real size. Narrow card -> only the important controls.
     const fit = () => { const w = el.clientWidth; el.classList.toggle("w-xs", w < 300); el.classList.toggle("w-sm", w >= 300 && w < 480); el.classList.toggle("w-md", w >= 480); };
@@ -894,10 +894,10 @@
         const s = el._np, playing = s ? !s.playing : true;
         if (s) el._np = { ...s, position: pos(), at: now(), playing };
         el._pend = { val: playing, until: now() + 1500 };                          // don't let a stale server update flip it back
-        el.classList.toggle("paused", !playing); MU.anim(b, "pop"); ctx.media("playpause");
-      } else if (c === "prev" || c === "next") { MU.anim(b, c === "prev" ? "nudgeL" : "nudgeR"); ctx.media(c); }
+        el.classList.toggle("paused", !playing); MU.anim(b, "pop"); ctx.media("playpause", undefined, el._sid);
+      } else if (c === "prev" || c === "next") { MU.anim(b, c === "prev" ? "nudgeL" : "nudgeR"); ctx.media(c, undefined, el._sid); }
       else if (c === "back" || c === "fwd") { MU.anim(b, c === "back" ? "spinL" : "spinR"); seekTo(pos() + (c === "back" ? -15 : 15)); }
-      else if (c === "shuffle" || c === "repeat") { b.classList.toggle("on"); MU.anim(b, "pop"); ctx.media(c); }
+      else if (c === "shuffle" || c === "repeat") { b.classList.toggle("on"); MU.anim(b, "pop"); ctx.media(c, undefined, el._sid); }
     });
     MU.scrub(q(".np-track"), () => el._np && el._np.duration,
       (ratio) => { el._np.scrub = ratio; draw(); }, (ratio) => seekTo(ratio * el._np.duration));
@@ -927,7 +927,7 @@
         if (ai) ai.innerHTML = key ? window.DOCKLY_ICON(key) : "";
         if (el._art !== md.art) {                                                    // cover changed
           el._art = md.art;
-          const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art) : "";
+          const url = md.art && window.DOCKLY_API ? window.DOCKLY_API.artUrl(md.art, md.sid) : "";
           q(".np-art").style.backgroundImage = url ? `url("${url}")` : ""; q(".np-art").textContent = url ? "" : "♪";
           el.style.setProperty("--art", url ? `url("${url}")` : "none");
           MU.anim(q(".np-art"), "pop");
@@ -983,6 +983,51 @@
     sheet.addEventListener("click", (e) => { e.stopPropagation(); const row = e.target.closest(".pl-row"); if (row) play(row, msg, () => set(false)); });
   }
 
+  // ----- Stacked media cards: when Spotify AND YouTube (or any two players) are open, swipe the card sideways to pick the one you control -----
+  const DEMO_PLAYERS = () => [
+    { sid: "Spotify.exe", current: true, app: "Spotify", title: "Blinding Lights", artist: "The Weeknd", playing: true, position: 65, duration: 200, art: 0, can_next: true, can_prev: true, can_seek: true, shuffle: false, repeat: 0 },
+    { sid: "brave.exe", current: false, app: "brave", title: "lofi hip hop radio - beats to relax / study to", artist: "Lofi Girl", playing: false, position: 1800, duration: 0, art: 0, can_next: true, can_prev: false, can_seek: false, shuffle: null, repeat: null }];
+  const demoMedia = () => { const p = DEMO_PLAYERS(); return { ...p[0], players: p }; };
+  function stackSetup(el, ctx, rerender) {
+    const st = ctx.state; el._st = st;
+    const dots = document.createElement("div"); dots.className = "np-dots"; el.appendChild(dots);
+    const go = (i) => {
+      const list = el._players || []; if (!list[i]) return;
+      const from = list.findIndex((p) => p.sid === el._sid);
+      st.sid = list[i].sid; if (navigator.vibrate) navigator.vibrate(10);
+      el.classList.remove("sw-l", "sw-r"); void el.offsetWidth; el.classList.add(i > from ? "sw-l" : "sw-r");
+      rerender();
+    };
+    let sx = null, sy = null;
+    el.addEventListener("pointerdown", (e) => {
+      if (!el.classList.contains("stack") || e.button > 0 || e.target.closest("button, .np-track, .mc-vol, .mc-pl, .pl-sheet, .np-dots")) { sx = null; return; }
+      sx = e.clientX; sy = e.clientY;
+    });
+    el.addEventListener("pointerup", (e) => {
+      if (sx === null) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+      const list = el._players || [], cur = list.findIndex((p) => p.sid === el._sid);
+      go((cur + (dx < 0 ? 1 : -1) + list.length) % list.length);     // swipe left = next player, right = previous (wraps around)
+    });
+    el.addEventListener("pointercancel", () => { sx = null; });
+    dots.addEventListener("click", (e) => { const d = e.target.closest("[data-i]"); if (d) { e.stopPropagation(); go(+d.dataset.i); } });
+  }
+  /** Decide which player this card draws: the one you swiped to, else the system's current one. Returns that player's data. */
+  function stackShow(el, md) {
+    const list = md && md.players && md.players.length ? md.players : md ? [md] : [];
+    el._players = list;
+    let cur = list.find((p) => p.sid === el._st.sid);
+    if (!cur) { el._st.sid = null; cur = list.find((p) => p.current) || list[0]; }
+    el._sid = cur ? cur.sid : null;
+    const stack = list.length > 1;
+    el.classList.toggle("stack", stack);
+    if (stack) el.dataset.noswipe = ""; else delete el.dataset.noswipe;       // on a stack, a sideways swipe changes player, not page
+    const dots = el.querySelector(".np-dots"), key = list.map((p) => p.sid + (p.sid === el._sid ? "*" : "")).join("|");
+    if (dots && dots._key !== key) { dots._key = key; dots.innerHTML = stack ? list.map((p, i) => `<i data-i="${i}" class="${p.sid === el._sid ? "on" : ""}" title="${esc(p.app)}"></i>`).join("") : ""; }
+    return cur;
+  }
+
   // ----- What's Playing: the compact card (title, progress, every control, mute) -----
   W.nowplaying = {
     title: "What's Playing", icon: "🎵", size: { w: 8, h: 2 }, live: true,
@@ -996,6 +1041,7 @@
         <div class="np-ctl">${controls('<button data-c="mute" class="k-mute" aria-label="Mute">' + IC.volHigh + "</button>")}</div></div></div>`;
       const p = bindPlayer(el, ctx, ".np-ctl");
       el._player = p; playlistUi(el, o);
+      stackSetup(el, ctx, () => el._lastM && W.nowplaying.update(el._lastM, el));
       el.querySelector('[data-c="mute"]').addEventListener("click", (e) => {
         if (navigator.vibrate) navigator.vibrate(10);
         const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
@@ -1004,7 +1050,9 @@
       return p.cleanup;
     },
     update(m, el) {
-      const md = m.media, vol = m.volume, mb = el.querySelector('[data-c="mute"]');
+      el._lastM = m;
+      const md0 = m.media || (window.DOCKLY_DEMO ? demoMedia() : null), vol = m.volume, mb = el.querySelector('[data-c="mute"]');
+      const md = md0 ? stackShow(el, md0) : null;
       mb.style.display = vol ? "" : "none";
       if (vol) { el.classList.toggle("vmuted", vol.muted); const ic = speakerIcon(vol); if (mb._ic !== ic) { mb._ic = ic; mb.innerHTML = ic; } }
       if (!md) return el._player.none();
@@ -1030,25 +1078,29 @@
       const q = (s) => el.querySelector(s);
       const p = bindPlayer(el, ctx, ".mc-ctl");
       el._player = p; playlistUi(el, o, el.querySelector(".mc-in"));
+      stackSetup(el, ctx, () => el._lastM && W.mediacontrol.update(el._lastM, el));
       // volume: a VERTICAL slider - drag (or tap) up = louder, down = quieter (sent ~10x/s); tap the speaker to mute
       const vt = q(".mc-vol .vtrack"), pct = q(".mc-vol .pct");
       let dragging = false, active = false, lastSend = 0, hold = null, level = 50;
       const slider = { get value() { return level; }, set value(v) { level = Math.round(+v); vt.style.setProperty("--fill", level + "%"); }, style: vt.style };
       const fromY = (e) => { const r = vt.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(100, (1 - (e.clientY - r.top) / r.height) * 100))); };
+      const col = q(".mc-vol");   // the whole column is the touch target, so the thin bar is still easy to grab
+      let liveT = null;
+      const awake = () => { col.classList.add("live"); clearTimeout(liveT); liveT = setTimeout(() => col.classList.remove("live"), 2600); };   // grey until you touch it
       const move = (e, final) => {
+        awake();
         const before = level; slider.value = fromY(e); pct.textContent = level; dragging = true;
         if (Math.floor(level / 5) !== Math.floor(before / 5) && navigator.vibrate) navigator.vibrate(4);   // a soft tick every 5 %
         const t = performance.now(); if (final || t - lastSend > 90) { lastSend = t; ctx.volume({ level }); }
         clearTimeout(hold); hold = setTimeout(() => { dragging = false; }, 450);
       };
-      const col = q(".mc-vol");   // the whole column is the touch target, so the thin bar is still easy to grab
       col.addEventListener("pointerdown", (e) => { if (e.target.closest(".mute")) return; active = true; try { col.setPointerCapture(e.pointerId); } catch {} move(e); });
       col.addEventListener("pointermove", (e) => { if (active) move(e); });
       col.addEventListener("pointerup", (e) => { if (!active) return; active = false; move(e, true); });
       col.addEventListener("pointercancel", () => { active = false; });
       q(".mute").addEventListener("click", (e) => {
         if (navigator.vibrate) navigator.vibrate(10);
-        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
+        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted"); awake();
         el.classList.toggle("vmuted", nowMuted); b.innerHTML = nowMuted ? IC.muted : IC.volHigh; pct.textContent = nowMuted ? "mute" : slider.value;
         MU.anim(b, "pop"); ctx.volume({ mute: "toggle" });
       });
@@ -1056,7 +1108,9 @@
       return () => { p.cleanup(); clearTimeout(hold); };
     },
     update(m, el) {
-      const q = (s) => el.querySelector(s), md = m.media, vol = m.volume;
+      el._lastM = m;
+      const q = (s) => el.querySelector(s), md0 = m.media || (window.DOCKLY_DEMO ? demoMedia() : null), vol = m.volume;
+      const md = md0 ? stackShow(el, md0) : null;
       q(".mc-vol").style.display = vol ? "" : "none";
       if (vol && !el._vol.isDragging()) {
         el._vol.slider.value = vol.level; el._vol.pct.textContent = vol.muted ? "mute" : vol.level;
