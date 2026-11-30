@@ -63,12 +63,13 @@ def geocode(query: str):
 
 
 def forecast(lat: float, lon: float, fahrenheit: bool = False):
-    """{temp, code, high, low} for a spot, or None."""
+    """{temp, code, high, low, day} for a spot, or None. day: True in daylight, False at night."""
     lat, lon = round(max(-90.0, min(90.0, lat)), 3), round(max(-180.0, min(180.0, lon)), 3)
     unit = "&temperature_unit=fahrenheit" if fahrenheit else ""
     def go():
-        j = _get("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,weather_code"
+        j = _get("https://api.open-meteo.com/v1/forecast?latitude=%s&longitude=%s&current=temperature_2m,weather_code,is_day"
                  "&daily=temperature_2m_max,temperature_2m_min&timezone=auto%s" % (lat, lon, unit))
         return {"temp": j["current"]["temperature_2m"], "code": j["current"]["weather_code"],
-                "high": j["daily"]["temperature_2m_max"][0], "low": j["daily"]["temperature_2m_min"][0]}
+                "high": j["daily"]["temperature_2m_max"][0], "low": j["daily"]["temperature_2m_min"][0],
+                "day": bool(j["current"].get("is_day", 1))}
     return _cached(("wx", lat, lon, fahrenheit), 600, go)

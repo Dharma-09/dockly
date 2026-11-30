@@ -198,33 +198,42 @@
     pagerTimer = setTimeout(() => pager.classList.remove("show"), ms);
   }
 
-  function goPage(n, dir) {
+  function goPage(n, dir, vertical) {
     if (!layout || layout.pages.length < 2) return;
     const total = layout.pages.length;
     page = (n + total) % total;
-    grid.classList.remove("slide-l", "slide-r"); void grid.offsetWidth; // restart the animation
-    grid.classList.add(dir < 0 ? "slide-r" : "slide-l");
+    grid.classList.remove("slide-l", "slide-r", "slide-u", "slide-d"); void grid.offsetWidth; // restart the animation
+    grid.classList.add(vertical ? (dir < 0 ? "slide-d" : "slide-u") : (dir < 0 ? "slide-r" : "slide-l"));
     render(); showPager();
   }
 
-  // Swipe left/right to change pages; tap a pager dot to jump
-  let sx = null, sy = null;
+  // Swipe left/right OR up/down to change pages; tap a pager dot to jump.
+  // Up/down is left to scrolling when the page itself (portrait) or the thing under the finger (a long list) can scroll.
+  const canScrollY = (el) => {
+    for (; el && el !== document.body && el.nodeType === 1; el = el.parentElement) {
+      const oy = getComputedStyle(el).overflowY;
+      if ((oy === "auto" || oy === "scroll") && el.scrollHeight > el.clientHeight + 2) return true;
+    }
+    return false;
+  };
+  const pageScrolls = () => document.documentElement.scrollHeight > window.innerHeight + 2;
+  let sx = null, sy = null, sTarget = null;
   document.addEventListener("touchstart", (e) => {
     if (e.touches.length > 1) { sx = null; return; }                                // multi-finger = gesture, not a swipe
     // sliders / progress bars / note text use horizontal drags themselves: never turn those into page swipes
     if (e.target.closest && e.target.closest("[data-noswipe],textarea,input")) { sx = null; return; }
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; sTarget = e.target;
     if (sy > window.innerHeight - 46) showPager(2200);          // touching the bottom edge peeks the indicator
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
-    if (sx !== null && Math.abs(e.touches[0].clientX - sx) > 28) showPager(1200); // a swipe has started
+    if (sx !== null && (Math.abs(e.touches[0].clientX - sx) > 28 || Math.abs(e.touches[0].clientY - sy) > 28)) showPager(1200); // a swipe has started
   }, { passive: true });
   document.addEventListener("touchend", (e) => {
     if (sx === null || !layout) return;
     const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
-    if (Math.abs(dx) < 80 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     if (e.target.closest && e.target.closest("textarea")) return; // don't swipe while selecting note text
-    goPage(page + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+    if (Math.abs(dx) >= 80 && Math.abs(dx) >= Math.abs(dy) * 1.5) return goPage(page + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);   // left / right
+    if (Math.abs(dy) >= 80 && Math.abs(dy) >= Math.abs(dx) * 1.5 && !pageScrolls() && !canScrollY(sTarget)) return goPage(page + (dy < 0 ? 1 : -1), dy < 0 ? 1 : -1, true);   // up / down
   });
   pager.addEventListener("click", (e) => {
     const i = e.target.dataset && e.target.dataset.i;
