@@ -1,4 +1,4 @@
-<p align="center"><img src="panel/brand/dockly-512.png" width="128" alt="Dockly logo"></p>
+<p align="center"><img src="docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
 
 # Dockly: turn an old phone into a desk dashboard + control deck for your PC
 

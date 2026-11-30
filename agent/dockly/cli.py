@@ -52,17 +52,19 @@ def _is_dockly(cmd: list[str]) -> bool:
 
 
 def _listener_pid(port: int):
-    """The process that listens on `port`. macOS only lets root list every connection, so there it asks the Dockly processes itself."""
+    """(pid, trusted): the process behind `port`. First choice: ask the agent itself over /api/health, which needs no special
+    rights on any system (macOS only lets root list every socket); that answer is trusted. Otherwise look for a Dockly process that listens there."""
     import psutil
-    try:                                                         # the easy, portable way: ask the agent itself (works without root everywhere)
+    try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.5) as r:
-            pid = json.load(r).get("pid")
-            if isinstance(pid, int):
-                return pid
+            data = json.load(r)
+        if data.get("ok") is True and isinstance(data.get("pid"), int):
+            return data["pid"], True
     except Exception:
         pass
     try:
-        return next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+        pid = next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+        return (pid, False) if pid else (None, False)
     except (psutil.AccessDenied, PermissionError, OSError):
         for p in psutil.process_iter(["pid", "cmdline"]):
             try:
@@ -70,33 +72,46 @@ def _listener_pid(port: int):
                     continue
                 conns = p.net_connections(kind="tcp") if hasattr(p, "net_connections") else p.connections(kind="tcp")
                 if any(c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port for c in conns):
-                    return p.pid
+                    return p.pid, False
             except (psutil.Error, OSError):
                 continue
-        return None
+        return None, False
 
 
 def _agent_processes():
-    """The Dockly agent THIS command's config points at: whatever listens on its admin port (never another install or checkout
-    on a different port), plus its watchdog / launcher parents, which must go first so nothing restarts it."""
+    """The Dockly agent THIS command's config points at (never another install or checkout on a different port), plus its watchdog /
+    launcher parents, which must go first so nothing restarts it."""
     import psutil
-    port, me = _admin_port(), os.getpid()
-    pid = _listener_pid(port)
+    pid, trusted = _listener_pid(_admin_port())
     if not pid:
         return []
+    me = os.getpid()
     try:
         proc = psutil.Process(pid)
-        if not _is_dockly(proc.cmdline()):
-            return []                                          # something else owns that port: leave it alone
-        chain = [proc]
-        for parent in proc.parents():                          # the Windows venv launcher and the --watch supervisor
-            if parent.pid != me and _is_dockly(parent.cmdline()):
-                chain.append(parent)
-            else:
-                break
-        return list(reversed(chain)) + proc.children(recursive=True)
-    except Exception:
+    except psutil.Error:
         return []
+    try:
+        if not trusted and not _is_dockly(proc.cmdline()):
+            return []                                          # something else owns that port: leave it alone
+    except psutil.Error:
+        return []
+    chain = [proc]
+    try:
+        for parent in proc.parents():                          # the Windows venv launcher and the --watch supervisor
+            try:
+                if parent.pid != me and _is_dockly(parent.cmdline()):
+                    chain.append(parent)
+                    continue
+            except psutil.Error:
+                pass
+            break
+    except psutil.Error:
+        pass
+    try:
+        kids = proc.children(recursive=True)
+    except psutil.Error:
+        kids = []
+    return list(reversed(chain)) + kids
 
 
 def cmd_start(args: list[str]) -> int:
