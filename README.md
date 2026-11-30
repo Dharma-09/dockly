@@ -90,7 +90,7 @@ Everything runs on your own PC and network: no account, no cloud, no tracking. T
 - **A button does nothing:** try its **Test** button in the Control Deck tab.
 - **Lost a phone?** Settings -> Connect phone -> remove it, or **Sign out ALL phones**.
 
-More answers in the [guide](https://dharma-09.github.io/dockly/#troubleshooting). Found a bug or have an idea? [Open an issue](https://github.com/Dharma-09/dockly/issues/new/choose).
+Found a bug or have an idea? [Open an issue](https://github.com/Dharma-09/dockly/issues/new/choose).
 
 ## Star history
 

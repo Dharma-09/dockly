@@ -22,7 +22,7 @@
   <button class="menu-btn" aria-label="Menu">☰</button>
   <nav>
     <a href="#quickstart">Download</a><a href="#pairing">Pair a phone</a><a href="#templates">Templates</a>
-    <a href="#deck">Control Deck</a><a href="#security">Security</a><a href="#help">Help</a>
+    <a href="#deck">Control Deck</a><a href="#security">Security</a>
     <a href="https://github.com/Dharma-09/dockly" rel="noopener">GitHub ↗</a>
   </nav>
 </div></header>
@@ -56,7 +56,7 @@
       <b>On this page</b>
       <a href="#what">What is Dockly</a><a href="#quickstart">Download &amp; install</a><a href="#pairing">Pair your phone</a>
       <a href="#templates">Templates</a><a href="#widgets">Widgets</a><a href="#deck">Control Deck</a><a href="#music">Music &amp; volume</a>
-      <a href="#customize">Customize</a><a href="#security">Security</a><a href="#help">Troubleshooting</a><a href="#faq">FAQ &amp; roadmap</a><a href="#stars">Star history</a>
+      <a href="#customize">Customize</a><a href="#security">Security</a><a href="#stars">Star history</a>
     </aside>
 
     <div>
@@ -82,7 +82,7 @@
             <p>On <a href="https://github.com/Dharma-09/dockly">the GitHub page</a> press <b>Code → Download ZIP</b> and unzip it. (Or run <code>git clone https://github.com/Dharma-09/dockly</code>.)</p></div></div>
           <div class="step"><div><h3>Start it</h3>
             <p>Open the folder and double-click <b><code>dockly.bat</code></b>. The first time it sets everything up by itself (about a minute), then opens the Settings page.</p>
-            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. Guest or public Wi-Fi often stops devices talking to each other; see <a href="#help">Troubleshooting</a>.</div></div></div>
+            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. Guest or public Wi-Fi often stops devices talking to each other; see .</div></div></div>
           <div class="step"><div><h3>Pick a look and press Save</h3>
             <p>In Settings press <b>Templates</b>, choose <b>Add</b> on one, then <b>Save</b>.</p></div></div>
           <div class="step"><div><h3>Connect your phone</h3>
@@ -218,41 +218,12 @@
           <div class="card"><h3>Commands never reach the phone</h3><p>The phone sends an action ID. Commands, paths and keys stay on the PC. Settings are validated and everything shown on screen is escaped.</p></div>
           <div class="card"><h3>Rate limits and cookies</h3><p>Actions, pairing attempts and media commands are rate limited. Cookie-authenticated writes must be same-origin, which blocks cross-site tricks.</p></div>
         </div>
-        <div class="note warn"><b>Plain HTTP on your LAN.</b> Dockly serves over HTTP on your local network, so only pair on networks you trust. Over <b>Tailscale</b> the traffic is end-to-end encrypted by Tailscale itself, which makes it the safest way to connect. HTTPS with certificate pinning for plain Wi-Fi is on the roadmap.</div>
+        <div class="note warn"><b>Plain HTTP on your LAN.</b> Dockly serves over HTTP on your local network, so only pair on networks you trust. Over <b>Tailscale</b> the traffic is end-to-end encrypted by Tailscale itself, which makes it the safest way to connect.</div>
       </section>
 
-      <!-- ======================= HELP ======================= -->
-      <section id="help">
-        <div class="eyebrow">Help</div>
-        <h2>Troubleshooting</h2>
-        <details open><summary>The phone says "site can't be reached"</summary>
-          <p><b>1. Is the agent running?</b> Open <code>http://127.0.0.1:8766/settings/</code> on the PC. <b>2. Same network?</b> The phone and PC must be on the same Wi-Fi. <b>3. Public / guest Wi-Fi</b> (hotels, hospitals, schools, cafés) usually blocks devices from reaching each other. Use your phone's <b>Personal Hotspot</b> and connect the PC to it. <b>4. Firewall:</b> allow Python on private (and public) networks when Windows asks. <b>5. The PC's address changed</b> (different Wi-Fi)? Old links stop working: press <b>New code</b> and use the new QR, or use the <code>PC-NAME.local</code> link.</p></details>
-        <details><summary>"Pair this phone": my phone keeps asking for a code</summary>
-          <p>Codes work <b>once</b> and expire after 10 minutes. Press <b>New code</b> and enter it exactly. An iPhone Home Screen app has its own storage: open it and type the code there once. If you pressed <b>Sign out ALL phones</b>, every phone must pair again.</p></details>
-        <details><summary>Music, volume or "jump to open window" don't work</summary>
-          <p>These use Windows features, so they need Windows 10 or 11. Restart Dockly (<code>dockly stop</code>, then <code>dockly</code>) and try again. On macOS or Linux the stats, websites, commands and hotkeys work, but the music card and jumping to open windows are Windows-only for now.</p></details>
-        <details><summary>A hotkey or media key does nothing</summary><p>Try the <b>Test</b> button next to the action in the Control Deck tab. On macOS, give your terminal <b>Accessibility</b> permission.</p></details>
-        <details><summary>The GPU widget is empty</summary><p>Only NVIDIA graphics cards are supported. Use the battery or network card instead.</p></details>
-        <details><summary>Weather says "unavailable"</summary><p>The PC fetches the weather, so the PC needs internet. With "Use this PC's location" on it finds your city from your IP address; or turn that off and pick a city.</p></details>
-        <details><summary>The phone shows an old page after an update</summary><p>It reloads itself within a second after an update. If not, close and reopen the page (or the Home Screen app).</p></details>
-      </section>
+      
 
-      <!-- ======================= FAQ ======================= -->
-      <section id="faq">
-        <div class="eyebrow">Good to know</div>
-        <h2>FAQ and roadmap</h2>
-        <details><summary>Does it need the internet or an account?</summary><p>No. Everything runs on your PC and your network. Only the weather and GitHub widgets use the internet (from the PC).</p></details>
-        <details><summary>What phones work?</summary><p>Any phone with a modern browser (Chrome, Safari). There is also an optional Android app (in the <code>android/</code> folder) that is fullscreen and keeps the screen on.</p></details>
-        <details><summary>Does it cost anything?</summary><p>No. Dockly is free and open source (MIT).</p></details>
-        <details><summary>Can two phones connect at once?</summary><p>Yes. Each paired phone is listed in Settings with its name and whether it is connected now.</p></details>
-        <h3 style="margin-top:26px">Roadmap</h3>
-        <div class="tablewrap"><table>
-          <tr><td>HTTPS on the LAN with certificate pinning</td><td>planned</td></tr>
-          <tr><td>Start on boot with a tray icon; single <code>.exe</code> download; GitHub Actions releases</td><td>planned</td></tr>
-          <tr><td>macOS and Linux media and window focus</td><td>planned</td></tr>
-          <tr><td>More integrations: OBS, Home Assistant, more cards</td><td>ideas</td></tr>
-        </table></div>
-      </section>
+      
 
       <!-- ======================= STAR HISTORY ======================= -->
       <section id="stars">
@@ -271,7 +242,7 @@
 
 <footer><div class="wrap">
   <div><b style="color:var(--text)">Dockly</b> · your old phone as a desk dashboard and control deck.<br />Free and open source (MIT).</div>
-  <div><a href="https://github.com/Dharma-09/dockly">Source on GitHub</a> · <a href="#quickstart">Download</a> · <a href="https://github.com/Dharma-09/dockly/releases">Releases</a> · <a href="#help">Help</a></div>
+  <div><a href="https://github.com/Dharma-09/dockly">Source on GitHub</a> · <a href="#quickstart">Download</a> · <a href="https://github.com/Dharma-09/dockly/releases">Releases</a> · </div>
 </div></footer>
 
 <script src="assets/site.js"></script>
