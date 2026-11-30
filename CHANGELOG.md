@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Faster and lighter (PC and phone)**
+- The panel's files and data are compressed on the way to the phone: 269 KB -> 76 KB for a first load
+- The live feed only sends what changed, and ignores ticking "x min ago" counters: about 8 KB/s -> about 1 KB/s per phone (roughly 28 MB/hour -> 4 MB/hour)
+- The PC only measures network, GPU, disks, processes and battery when a card on a page shows them, and only asks Windows what is playing when a What's Playing card or the pill is on
+- The speakers' volume interface is opened once instead of every second: the agent went from about 9 % to about 3 % of one CPU core while a phone was connected
+- Media is polled twice a second instead of four times
+- The phone skips drawing while its screen is off or dimmed to the clock, and catches up when it wakes
+- New **Battery saver** switch (Settings -> Look): no blur, no moving colour backdrop, no weather sky
+- Every page works in portrait and landscape: the System dashboard stacks into one scrolling column, and a card can now declare how much room it needs in portrait
+- Starting a player pauses the others in the same request, so the switch is instant
+- Clean-up: removed an unused constant
+
 **Look and feel**
 - **Only one player at a time:** when Spotify and a YouTube video (or any two players) are both playing, starting one pauses the other, whether you start it from the phone or on the PC. Switch it off in Settings -> Look -> Phone behaviour
 - **Stacked media card:** when two players are open at once (Spotify and YouTube in a browser, say) the What's Playing cards show a small dot pill and a stacked edge. Swipe the card sideways, or tap a dot, to choose which player you see and control. Play/pause, skip, seek, shuffle and repeat go to the player you picked

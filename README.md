@@ -63,7 +63,7 @@ Open a terminal in the Dockly folder and type these (in PowerShell type `.\dockl
 | **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to read its conversation (messages, tools used, model, context, branch) and open, fork or stop it, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **on by default** for phones you paired (switch either off in Settings -> Look); Dockly adds its one hook entry to Claude Code when it starts, with a backup |
 | **GitHub** | Open pull requests (with review and CI status) and the latest commits of the repo you are working on |
 | **Your own layout** | Drag and resize cards, add pages (swipe left / right or up / down to change; the page name shows above the dots), change colours, pick **Liquid glass** cards (Apple-style frosted glass over a moving colour backdrop, with a transparency slider), undo and redo, live preview |
-| **Gentle on batteries** | No cloud and light on both the PC and the phone; optional dimming when idle |
+| **Gentle on batteries** | No cloud and light on both the PC and the phone: files are compressed, the live feed only sends what changed (about 1 KB/s), the PC only measures what a card on screen needs, and the phone stops drawing when its screen is off. Optional dimming when idle and a **Battery saver** switch |
 
 ## Connect your phone
 
