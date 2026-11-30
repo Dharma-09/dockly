@@ -507,3 +507,8 @@ def test_panel_index_stamps_asset_urls_and_versioned_files_are_cached_for_good(p
     assert v.status_code == 200 and "immutable" in v.headers["cache-control"]
     assert phone.get("/panel/panel.js").headers["cache-control"] == "no-cache"      # unversioned stays revalidated
     assert phone.get("/panel/").headers["cache-control"] == "no-cache"
+
+
+def test_scripts_and_styles_declare_utf8(phone):
+    for path in ("/panel/panel.js", "/panel/panel.css"):
+        assert "charset=utf-8" in phone.get(path).headers["content-type"].lower()

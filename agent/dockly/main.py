@@ -783,6 +783,9 @@ phone.include_router(router)
 
 
 def _harden(response, framing: str):
+    ct = response.headers.get("content-type", "")
+    if ct.startswith(("application/javascript", "text/javascript", "text/css")) and "charset" not in ct:
+        response.headers["content-type"] = ct + "; charset=utf-8"   # never let a browser guess the encoding: a label like "Terminal ⇄" must not turn into mojibake
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = framing
