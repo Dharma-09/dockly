@@ -27,7 +27,7 @@ _app = None
 async def serve():
     admin, cfg, phone, start_background = _app
     asyncio.get_running_loop().set_exception_handler(_quiet_disconnects)
-    start_background()   # e.g. the live P&L poller runs from the start, not only after the first phone connects
+    start_background()   # optional extensions start their background pollers here, not only after the first phone connects
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
     lan = cfg.data["lan_enabled"]
     servers = [
