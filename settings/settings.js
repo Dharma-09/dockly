@@ -425,13 +425,23 @@
   }
 
   // ---------- connect tab: one-time pairing code + paired devices ----------
-  let codeTimer = null, codeExpires = 0, lastDeviceCount = -1;
+  let codeTimer = null, codeExpires = 0, lastDeviceCount = -1, qrVia = "wifi", lastCode = "", tsInfo = null;
+  function showQr() { if (lastCode) $("#qr").src = "/api/pair/qr.svg?code=" + encodeURIComponent(lastCode) + "&via=" + qrVia + "&t=" + Date.now(); }
+  function showTailscale(c) {
+    const t = tsInfo || {}, ok = t.connected && cfg.lan_enabled && c && c.tailscale_url;
+    $("#tsRows").style.display = ok ? "" : "none";
+    $("#tsHelp").style.display = ok ? "none" : "";
+    $("#tsState").textContent = !t.installed ? "· not found on this PC" : !t.connected ? "· installed, but not connected: open Tailscale and sign in" : !cfg.lan_enabled ? "· connected, but Wi-Fi access is off (switch it on above)" : `· connected · ${t.ip}${t.name ? " · " + t.name : ""}`;
+    $("#tsState").style.color = ok ? "#3ddc97" : "";
+    if (ok) $("#tsUrl").value = c.tailscale_url;
+    else if (qrVia === "tailscale") { qrVia = "wifi"; $$("#qrVia button").forEach((b) => b.classList.toggle("on", b.dataset.via === "wifi")); }
+  }
   async function newCode() {
     clearInterval(codeTimer);
     try {
       const c = await (await fetch("/api/pair/new", { method: "POST" })).json();
       $("#pairCode").textContent = c.display; $("#pairCode").classList.remove("stale");
-      $("#qr").src = "/api/pair/qr.svg?code=" + encodeURIComponent(c.code) + "&t=" + Date.now();
+      lastCode = c.code; showTailscale(c); showQr();
       $("#usbUrl").value = c.usb_url;
       $("#wifiUrl").value = c.wifi_url || "Turn on Wi-Fi above, Save, then restart the agent";
       $("#nameUrl").value = c.name_url || "";
@@ -464,12 +474,14 @@
   async function loadPairing() {
     const p = await (await fetch("/api/pair")).json();
     token = p.admin_token;            // only for this editor (preview / Test buttons)
+    tsInfo = p.tailscale;
     $("#lan").checked = cfg.lan_enabled;
     await loadDevices(); newCode();
     return p;
   }
   setInterval(() => { if ($("#tab-connect").classList.contains("on")) loadDevices(); }, 4000);
   $("#newCode").onclick = newCode;
+  $$("#qrVia button").forEach((b) => b.onclick = () => { qrVia = b.dataset.via; $$("#qrVia button").forEach((x) => x.classList.toggle("on", x === b)); showQr(); });
   $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); toast("Click Save, then restart the agent"); };
   $("#rotate").onclick = async () => {
     if (!confirm("Sign out ALL phones? Each one will have to pair again with a new code.")) return;

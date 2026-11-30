@@ -157,6 +157,7 @@ pip install -r agent/requirements.txt</pre></div>
         <div class="tablewrap"><table>
           <tr><th>Way to connect</th><th>When to use it</th><th>How</th></tr>
           <tr><td><b>Wi-Fi</b> (same network)</td><td>Easiest. Needs a network where devices can see each other (home Wi-Fi, a hotspot).</td><td>Scan the QR. The <i>name link</i> (<code>PC-NAME.local</code>) keeps working if the PC's IP address changes.</td></tr>
+          <tr><td><b>Tailscale</b> (recommended)</td><td>Works on <b>any network</b>, even public Wi-Fi or mobile data, and the link never changes. Free for personal use.</td><td>Install <a href="https://tailscale.com/download" rel="noopener">Tailscale</a> on the PC and the phone, sign in to the same account, turn on Wi-Fi access in Dockly, then use <b>Copy Tailscale link</b> or <b>QR: Tailscale</b> in Settings → Connect phone.</td></tr>
           <tr><td><b>Phone hotspot</b></td><td>When the Wi-Fi blocks device-to-device traffic (guest, public, hospital, school, hotel).</td><td>Connect the PC to the phone's Personal Hotspot, then scan the QR.</td></tr>
           <tr><td><b>USB</b> (Android)</td><td>No Wi-Fi at all.</td><td>Enable USB debugging, run <code>scripts\usb.ps1</code>, open the USB link.</td></tr>
           <tr><td><b>iPhone Home Screen app</b></td><td>Fullscreen, no Safari bars.</td><td>Safari → Share → <b>Add to Home Screen</b>, open it, type the code once.</td></tr>
@@ -262,7 +263,7 @@ pip install -r agent/requirements.txt</pre></div>
           <div class="card"><h3>Commands never reach the phone</h3><p>The phone sends an action ID. Commands, paths and keys stay on the PC. Settings are validated and everything shown on screen is escaped.</p></div>
           <div class="card"><h3>Rate limits and cookies</h3><p>Actions, pairing attempts and media commands are rate limited. Cookie-authenticated writes must be same-origin, which blocks cross-site tricks.</p></div>
         </div>
-        <div class="note warn"><b>Plain HTTP on your LAN.</b> Dockly serves over HTTP on your local network, so only pair on networks you trust. HTTPS with certificate pinning is on the roadmap.</div>
+        <div class="note warn"><b>Plain HTTP on your LAN.</b> Dockly serves over HTTP on your local network, so only pair on networks you trust. Over <b>Tailscale</b> the traffic is end-to-end encrypted by Tailscale itself, which makes it the safest way to connect. HTTPS with certificate pinning for plain Wi-Fi is on the roadmap.</div>
       </section>
 
       <!-- ======================= HELP ======================= -->

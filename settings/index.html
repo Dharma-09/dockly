@@ -130,6 +130,14 @@
           <li><b>Wi-Fi:</b> scan the QR with the phone camera (same network). <b>iPhone Home Screen app:</b> open it, type the code.</li>
           <li><b>USB:</b> run <code>scripts\usb.ps1</code>, then open the USB link below on the phone.</li>
         </ol>
+        <div class="ts-box" id="tsBox">
+          <div class="ts-head"><b>Tailscale</b> <span id="tsState" class="muted small"></span></div>
+          <p class="muted small" id="tsHelp">Use the phone from <b>any network</b> (public Wi-Fi, mobile data) with a link that never changes. Free: install Tailscale on this PC and on the phone, sign in to the same account, turn on Wi-Fi above, then pair with the Tailscale link.</p>
+          <div id="tsRows" style="display:none">
+            <div class="seg" id="qrVia"><button data-via="wifi" class="on">QR: local network</button><button data-via="tailscale">QR: Tailscale</button></div>
+            <div class="copy-row"><input id="tsUrl" readonly /><button data-copy="tsUrl">Copy Tailscale link</button></div>
+          </div>
+        </div>
         <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy Wi-Fi link</button></div>
         <div class="copy-row" id="nameRow"><input id="nameUrl" readonly /><button data-copy="nameUrl">Copy name link</button></div>
         <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy USB link</button></div>

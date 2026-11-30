@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying, volume
+from . import nowplaying, tailscale, volume
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -536,13 +536,15 @@ def pair_info():
     port = cfg.data["port"]
     return {"admin_token": cfg.data["token"],      # only for this PC's own editor (live preview, Test buttons); never in a QR
             "lan_enabled": cfg.data["lan_enabled"], "lan_ip": lan_ip(), "hostname": socket.gethostname(),
-            "port": port, "admin_port": cfg.data["admin_port"]}
+            "tailscale": tailscale.info(max_age=0), "port": port, "admin_port": cfg.data["admin_port"]}
 
 
 def _pair_urls(code: str) -> dict:
     port = cfg.data["port"]
     lan = cfg.data["lan_enabled"]
-    return {"usb_url": f"http://127.0.0.1:{port}/pair?code={code}",
+    ts = tailscale.info()
+    return {"tailscale_url": f"http://{ts['ip']}:{port}/pair?code={code}" if lan and ts["ip"] else None,
+            "usb_url": f"http://127.0.0.1:{port}/pair?code={code}",
             "wifi_url": f"http://{lan_ip()}:{port}/pair?code={code}" if lan else None,
             # survives the PC getting a new IP (iPhone resolves *.local names through Bonjour)
             "name_url": f"http://{socket.gethostname()}.local:{port}/pair?code={code}" if lan else None}
@@ -556,11 +558,12 @@ def pair_new():
 
 
 @admin.get("/api/pair/qr.svg")
-def pair_qr(code: str = ""):
+def pair_qr(code: str = "", via: str = ""):
     if code not in pair_codes:
         raise HTTPException(404, "unknown or used code")
     urls = _pair_urls(code)
-    img = qrcode.make(urls["wifi_url"] or urls["usb_url"], image_factory=qrcode.image.svg.SvgPathImage, box_size=12)
+    target = (urls["tailscale_url"] if via == "tailscale" else None) or urls["wifi_url"] or urls["usb_url"]
+    img = qrcode.make(target, image_factory=qrcode.image.svg.SvgPathImage, box_size=12)
     buf = io.BytesIO()
     img.save(buf)
     return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
