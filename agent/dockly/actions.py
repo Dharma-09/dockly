@@ -100,6 +100,40 @@ def _launch_app(value):
         subprocess.Popen(shlex.split(value), start_new_session=True)
 
 
+# ---- Playlists (the "Playlists" button of the media cards) ------------------------------------------------------------
+# The phone sends a LINK, not a command, so only a strict allow-list of Spotify / YouTube playlist links is ever opened.
+_SP_ID = r"[A-Za-z0-9]{10,32}"
+_SPOTIFY_URI = re.compile(rf"^spotify:(playlist|album|artist|show|track):({_SP_ID})$")
+_SPOTIFY_WEB = re.compile(rf"^https://open\.spotify\.com/(?:intl-[a-z]{{2}}/)?(playlist|album|artist|show|track)/({_SP_ID})(?:\?[A-Za-z0-9_=&%.-]*)?$")
+_YOUTUBE = re.compile(r"^https://(?:www\.|music\.|m\.)?youtube\.com/(?:playlist|watch)\?[A-Za-z0-9_=&%.-]*list=[A-Za-z0-9_-]{10,64}[A-Za-z0-9_=&%.-]*$")
+
+
+def playlist_target(link: str) -> tuple[str, str]:
+    """('spotify' | 'youtube', what to open) for an allowed playlist link, else ValueError."""
+    link = (link or "").strip()
+    if not link or len(link) > 300 or any(c in link for c in " \t\r\n\"'<>`\\"):
+        raise ValueError("not a playlist link")
+    m = _SPOTIFY_URI.match(link) or _SPOTIFY_WEB.match(link)
+    if m:
+        kind, ident = m.group(1), m.group(2)
+        # ":play" makes the Spotify desktop app start playing instead of only showing the page
+        return "spotify", f"spotify:{kind}:{ident}" + (":play" if kind in ("playlist", "album", "track") else "")
+    if _YOUTUBE.match(link):
+        return "youtube", link
+    raise ValueError("only Spotify and YouTube playlist links can be opened")
+
+
+def open_playlist(link: str) -> str:
+    service, target = playlist_target(link)
+    if OS == "Windows":
+        os.startfile(target)           # spotify: -> the desktop app, https -> the default browser
+    elif OS == "Darwin":
+        subprocess.Popen(["open", target])
+    else:
+        subprocess.Popen(["xdg-open", target], start_new_session=True)
+    return service
+
+
 def _open_url(url: str, new: bool):
     if OS == "Windows":
         os.startfile(url)              # straight to the default browser (webbrowser.open can be slow to pick one)

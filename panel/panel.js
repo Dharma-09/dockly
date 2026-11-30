@@ -68,10 +68,15 @@
     root.setProperty("--accent", t.accent); root.setProperty("--accent-rgb", a.join(", "));
     root.setProperty("--on-accent", (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) > 150 ? "#0b0f17" : "#fff");   // readable text on a light or dark accent
     root.setProperty("--accent2", `rgb(${a2.join(",")})`); root.setProperty("--accent2-rgb", a2.join(", "));
+    root.setProperty("--accent3-rgb", shiftHue(t.accent, 150).join(", ")); root.setProperty("--accent4-rgb", shiftHue(t.accent, 215).join(", "));   // the Liquid glass backdrop follows your accent colour
     root.setProperty("--bg", t.background);
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
+    // Liquid glass: five soft colour shapes behind the cards, each drifting a little on its own (CSS only, see .lq-bg)
+    let lq = document.querySelector(".lq-bg");
+    if (t.card === "liquid" && !lq) { lq = document.createElement("div"); lq.className = "lq-bg"; lq.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; document.body.prepend(lq); }
+    else if (t.card !== "liquid" && lq) lq.remove();
     // Glass strength from the transparency slider (default 50 %). Down to 50 %: the white sheen fades (--gk). Below 50 %: it stays
     // see-through but gets a smoky dark tint (--gd) instead of turning milky white.
     const gs = (100 - Math.max(10, Math.min(90, t.transparency ?? 50))) / 50;

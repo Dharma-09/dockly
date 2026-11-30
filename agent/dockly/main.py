@@ -33,7 +33,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from . import claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
-from .actions import press_media_key, run_action
+from .actions import open_playlist, press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
 
@@ -407,6 +407,26 @@ async def post_action(action_id: str, request: Request, new: bool = False):
     except Exception as e:
         raise HTTPException(500, str(e))
     return {"ok": True}
+
+
+@router.post("/api/playlist")
+async def post_playlist(request: Request):
+    """Open a Spotify / YouTube playlist link on the PC (the media cards' Playlists list). Only allow-listed links."""
+    require_token(request)
+    if not action_limiter.allow():
+        raise HTTPException(429, "too many requests")
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad request")
+    link = body.get("url") if isinstance(body, dict) else None
+    try:
+        service = await asyncio.to_thread(open_playlist, str(link or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        raise HTTPException(502, f"could not open it: {e}")
+    return {"ok": True, "service": service}
 
 
 @router.post("/api/media/{cmd}")

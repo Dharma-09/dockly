@@ -937,9 +937,49 @@
     };
   }
 
+  // ----- Playlists: a small button on the media cards opens a list of your Spotify / YouTube playlists; tap one to play it on the PC -----
+  // The list is set per card in Settings ("Name | link", one per line). The phone only sends the link; the PC opens it, and only
+  // allow-listed Spotify / YouTube playlist links are ever opened (see /api/playlist).
+  const PL_FIELD = { key: "playlists", label: "Playlists (one per line: Name | Spotify or YouTube link)", type: "lines" };
+  function playlistUi(el, o) {
+    const items = (Array.isArray(o.playlists) ? o.playlists : []).map((line) => {
+      const s = String(line), i = s.lastIndexOf("|"), url = (i >= 0 ? s.slice(i + 1) : s).trim();
+      if (!/^(https:\/\/|spotify:)/.test(url)) return null;
+      const svc = /spotify/i.test(url) ? "spotify" : "youtube";
+      return { url, svc, name: (i > 0 ? s.slice(0, i).trim() : "") || (svc === "spotify" ? "Spotify playlist" : "YouTube playlist") };
+    }).filter(Boolean).slice(0, 30);
+    if (!items.length) return;
+    el.classList.add("has-pl");
+    const btn = document.createElement("button");
+    btn.className = "pl-btn"; btn.setAttribute("aria-label", "Playlists"); btn.dataset.noswipe = "";
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M19 9v8.5a2.5 2.5 0 1 1-1.4-2.2V9z" fill="currentColor" stroke="none"/></svg>';
+    const sheet = document.createElement("div");
+    sheet.className = "pl-sheet"; sheet.hidden = true; sheet.dataset.noswipe = "";
+    sheet.innerHTML = `<div class="pl-head"><b>Playlists</b><span class="pl-msg"></span><button class="pl-x" aria-label="Close">✕</button></div>
+      <div class="pl-list">${items.map((p, i) => `<button class="pl-row ${p.svc}" data-i="${i}"><i></i><span>${esc(p.name)}</span><em>${p.svc === "spotify" ? "Spotify" : "YouTube"}</em></button>`).join("")}</div>`;
+    el.appendChild(btn); el.appendChild(sheet);
+    const msg = sheet.querySelector(".pl-msg");
+    const set = (open) => { sheet.hidden = !open; msg.textContent = ""; };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); if (navigator.vibrate) navigator.vibrate(8); set(sheet.hidden); });
+    sheet.querySelector(".pl-x").addEventListener("click", (e) => { e.stopPropagation(); set(false); });
+    sheet.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const row = e.target.closest(".pl-row"); if (!row) return;
+      const p = items[+row.dataset.i]; if (navigator.vibrate) navigator.vibrate(12);
+      row.classList.add("busy"); msg.textContent = "";
+      try {
+        const r = await fetch("/api/playlist", { method: "POST", headers: { "Content-Type": "application/json", ...((window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {}) }, body: JSON.stringify({ url: p.url }) });
+        if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch {} throw new Error(m || r.status); }
+        set(false);
+      } catch (err) { msg.textContent = String(err.message || err).slice(0, 60); }
+      row.classList.remove("busy");
+    });
+  }
+
   // ----- What's Playing: the compact card (title, progress, every control, mute) -----
   W.nowplaying = {
     title: "What's Playing", icon: "🎵", size: { w: 8, h: 2 }, live: true,
+    fields: [PL_FIELD],
     mount(el, o, ctx) {
       el.classList.add("np", "idle", "paused");
       el.dataset.player = "1"; // panel.js hides the island on pages that have a player card
@@ -948,7 +988,7 @@
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
         <div class="np-ctl">${controls('<button data-c="mute" class="k-mute" aria-label="Mute">' + IC.volHigh + "</button>")}</div></div></div>`;
       const p = bindPlayer(el, ctx, ".np-ctl");
-      el._player = p;
+      el._player = p; playlistUi(el, o);
       el.querySelector('[data-c="mute"]').addEventListener("click", (e) => {
         if (navigator.vibrate) navigator.vibrate(10);
         const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
@@ -968,6 +1008,7 @@
   // ----- What's Playing + Volume: same card with room for the volume slider, shuffle and repeat -----
   W.mediacontrol = {
     title: "What's Playing + Volume", icon: "🎚️", size: { w: 8, h: 4 }, live: true,
+    fields: [PL_FIELD],
     mount(el, o, ctx) {
       el.classList.add("np", "mc", "idle", "paused");
       el.dataset.player = "1";
@@ -982,7 +1023,7 @@
       </div>`;
       const q = (s) => el.querySelector(s);
       const p = bindPlayer(el, ctx, ".mc-ctl");
-      el._player = p;
+      el._player = p; playlistUi(el, o);
       // volume: a VERTICAL slider - drag (or tap) up = louder, down = quieter (sent ~10x/s); tap the speaker to mute
       const vt = q(".mc-vol .vtrack"), pct = q(".mc-vol .pct");
       let dragging = false, active = false, lastSend = 0, hold = null, level = 50;

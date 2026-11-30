@@ -317,3 +317,23 @@ def test_glass_transparency_defaults_to_50_and_is_range_checked():
         body["theme"]["transparency"] = bad
         with pytest.raises(ValueError):
             config.validate_settings(body)
+
+
+
+def test_playlist_links_are_allow_listed():
+    import pytest
+    from dockly import actions
+    assert actions.playlist_target("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc") == ("spotify", "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M:play")
+    assert actions.playlist_target("https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI")[0] == "youtube"
+    for bad in ("javascript:alert(1)", "file:///c:/windows/system32/calc.exe", "https://evil.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI",
+                "https://www.youtube.com.evil.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", "http://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI",
+                "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M && calc", "spotify:playlist:x", ""):
+        with pytest.raises(ValueError):
+            actions.playlist_target(bad)
+
+
+def test_playlist_route_needs_a_token_and_refuses_bad_links(phone, admin):
+    assert phone.post("/api/playlist", json={"url": "https://www.youtube.com/playlist?list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI"}).status_code == 401
+    tok = main.cfg.data["token"]
+    r = admin.post("/api/playlist", json={"url": "https://evil.example/x"}, headers={"x-dockly-token": tok})
+    assert r.status_code == 400
