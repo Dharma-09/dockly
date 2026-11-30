@@ -14,7 +14,6 @@ from urllib.parse import urlparse
 from . import webmedia, winfocus
 
 BROWSERS = ("brave", "chrome", "msedge", "firefox", "opera", "vivaldi")
-MAX_TABS = 40
 
 # What the tab title looks like for sites whose name is not simply part of the address.
 HINTS = {
