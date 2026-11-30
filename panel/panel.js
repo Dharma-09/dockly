@@ -72,7 +72,10 @@
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
-    root.setProperty("--gk", ((100 - Math.max(10, Math.min(90, t.transparency ?? 50))) / 50).toFixed(3));   // glass opacity multiplier: 1 at the default 50 % transparent
+    // Glass strength from the transparency slider (default 50 %). Down to 50 %: the white sheen fades (--gk). Below 50 %: it stays
+    // see-through but gets a smoky dark tint (--gd) instead of turning milky white.
+    const gs = (100 - Math.max(10, Math.min(90, t.transparency ?? 50))) / 50;
+    root.setProperty("--gk", Math.min(1, gs).toFixed(3)); root.setProperty("--gd", (Math.max(0, gs - 1) * 0.3).toFixed(3));
     document.body.classList.toggle("nolabels", !!(layout.ui && layout.ui.labels === false)); // icon-only buttons = bigger logos
     if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.configure(!(layout.ui && layout.ui.island === false));
     const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t.background;
