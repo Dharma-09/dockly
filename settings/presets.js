@@ -39,7 +39,7 @@
       pages: [{
         name: "Main",
         widgets: [
-          hero("clock", { seconds: true }),
+          hero("clock"),
           side("weather", 0, city),
           side("timer", 2, { minutes: 25 }),
           { type: "nowplaying", x: 0, y: 4, w: 8, h: 2, opts: {} },

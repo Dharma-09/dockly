@@ -14,9 +14,10 @@ from pathlib import Path
 
 ROOT = Path.home() / ".claude" / "projects"
 MAX_AGE = 6 * 3600     # sessions untouched for longer are not shown
-TAIL = 2 * 1024 * 1024       # bytes read from the end of each file
+TAIL = 1024 * 1024       # bytes read from the end of each file
 BUSY = 15              # seconds without a write before a "tool_use" counts as waiting
 _cache = {"t": 0.0, "v": []}
+_scan = {"t": 0.0, "files": []}
 
 
 def _text(content) -> str:
@@ -32,7 +33,7 @@ def _clean(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def _read(path: Path, now: float):
+def _parse(path: Path):
     mtime = path.stat().st_mtime
     with open(path, "rb") as f:
         f.seek(0, 2)
@@ -67,23 +68,32 @@ def _read(path: Path, now: float):
             break
     if last is None:
         return None
-    age = now - mtime
+    name = Path(cwd).name if cwd else path.parent.name
+    return {"last": last, "name": name or path.parent.name, "you": _clean(last_user, 90), "claude": _clean(last_assistant, 140),
+            "id": path.stem[:8], "cwd": cwd}
+
+
+_parsed: dict = {}      # path -> (mtime, size, parsed): a file is only re-read when it actually changed
+
+
+def _read(path: Path, now: float):
+    st = path.stat()
+    hit = _parsed.get(path)
+    if hit and hit[0] == st.st_mtime and hit[1] == st.st_size:
+        base = hit[2]
+    else:
+        base = _parse(path)
+        _parsed[path] = (st.st_mtime, st.st_size, base)
+    if base is None:
+        return None
+    last, age = base["last"], now - st.st_mtime
     if last["type"] == "assistant" and last["tool"]:
         state = "working" if age < BUSY else "waiting"
     elif last["type"] == "assistant" and last["stop"] in ("end_turn", "stop_sequence", None) and not last["tool"]:
         state = "done"
     else:
         state = "working" if age < 45 else "idle"
-    name = Path(cwd).name if cwd else path.parent.name
-    return {
-        "name": name or path.parent.name,
-        "state": state,
-        "age": round(age),
-        "you": _clean(last_user, 90),
-        "claude": _clean(last_assistant, 140),
-        "id": path.stem[:8],
-        "cwd": cwd,
-    }
+    return {"name": base["name"], "state": state, "age": round(age), "you": base["you"], "claude": base["claude"], "id": base["id"], "cwd": base["cwd"]}
 
 
 def snapshot(limit: int = 4) -> list:
@@ -92,8 +102,17 @@ def snapshot(limit: int = 4) -> list:
         return _cache["v"][:limit]
     out = []
     try:
+        if now - _scan["t"] > 6 or not _scan["files"]:      # walking every project folder is the expensive part: every 6 s
+            files = []
+            for p in ROOT.glob("*/*.jsonl"):
+                try:
+                    files.append((p.stat().st_mtime, p))
+                except OSError:
+                    pass
+            files.sort(reverse=True)
+            _scan["t"], _scan["files"] = now, [p for _m, p in files[:8]]
         files = []
-        for p in ROOT.glob("*/*.jsonl"):
+        for p in _scan["files"]:
             try:
                 files.append((p.stat().st_mtime, p))
             except OSError:
