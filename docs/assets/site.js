@@ -16,10 +16,20 @@
   const gal = $("#gallery");
   if (gal) {
     const img = $("img", gal), caption = $("#galCap");
+    // Preload every screenshot and only swap the picture once the new one has loaded (on a slow connection the old page
+    // used to stay visible under the newly selected tab).
+    const cache = {};
+    const preload = (src) => cache[src] || (cache[src] = new Promise((res) => { const im = new Image(); im.onload = im.onerror = () => res(src); im.src = src; }));
+    let token = 0;
     $$("[data-shot]", gal).forEach((b) => (b.onclick = () => {
       $$("[data-shot]", gal).forEach((x) => x.classList.toggle("on", x === b));
-      img.style.opacity = 0; setTimeout(() => { img.src = b.dataset.shot; img.alt = b.textContent; if (caption) caption.textContent = b.dataset.cap || ""; img.style.opacity = 1; }, 160);
+      const my = ++token; img.style.opacity = 0; if (caption) caption.textContent = b.dataset.cap || "";
+      Promise.all([preload(b.dataset.shot), new Promise((r) => setTimeout(r, 160))]).then(() => {
+        if (my !== token) return;             // a newer tab was chosen meanwhile
+        img.src = b.dataset.shot; img.alt = b.textContent; img.style.opacity = 1;
+      });
     }));
+    setTimeout(() => $$("[data-shot]", gal).forEach((b) => preload(b.dataset.shot)), 800);
     img.style.transition = "opacity .16s";
     let i = 0; const btns = $$("[data-shot]", gal);
     const auto = setInterval(() => { if (document.hidden) return; i = (i + 1) % btns.length; btns[i].click(); }, 4200);
