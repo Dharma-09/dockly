@@ -114,7 +114,10 @@ class Metrics:
         per_core = psutil.cpu_percent(percpu=True)
         mem = psutil.virtual_memory()
         batt = psutil.sensors_battery() if (want is None or "battery" in want) and hasattr(psutil, "sensors_battery") else None
-        freq = psutil.cpu_freq()
+        try:
+            freq = psutil.cpu_freq()       # missing on some macOS builds, and it can fail on virtual machines
+        except (AttributeError, OSError, NotImplementedError):
+            freq = None
 
         return {
             "ts": now,

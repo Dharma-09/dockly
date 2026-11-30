@@ -21,6 +21,8 @@ def test_fast_process_list_is_well_formed():
     import psutil
     procs = procs_fast.snapshot(psutil.cpu_count() or 1, psutil.virtual_memory().total)
     assert procs and all({"name", "cpu", "mem"} <= set(p) for p in procs[:5])
+    names = {p["name"].lower() for p in procs}
+    assert "system" in names or "explorer.exe" in names or any(n.endswith(".exe") for n in names)      # real names, not garbage / "?"
     snap = metrics.Metrics().snapshot()
     assert 0 <= snap["cpu"]["percent"] <= 100 and snap["ram"]["total_gb"] > 0
 
