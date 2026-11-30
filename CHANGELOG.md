@@ -16,7 +16,6 @@
 - Phones that report little memory switch to Battery saver by themselves
 - Claude agents thread: shows what each tool printed (short) and the size of Edit / Write changes
 - Settings: the Claude Code help text no longer says the phone powers are off by default
-- New **Settings walkthrough** section on the landing page
 
 **Faster and lighter (PC and phone)**
 - The panel's files and data are compressed on the way to the phone: 269 KB -> 76 KB for a first load
