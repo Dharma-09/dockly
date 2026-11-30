@@ -17,6 +17,7 @@
 **Put a spare phone on your desk and see everything at a glance: the time, weather, what's playing, your PC's CPU and memory, your Claude Code sessions and GitHub pull requests. Tap its big buttons to open apps, switch windows, control the volume, lock or sleep your PC.** Free, no account, nothing leaves your network.
 
 <p align="center"><img src="docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
+<p align="center"><a href="docs/img/dockly-demo.mp4"><b>▶ Watch the 30-second video (MP4)</b></a></p>
 
 <p align="center">
   <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
