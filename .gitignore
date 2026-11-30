@@ -15,7 +15,7 @@ android/local.properties
 *.local.js
 *.local.css
 *.local.json
-agent/dockly/local_ext.py
+agent/dockly/local_*.py
 panel/logos.local/
 
 # private bridge extension (contains a secret key)
