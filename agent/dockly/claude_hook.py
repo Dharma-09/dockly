@@ -13,7 +13,12 @@ from pathlib import Path
 
 
 def admin_port() -> int:
-    cfg = Path(os.environ.get("DOCKLY_CONFIG") or Path(__file__).resolve().parent.parent / "config.json")
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))      # this file runs as a plain script: make `dockly` importable
+    try:
+        from dockly.paths import DATA
+    except Exception:
+        DATA = Path(__file__).resolve().parent.parent
+    cfg = Path(os.environ.get("DOCKLY_CONFIG") or DATA / "config.json")
     try:
         return int(json.loads(cfg.read_text(encoding="utf-8")).get("admin_port", 8766))
     except (OSError, ValueError):

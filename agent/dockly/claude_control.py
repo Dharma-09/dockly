@@ -255,6 +255,8 @@ def focus_session(session_id: str) -> str:
         cli = claude_cli()
         if not cli:
             return ""
+        if sys.platform != "win32":                              # a new terminal window is only known how to open on Windows
+            return ""
         subprocess.Popen(["cmd", "/c", "start", "", "cmd", "/k", cli, "attach", short], creationflags=0, cwd=d.get("cwd") or None)
         return "attached"
     folder = Path(d.get("cwd") or "").name.lower()

@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]   # Dockly is Windows-first: its Windows-only code runs here too
+        os: [ubuntu-latest, windows-latest, macos-latest]   # Windows, Linux and macOS: the tests and the installable package run on all three
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -34,3 +34,5 @@ jobs:
       - name: No private files tracked
         run: |
           if git ls-files | grep -E '(\.local\.|^private/|agent/config\.json|\.log$)'; then echo "private file is tracked"; exit 1; fi
+      - name: The installable package (build the wheel, check its files, install it in a fresh venv and run it)
+        run: python scripts/check_wheel.py

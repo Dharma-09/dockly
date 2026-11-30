@@ -35,7 +35,7 @@
     <p class="sub">Put a spare phone on your desk and see the time, weather, what's playing, your PC's CPU and memory, your Claude Code sessions and GitHub pull requests. Tap its big buttons to open apps, switch windows, change the volume, lock or sleep your PC. Free, with no account, and nothing leaves your network.</p>
     <p class="sub" style="font-size:16px;margin-top:-6px"><b>A free Stream Deck alternative: an old phone dashboard for your PC, with a built-in Claude Code monitor.</b></p>
     <div class="btns"><a class="btn primary" href="#quickstart">Download and install</a><a class="btn" href="https://github.com/Dharma-09/dockly">View on GitHub</a></div>
-    <div class="badges"><span>Windows 10/11</span><span>iPhone &amp; Android</span><span>No cloud, no account</span><span>Free · open source (MIT)</span><a href="https://github.com/Dharma-09/dockly/releases/latest" style="display:inline-block"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dharma-09/dockly?color=4f9dff" style="height:22px;vertical-align:middle"></a><a href="https://github.com/Dharma-09/dockly/stargazers" style="display:inline-block"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Dharma-09/dockly?style=social" style="height:22px;vertical-align:middle"></a></div>
+    <div class="badges"><span>Windows · macOS · Linux</span><span>iPhone &amp; Android</span><span>No cloud, no account</span><span>Free · open source (MIT)</span><a href="https://github.com/Dharma-09/dockly/releases/latest" style="display:inline-block"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dharma-09/dockly?color=4f9dff" style="height:22px;vertical-align:middle"></a><a href="https://github.com/Dharma-09/dockly/stargazers" style="display:inline-block"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Dharma-09/dockly?style=social" style="height:22px;vertical-align:middle"></a></div>
 
     <div class="gallery" id="gallery">
       <div class="tabs">
@@ -83,26 +83,42 @@
       <!-- ======================= QUICK START ======================= -->
       <section id="quickstart">
         <div class="eyebrow">Install</div>
-        <h2>Download and install</h2>
-        <p class="lead">You need a Windows 10/11 PC with <a href="https://www.python.org/downloads/">Python 3.10 or newer</a> (tick "Add Python to PATH" when you install it), and a phone: any old iPhone or Android.</p>
+        <h2>Install in one command</h2>
+        <p class="lead">You need a Windows, macOS or Linux PC with <a href="https://www.python.org/downloads/">Python 3.10 or newer</a>, and a phone: an iPhone or iPad with iOS 15+, or an Android with a current Chrome. No account, no cloud.</p>
+        <div class="grid" style="grid-template-columns:1fr;gap:14px">
+          <div class="card"><h3>Windows</h3><p>Open <b>PowerShell</b> and paste:</p><div class="code"><pre>irm https://raw.githubusercontent.com/Dharma-09/dockly/main/install.ps1 | iex</pre></div></div>
+          <div class="card"><h3>macOS · Linux</h3><p>Open a <b>terminal</b> and paste:</p><div class="code"><pre>curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | sh</pre></div></div>
+        </div>
+        <p class="muted small">That installs Dockly for your user (with pipx, no admin rights), starts it in the background and opens the Settings page at <code>http://127.0.0.1:8766/settings/</code>. By hand: <code>pipx install git+https://github.com/Dharma-09/dockly.git</code> then <code>dockly start</code>.</p>
         <div class="steps">
-          <div class="step"><div><h3>Download Dockly</h3>
-            <p>On <a href="https://github.com/Dharma-09/dockly">the GitHub page</a> press <b>Code → Download ZIP</b> and unzip it. (Or run <code>git clone https://github.com/Dharma-09/dockly</code>.)</p></div></div>
-          <div class="step"><div><h3>Start it</h3>
-            <p>Open the folder and double-click <b><code>dockly.bat</code></b>. The first time it sets everything up by itself (about a minute), then opens the Settings page.</p>
-            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. Guest or public Wi-Fi often stops devices talking to each other; see .</div></div></div>
           <div class="step"><div><h3>Pick a look and press Save</h3>
             <p>In Settings press <b>Templates</b>, choose <b>Add</b> on one, then <b>Save</b>.</p></div></div>
           <div class="step"><div><h3>Connect your phone</h3>
-            <p>Open the <b>Connect phone</b> tab, switch on <b>Allow phone over Wi-Fi</b> and press <b>Save &amp; restart Dockly</b> (Wi-Fi access is off until you allow it). Then scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share → <b>Add to Home Screen</b> for a full-screen app. More ways to connect are in <a href="#pairing">Pair your phone</a>.</p></div></div>
+            <p>Open the <b>Connect phone</b> tab, switch on <b>Allow phone over Wi-Fi</b> and press <b>Save &amp; restart Dockly</b> (Wi-Fi access is off until you allow it). Then scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share → <b>Add to Home Screen</b>; on Android choose <b>Install app</b> in Chrome. More ways to connect are in <a href="#pairing">Pair your phone</a>.</p>
+            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. Guest or public Wi-Fi often stops devices talking to each other; see <a href="#pairing">Pair your phone</a>.</div></div></div>
         </div>
+        <h3 style="margin-top:30px">What works where</h3>
+        <div class="tablewrap"><table>
+          <tr><th>PC</th><th>Dashboard, Settings, buttons, Claude Code</th><th>Volume</th><th>What's Playing</th><th>Jump to open window</th></tr>
+          <tr><td><b>Windows 10 / 11</b></td><td>yes</td><td>yes</td><td>every player, stacked</td><td>yes (apps and browser tabs)</td></tr>
+          <tr><td><b>macOS 12+</b></td><td>yes</td><td>yes</td><td>Spotify and Apple Music</td><td>app activate</td></tr>
+          <tr><td><b>Linux</b></td><td>yes</td><td>PipeWire, PulseAudio, ALSA</td><td>any MPRIS player (<code>playerctl</code>)</td><td>X11 (<code>wmctrl</code> / <code>xdotool</code>)</td></tr>
+        </table></div>
+        <div class="tablewrap"><table>
+          <tr><th>Phone</th><th>Works with</th></tr>
+          <tr><td><b>iPhone / iPad</b></td><td>iOS / iPadOS 15+ (iPhone 6s and later), Safari or a Home Screen app</td></tr>
+          <tr><td><b>Android</b></td><td>Android 7+ with Chrome 88+, as a web app, or the Dockly Android app (scans the QR code)</td></tr>
+          <tr><td><b>Anything else</b></td><td>any recent browser: a Fire tablet, a laptop, an old netbook</td></tr>
+        </table></div>
+        <p class="muted small">Windows is the most complete platform. The macOS and Linux parts are covered by automated tests on both systems, and reports from real machines are welcome. An older browser shows a short note instead of a black page.</p>
         <h3 style="margin-top:30px">Everyday use</h3>
         <div class="tablewrap"><table>
           <tr><th>Type this in the Dockly folder</th><th>What it does</th></tr>
-          <tr><td><code>dockly</code></td><td>Start Dockly in this window (Ctrl+C stops it)</td></tr>
-          <tr><td><code>dockly start</code> · <code>dockly stop</code></td><td>Run it hidden in the background · stop it</td></tr>
+          <tr><td><code>dockly start</code></td><td>Run Dockly hidden in the background (it restarts itself if it crashes) and open Settings</td></tr>
+          <tr><td><code>dockly</code></td><td>Run it in this window instead (Ctrl+C stops it)</td></tr>
+          <tr><td><code>dockly stop</code> · <code>dockly open</code></td><td>Stop it · open the Settings page</td></tr>
           <tr><td><code>dockly status</code></td><td>Is it running? Is auto-start on?</td></tr>
-          <tr><td><code>dockly autostart</code> · <code>dockly noautostart</code></td><td>Start Dockly automatically when you log in · turn that off</td></tr>
+          <tr><td><code>dockly autostart</code> · <code>dockly noautostart</code></td><td>Start Dockly automatically when you log in to Windows · turn that off</td></tr>
         </table></div>
         <p class="muted small">In PowerShell type <code>.\dockly</code>. Settings is always at <code>http://127.0.0.1:8766/settings/</code> on your PC.</p>
       </section>

@@ -10,7 +10,7 @@
   <a href="https://github.com/Dharma-09/dockly/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Dharma-09/dockly?style=social"></a>
   <a href="https://github.com/Dharma-09/dockly/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dharma-09/dockly?color=4f9dff"></a>
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
-  <img alt="Windows" src="https://img.shields.io/badge/PC-Windows%2010%2F11-0078d4">
+  <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/PC-Windows%20%7C%20macOS%20%7C%20Linux-0078d4"> <img alt="iPhone and Android" src="https://img.shields.io/badge/phone-iPhone%20%7C%20Android-3ddc97">
   <img alt="No cloud, no account" src="https://img.shields.io/badge/cloud-none-3ddc97">
 </p>
 
@@ -28,28 +28,62 @@ A free Stream Deck alternative: an old phone dashboard for your PC, with a built
   <img src="docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
 </p>
 
-## Download and install
+## Install (one command)
 
-**You need:** a Windows 10/11 PC with [Python 3.10 or newer](https://www.python.org/downloads/) (tick "Add Python to PATH" when installing), and a phone (any old iPhone or Android).
+**You need:** a PC (Windows, macOS or Linux) with [Python 3.10 or newer](https://www.python.org/downloads/), and a phone with a modern browser (iPhone / iPad with iOS 15+, or Android with a current Chrome). Nothing else: no account, no cloud.
 
-1. **Download Dockly:** click **Code -> Download ZIP** on this page and unzip it, or run `git clone https://github.com/Dharma-09/dockly`.
-2. **Start it:** open the folder and double-click **`dockly.bat`**. The first time it sets everything up by itself (about a minute), then opens the Settings page.
-3. **Pick a look:** in Settings press **Templates**, choose one (Desk, Entertainment, Coding, Productivity or System) and press **Save**.
-4. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly** (Wi-Fi is off until you allow it). Then scan the QR code with the phone's camera (phone and PC on the same Wi-Fi). On an iPhone, tap Share -> **Add to Home Screen** for a full-screen app.
+**Windows** - open PowerShell and paste:
 
-That's it. Prefer pictures? There is a step-by-step **[guide with screenshots](https://dharma-09.github.io/dockly/)**.
+```powershell
+irm https://raw.githubusercontent.com/Dharma-09/dockly/main/install.ps1 | iex
+```
+
+**macOS / Linux** - open a terminal and paste:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | sh
+```
+
+That installs Dockly for your user (with [pipx](https://pipx.pypa.io), no admin rights), starts it in the background and opens the **Settings page** at `http://127.0.0.1:8766/settings/`. Prefer to do it by hand? `pipx install git+https://github.com/Dharma-09/dockly.git` and then `dockly start`.
+
+Then, in Settings:
+1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity or System) and press **Save**.
+2. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly**. Scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share -> **Add to Home Screen** for a full-screen app; on Android open the link in Chrome and choose **Install app** (or use the Dockly Android app).
+
+Prefer pictures? There is a step-by-step **[guide with screenshots](https://dharma-09.github.io/dockly/)**.
+
+<details><summary>Installing from the source folder instead (developers)</summary>
+
+Click **Code -> Download ZIP** and unzip it (or `git clone https://github.com/Dharma-09/dockly`), then double-click **`dockly.bat`** on Windows or run `./dockly.sh` on macOS / Linux. It creates its own Python environment on the first run.
+</details>
+
+## What works where
+
+| PC | Dashboard, Settings, layouts, buttons (apps, links, hotkeys, lock, sleep), Claude Code cards | Volume | What's Playing + controls | Jump to an open window |
+|---|---|---|---|---|
+| **Windows 10 / 11** | yes | yes | Spotify, YouTube in a browser, VLC... (all players, stacked) | yes (any app or browser tab) |
+| **macOS 12+** | yes | yes | Spotify and Apple Music (allow the one-time Automation prompt) | app activate (`proc:Name`) |
+| **Linux** (X11 / Wayland) | yes | PipeWire, PulseAudio or ALSA | any MPRIS player through `playerctl` (`sudo apt install playerctl`) | X11 with `wmctrl` or `xdotool` |
+
+| Phone / tablet | Works with |
+|---|---|
+| **iPhone / iPad** | iOS / iPadOS 15 or newer (iPhone 6s and later), in Safari or as a Home Screen app |
+| **Android** | Android 7+ with a current Chrome (version 88+), as a web app, or the Dockly Android app (WebView, scans the QR code) |
+| **Anything else** | any recent browser: a Fire tablet, a laptop, an old netbook |
+
+An older browser shows a short "too old" note instead of a black page. Windows is the most complete platform; the macOS and Linux parts are covered by automated tests on macOS and Ubuntu, and real-world reports are welcome (open an issue).
 
 ## Everyday use
 
 | Command | What it does |
 |---|---|
-| `dockly` | Start Dockly in this window (Ctrl+C stops it) |
-| `dockly start` / `dockly stop` | Run it hidden in the background / stop it |
-| `dockly status` | Is it running? Is auto-start on? |
-| `dockly autostart` | Start Dockly automatically when you log in to Windows |
-| `dockly noautostart` | Turn that off |
+| `dockly start` | Run Dockly hidden in the background (it restarts itself if it crashes) and open Settings |
+| `dockly` | Run it in this window instead (Ctrl+C stops it) |
+| `dockly stop` / `dockly status` | Stop it / is it running? |
+| `dockly open` | Open the Settings page |
+| `dockly autostart` / `dockly noautostart` | Start Dockly when you log in to Windows / turn that off |
 
-Open a terminal in the Dockly folder and type these (in PowerShell type `.\dockly`). Settings is always at `http://127.0.0.1:8766/settings/` on your PC.
+Settings is always at `http://127.0.0.1:8766/settings/` on your PC. Your layout and phone keys are kept in your user folder (`%APPDATA%\Dockly`, `~/Library/Application Support/Dockly` or `~/.config/dockly`), so updating Dockly (`pipx upgrade dockly`) never touches them.
 
 ## What you get
 
