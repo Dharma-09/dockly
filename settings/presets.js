@@ -52,7 +52,7 @@
       desc: "What's Playing + Volume, clock, weather and your streaming apps",
       actions: {
         "ent-yt": A("YouTube", "ic:youtube", "url", "https://www.youtube.com"),
-        "ent-ytm": A("YT Music", "ic:ytmusic", "url", "https://music.youtube.com"),
+        "ent-whatsapp": A("WhatsApp", "ic:whatsapp", "url", "https://web.whatsapp.com"),
         "ent-spotify": A("Spotify", "ic:spotify", "app", "spotify:"),
         "ent-netflix": A("Netflix", "ic:netflix", "url", "https://www.netflix.com"),
         "ent-appletv": A("Apple TV", "ic:appletv", "url", "https://tv.apple.com"),
@@ -62,7 +62,7 @@
         name: "Entertainment",
         widgets: [
           hero("mediacontrol"), side("clock", 0), side("weather", 2, city),
-          ...bottom(["ent-yt", "ent-ytm", "ent-spotify", "ent-netflix", "ent-appletv", "ent-prime"]),
+          ...bottom(["ent-yt", "ent-whatsapp", "ent-spotify", "ent-netflix", "ent-appletv", "ent-prime"]),
         ],
       }],
     },
