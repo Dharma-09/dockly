@@ -246,8 +246,8 @@ body.portrait .weather .wx-art { width: 86%; right: -16%; }
 .cal .cal-grid span i { font-style: normal; display: flex; align-items: center; justify-content: center; height: min(100%, 2.1em); aspect-ratio: 1; border-radius: 50%; }
 .cal .cal-grid .we:not(.out) { color: var(--muted); }
 .cal .cal-grid .out { color: rgba(255, 255, 255, .22); }
-.cal .cal-grid .today i { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 0 14px rgba(var(--accent-rgb, 79, 157, 255), .55); }
-.cal .cal-grid .today { color: #fff; }
+.cal .cal-grid .today i { background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; box-shadow: 0 0 10px rgba(var(--accent-rgb, 79, 157, 255), .35); }   /* dark number on a light accent, white on a dark one */
+.cal .cal-grid .today { color: var(--on-accent, #fff); }
 
 /* ---------- reminder card: title + count, round check boxes, strike-through when done ---------- */
 .rem { padding: 14px 16px 12px; }

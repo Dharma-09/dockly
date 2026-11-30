@@ -66,6 +66,7 @@
     const root = document.documentElement.style;
     const a = hexToRgb(t.accent), a2 = shiftHue(t.accent, 55);
     root.setProperty("--accent", t.accent); root.setProperty("--accent-rgb", a.join(", "));
+    root.setProperty("--on-accent", (0.299 * a[0] + 0.587 * a[1] + 0.114 * a[2]) > 150 ? "#0b0f17" : "#fff");   // readable text on a light or dark accent
     root.setProperty("--accent2", `rgb(${a2.join(",")})`); root.setProperty("--accent2-rgb", a2.join(", "));
     root.setProperty("--bg", t.background);
     root.setProperty("--radius", (t.radius ?? 22) + "px");
