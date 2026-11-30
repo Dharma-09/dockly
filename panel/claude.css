@@ -118,3 +118,5 @@ body[data-card="liquid"] .cc-thread { background: rgba(14, 18, 40, .9); -webkit-
 .cc-th-foot button { flex: 1; height: 34px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255, 255, 255, .08); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
 .cc-th-foot button[data-do="open"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: var(--on-accent, #fff); }
 .cc-th-foot .danger { color: var(--bad); }
+.cc-tool { flex-wrap: wrap; } .cc-diff { margin-left: auto; font-style: normal; font-size: 11px; color: #3ddc97; font-variant-numeric: tabular-nums; }
+.cc-out { flex-basis: 100%; font-size: 11px; color: var(--muted); opacity: .8; font-family: ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 3.4em; overflow: hidden; }

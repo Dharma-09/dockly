@@ -77,7 +77,7 @@
       const sig = JSON.stringify(turns);
       if (sig === shown) return; shown = sig;
       const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40 || !list.dataset.ready;
-      list.innerHTML = turns.map((t) => `<div class="cc-msg ${t.role}"><div class="cc-who">${t.role === "you" ? "You" : "Claude"}${t.ts ? " · " + ago(Math.max(0, Date.now() / 1000 - t.ts)) : ""}</div>${t.text ? `<div class="cc-txt">${esc(t.text)}</div>` : ""}${(t.tools || []).map((x) => `<div class="cc-tool"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></div>`).join("")}</div>`).join("")
+      list.innerHTML = turns.map((t) => `<div class="cc-msg ${t.role}"><div class="cc-who">${t.role === "you" ? "You" : "Claude"}${t.ts ? " · " + ago(Math.max(0, Date.now() / 1000 - t.ts)) : ""}</div>${t.text ? `<div class="cc-txt">${esc(t.text)}</div>` : ""}${(t.tools || []).map((x) => `<div class="cc-tool"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span>${x.diff ? `<i class="cc-diff">${esc(x.diff)}</i>` : ""}${x.out ? `<div class="cc-out">${esc(x.out)}</div>` : ""}</div>`).join("")}</div>`).join("")
         || `<div class="cc-empty">No messages yet.</div>`;
       list.dataset.ready = "1"; if (atEnd) list.scrollTop = list.scrollHeight;
     };

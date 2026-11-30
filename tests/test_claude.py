@@ -300,7 +300,7 @@ def test_thread_returns_the_recent_conversation(home, paired, admin):
     assert roles[-2:] == ["you", "claude"]
     reply = out["turns"][-1]
     assert "On it." in reply["text"] and "All green." in reply["text"] and "sub-agent" not in reply["text"]
-    assert reply["tools"] == [{"name": "Bash", "desc": "pytest -q"}]
+    assert [(t["name"], t["desc"]) for t in reply["tools"]] == [("Bash", "pytest -q")]
     assert not any("hidden" in t["text"] or t["text"] == "meta" for t in out["turns"])
 
 
@@ -311,3 +311,19 @@ def test_thread_rejects_bad_ids_and_needs_a_token(phone, admin, home):
     tok = main.cfg.data["token"]
     assert admin.get("/api/claude/thread/..%2F..%2Fx", headers={"x-dockly-token": tok}).status_code in (400, 404)
     assert admin.get("/api/claude/thread/aaaaaaaa-bbbb", headers={"x-dockly-token": tok}).status_code == 404
+
+
+def test_thread_shows_what_a_tool_printed_and_how_big_an_edit_was(home):
+    path = next((home / "projects").glob("*/*.jsonl"))
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    edit_input = {"file_path": "a.py", "old_string": "x\ny", "new_string": "x\ny\nz"}
+    rows = [{"type": "assistant", "timestamp": ts, "message": {"content": [
+                {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "pytest -q"}},
+                {"type": "tool_use", "id": "t2", "name": "Edit", "input": edit_input}]}},
+            {"type": "user", "timestamp": ts, "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "content": "82 passed in 12s"}]}}]
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+    claude_control._index["paths"][SID] = path
+    tools = claude_control.thread(SID)["turns"][-1]["tools"]
+    assert tools[0]["out"] == "82 passed in 12s"
+    assert tools[1]["diff"] == "+3 -2" and tools[1]["out"] == ""

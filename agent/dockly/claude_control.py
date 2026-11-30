@@ -341,7 +341,7 @@ def thread(session_id: str, limit: int = 16) -> dict:
         lines = f.read().decode("utf-8", "replace").splitlines()
     if size > THREAD_TAIL:
         lines = lines[1:]                                   # the first line is probably cut in half
-    turns, branch = [], ""
+    turns, branch, results = [], "", {}
     for line in lines:
         try:
             d = json.loads(line)
@@ -354,13 +354,18 @@ def thread(session_id: str, limit: int = 16) -> dict:
         content = (d.get("message") or {}).get("content")
         ts = _ts(d.get("timestamp"))
         if t == "user":
+            for b in content if isinstance(content, list) else []:             # what a tool printed (kept short)
+                if isinstance(b, dict) and b.get("type") == "tool_result":
+                    out = claude_sessions._text(b.get("content")).strip()
+                    if out:
+                        results[b.get("tool_use_id")] = " ".join(out.split())[:200]
             text = claude_sessions._text(content).strip()
             if text and not text.startswith("<"):           # tool results and injected system reminders are not "you"
                 turns.append({"role": "you", "text": text[:700], "tools": [], "ts": ts})
             continue
         blocks = content if isinstance(content, list) else [{"type": "text", "text": content}] if isinstance(content, str) else []
         text = " ".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
-        tools = [{"name": str(b.get("name", ""))[:40], "desc": summarize(b.get("name", ""), b.get("input"))[:160]}
+        tools = [{"name": str(b.get("name", ""))[:40], "desc": summarize(b.get("name", ""), b.get("input"))[:160], "id": b.get("id"), "diff": _diff_size(b.get("name"), b.get("input"))}
                  for b in blocks if isinstance(b, dict) and b.get("type") == "tool_use"]
         if not text and not tools:
             continue
@@ -371,7 +376,21 @@ def thread(session_id: str, limit: int = 16) -> dict:
             last["ts"] = ts or last["ts"]
         else:
             turns.append({"role": "claude", "text": text[:900], "tools": tools[-6:], "ts": ts})
+    for turn in turns:
+        for tool in turn["tools"]:
+            tool["out"] = results.get(tool.pop("id", None), "")
     return {"id": session_id, "branch": branch, "turns": turns[-max(1, min(30, limit)):]}
+
+
+def _diff_size(name, tool_input) -> str:
+    """"+3 -1" for an Edit, "+40" for a Write: how big a change Claude made (never the file content)."""
+    ti = tool_input if isinstance(tool_input, dict) else {}
+    lines = lambda v: len(str(v).splitlines()) if v else 0
+    if name in ("Edit", "MultiEdit") and ("old_string" in ti or "new_string" in ti):
+        return f"+{lines(ti.get('new_string'))} -{lines(ti.get('old_string'))}"
+    if name == "Write" and ti.get("content"):
+        return f"+{lines(ti['content'])}"
+    return ""
 
 
 def stop_session(session_id: str) -> bool:
