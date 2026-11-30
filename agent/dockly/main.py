@@ -90,6 +90,10 @@ def _same_origin(headers) -> bool:
 def require_token(request: Request):
     token, source = _request_token(request)
     dev = authenticate(token, request.scope.get("app"))
+    if not dev and source == "token" and request.cookies.get(COOKIE):
+        # an old token kept in the phone's own storage must not lock out a phone whose cookie is still valid
+        token, source = request.cookies[COOKIE], "cookie"
+        dev = authenticate(token, request.scope.get("app"))
     if not dev:
         raise HTTPException(401, "bad or missing token")
     # Browsers attach cookies by themselves, so a hostile page could try to ride on one: writes must be same-origin.
@@ -399,6 +403,9 @@ async def ws_metrics(ws: WebSocket):
     if not token:
         token, source = ws.cookies.get(COOKIE), "cookie"
     dev = authenticate(token, ws.scope.get("app"))
+    if not dev and source == "token" and ws.cookies.get(COOKIE):
+        token, source = ws.cookies[COOKIE], "cookie"
+        dev = authenticate(token, ws.scope.get("app"))
     if not dev:
         await ws.close(code=4401)
         return

@@ -72,6 +72,13 @@ def test_pairing_code_works_once_and_gives_a_device_cookie(phone, admin):
     assert again.status_code in (302, 307) and "pair=expired" in again.headers["location"]
 
 
+def test_a_stale_stored_token_does_not_lock_out_a_valid_cookie(phone, admin):
+    pair(phone, admin)
+    assert phone.get("/api/layout", headers={"x-dockly-token": "an-old-revoked-token"}).status_code == 200
+    stranger = TestClient(main.phone, base_url=PHONE_HOST)
+    assert stranger.get("/api/layout", headers={"x-dockly-token": "an-old-revoked-token"}).status_code == 401
+
+
 def test_only_the_hash_of_a_device_token_is_stored(phone, admin):
     pair(phone, admin)
     token = phone.cookies.get(main.COOKIE)
