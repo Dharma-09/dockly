@@ -258,3 +258,23 @@ def test_claude_settings_are_validated_and_saved(admin):
     s = admin.get("/api/settings").json()
     s["claude"] = {"approve": False, "launch": False, "approve_timeout": 60}
     assert admin.put("/api/settings", json=s).status_code == 200
+
+
+def test_phone_control_of_claude_is_on_by_default():
+    from dockly import config
+    assert config.DEFAULT_CONFIG["claude"]["approve"] is True and config.DEFAULT_CONFIG["claude"]["launch"] is True
+    got = config.validate_settings({**{k: v for k, v in main.cfg.data.items() if k in ("grid", "theme", "pages", "actions")}})
+    assert got["claude"]["approve"] is True and got["claude"]["launch"] is True
+
+
+def test_start_up_adds_the_approval_hook_when_approvals_are_on(monkeypatch):
+    calls = []
+    monkeypatch.setattr(main.claude_control, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(main.claude_control, "hook_installed", lambda: False)
+    monkeypatch.setattr(main.claude_control, "install_hook", lambda: calls.append(1))
+    monkeypatch.setitem(main.cfg.data["claude"], "approve", True)
+    main.ensure_claude_hook()
+    assert calls == [1]
+    monkeypatch.setitem(main.cfg.data["claude"], "approve", False)
+    main.ensure_claude_hook()
+    assert calls == [1]

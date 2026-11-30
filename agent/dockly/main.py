@@ -461,6 +461,18 @@ def start_background():
     """Things that must run even when no phone is connected (called once from run.py inside the event loop)."""
     for fn in background_tasks:   # optional private extension (git-ignored local_ext.py) registers its loops here
         fn()
+    ensure_claude_hook()
+
+
+def ensure_claude_hook():
+    """Phone approvals are on by default, but they only work once Claude Code has Dockly's hook. Add it at start-up
+    (one marked entry + a backup, see claude_control.install_hook) so a new session is not told to "switch it on"."""
+    try:
+        if cfg.data.get("claude", {}).get("approve") and claude_control.claude_cli() and not claude_control.hook_installed():
+            claude_control.install_hook()
+            print("[dockly] added the Claude Code approval hook", flush=True)
+    except Exception as e:
+        print(f"[dockly] could not add the Claude Code approval hook: {type(e).__name__}: {e}", flush=True)
 
 
 phones: list[dict] = []                      # phones currently connected over WebSocket
