@@ -2,6 +2,31 @@
 
 # 📱 Dockly — turn an old phone into a desk dashboard + control deck for your PC
 
+<p align="center">
+  <a href="https://dharma-09.github.io/dockly/"><img src="docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776ab">
+  <img alt="Windows first" src="https://img.shields.io/badge/PC-Windows-0078d4">
+  <img alt="No cloud, no account" src="https://img.shields.io/badge/cloud-none-3ddc97">
+  <a href="https://dharma-09.github.io/dockly/"><img alt="Guide" src="https://img.shields.io/badge/guide-GitHub%20Pages-8c89ff"></a>
+</p>
+
+**Live stats, what's playing, app launchers, Claude Code sessions and GitHub PRs on a spare phone, plus one-tap control of your PC.** Open source, runs on your own network, no cloud and no account.
+
+<p align="center"><img src="docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
+
+<p align="center">
+  <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
+</p>
+<p align="center">
+  <img src="docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
+</p>
+
+**Get started in a minute:** `git clone https://github.com/Dharma-09/dockly`, run `dockly.bat` (it sets up Python for you), then scan the QR code in Settings with your phone. Full walkthrough in the [guide](https://dharma-09.github.io/dockly/).
+
 📖 **New here?** Read the guide in [`docs/`](docs/index.html) (served by GitHub Pages once published): how it works, quick start, pairing, templates, troubleshooting.
 
 Dockly = **Re**use an old phone as a **Deck**: a small Python agent on your PC, a plain HTML/JS panel on the phone (no build step), and an optional Android app.
