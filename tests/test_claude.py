@@ -270,7 +270,7 @@ def test_phone_control_of_claude_is_on_by_default():
 def test_start_up_adds_the_approval_hook_when_approvals_are_on(monkeypatch):
     calls = []
     monkeypatch.setattr(main.claude_control, "claude_cli", lambda: "claude")
-    monkeypatch.setattr(main.claude_control, "hook_installed", lambda: False)
+    monkeypatch.setattr(main.claude_control, "hook_is_current", lambda: False)
     monkeypatch.setattr(main.claude_control, "install_hook", lambda: calls.append(1))
     monkeypatch.setitem(main.cfg.data["claude"], "approve", True)
     main.ensure_claude_hook()
@@ -327,3 +327,14 @@ def test_thread_shows_what_a_tool_printed_and_how_big_an_edit_was(home):
     tools = claude_control.thread(SID)["turns"][-1]["tools"]
     assert tools[0]["out"] == "82 passed in 12s"
     assert tools[1]["diff"] == "+3 -2" and tools[1]["out"] == ""
+
+
+def test_a_stale_hook_entry_is_repaired(home, monkeypatch):
+    claude_control.install_hook()
+    assert claude_control.hook_is_current()
+    monkeypatch.setattr(claude_control, "hook_command", lambda: '"python" "/somewhere/else/claude_hook.py"')
+    assert claude_control.hook_installed() and not claude_control.hook_is_current()     # still "ours", but it points at another copy
+    claude_control.install_hook()                                                        # what start-up does
+    assert claude_control.hook_is_current()
+    s = json.loads((home / "settings.json").read_text(encoding="utf-8"))
+    assert len(s["hooks"]["PermissionRequest"]) == 1                                     # replaced, not duplicated
