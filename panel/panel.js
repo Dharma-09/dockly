@@ -73,7 +73,8 @@
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
-    document.body.classList.toggle("eco", !!(layout.ui && layout.ui.eco));   // battery saver: no blur, no moving backdrop
+    const lowEnd = (navigator.deviceMemory && navigator.deviceMemory <= 2) || (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2);   // an old phone: lighter by itself
+    document.body.classList.toggle("eco", !!(layout.ui && layout.ui.eco) || !!lowEnd);   // battery saver: no blur, no moving backdrop
     // Liquid glass: five soft colour shapes behind the cards, each drifting a little on its own (CSS only, see .lq-bg)
     let lq = document.querySelector(".lq-bg");
     if (t.card === "liquid" && !lq) { lq = document.createElement("div"); lq.className = "lq-bg"; lq.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; document.body.prepend(lq); }

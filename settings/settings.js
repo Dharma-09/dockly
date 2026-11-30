@@ -598,6 +598,13 @@
     } catch { $("#pairTimer").textContent = "could not create a code"; }
   }
   const ago = (t) => { if (!t) return ""; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  async function loadAgentInfo() {
+    try {
+      const s = await (await fetch("/api/status")).json(), up = Math.max(0, Date.now() / 1000 - s.started);
+      const t = up >= 86400 ? Math.floor(up / 86400) + " d " + Math.floor((up % 86400) / 3600) + " h" : up >= 3600 ? Math.floor(up / 3600) + " h " + Math.round((up % 3600) / 60) + " min" : Math.max(1, Math.round(up / 60)) + " min";
+      $("#agentInfo").textContent = `Dockly agent running for ${t}` + (s.supervised ? ` · kept alive automatically${s.restarts ? ` · restarted ${s.restarts}x (last: ${s.last_exit || "?"})` : ""}` : " · started without the watchdog (use dockly start to keep it alive)");
+    } catch {}
+  }
   async function loadActivity() {
     try {
       const list = await (await fetch("/api/actionlog")).json();
@@ -619,7 +626,7 @@
         const r = await fetch("/api/devices/" + encodeURIComponent(id), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role, expire_days }) });
         toast(r.ok ? "Saved" : "Could not save", !r.ok);
       });
-      loadActivity();
+      loadActivity(); loadAgentInfo();
       $$("#deviceList [data-rm]").forEach((b) => b.onclick = async () => {
         if (!confirm("Remove this phone? It will have to pair again.")) return;
         await fetch("/api/devices/" + encodeURIComponent(b.dataset.rm), { method: "DELETE" }); loadDevices(); toast("Phone removed");

@@ -13,6 +13,7 @@ Because the phone port has no settings routes at all, a paired (or stolen) phone
 import asyncio
 import hashlib
 import hmac
+import re
 import io
 import json
 import os
@@ -788,17 +789,37 @@ def _harden(response, framing: str):
     return response
 
 
-def _revalidate(response, path: str):
-    """Static panel/settings files must be revalidated on every load. Without this, Chrome/WebView may
-    serve a cached old index.html next to a freshly updated .js file and the app breaks after an update."""
-    if not path.startswith("/api/"):
+def _revalidate(response, path: str, versioned: bool = False):
+    """The page itself (and unversioned files) must be revalidated on every load. Without this, Chrome/WebView may
+    serve a cached old index.html next to a freshly updated .js file and the app breaks after an update.
+    The panel's own files are requested as file.js?v=<build>: that URL changes whenever any panel file changes, so such a
+    request can be cached for good and a reload downloads nothing at all."""
+    if path.startswith("/panel/") and versioned and not path.endswith("/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
 
 
+_LOCAL_ASSET = re.compile(r'(<(?:script|link)\b[^>]*?\b(?:src|href)=")((?!https?:|//|/|data:|#)[^"?]+\.(?:js|css))(")')
+
+
+def _panel_index():
+    """index.html with every script / stylesheet URL stamped ?v=<build id>."""
+    html = (ROOT / "panel" / "index.html").read_text(encoding="utf-8")
+    return HTMLResponse(_LOCAL_ASSET.sub(lambda m: f"{m.group(1)}{m.group(2)}?v={build_id()}{m.group(3)}", html), headers={"Cache-Control": "no-cache"})
+
+
 @phone.middleware("http")
 async def phone_cache(request: Request, call_next):
-    return _harden(_revalidate(await call_next(request), request.url.path), "DENY")
+    return _harden(_revalidate(await call_next(request), request.url.path, "v" in request.query_params), "DENY")
+
+
+@phone.get("/panel/")
+def phone_panel_index():
+    return _harden(_panel_index(), "DENY")
+
+
 phone.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
 
 
@@ -1026,9 +1047,18 @@ async def put_user_templates(request: Request):
 STARTED = {"at": time.time(), "lan": cfg.data["lan_enabled"], "port": cfg.data["port"]}   # what THIS process is running with
 
 
+@admin.get("/api/health")
+def health():
+    """"Is the agent answering?" (the supervisor and the second-start check use this, not just "is the port open")."""
+    return {"ok": True, "version": __version__, "uptime": round(time.time() - STARTED["at"])}
+
+
 @admin.post("/api/restart")
 def restart():
     """Restart the agent so a changed port / Wi-Fi setting takes effect. The new copy waits until this one has let go of the ports."""
+    if os.environ.get("DOCKLY_SUPERVISED"):                  # a supervisor (run.py --watch) starts the new copy itself
+        threading.Timer(0.8, lambda: os._exit(75)).start()   # 75 = "restart me"
+        return {"ok": True}
     run_py = ROOT / "agent" / "run.py"
     kw = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}   # detached: survives this process
     log = open(ROOT / "agent" / "dockly.log", "a", encoding="utf-8")
@@ -1042,6 +1072,8 @@ def restart():
 def status():
     return {"started": STARTED["at"], "running_lan": STARTED["lan"], "running_port": STARTED["port"], "phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
             "last_seen": presence["last"], "version": __version__,
+            "supervised": bool(os.environ.get("DOCKLY_SUPERVISED")), "restarts": int(os.environ.get("DOCKLY_RESTARTS", "0") or 0),
+            "last_exit": os.environ.get("DOCKLY_LAST_EXIT", ""),
             "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error}}
 
 

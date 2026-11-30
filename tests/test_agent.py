@@ -243,7 +243,7 @@ def test_query_values_cannot_inject_into_weather_media_or_github(phone, admin):
 
 
 # ---------- every route, so a future route cannot silently skip authentication ----------
-PUBLIC_ON_PHONE = {"/", "/pair", "/api/pair/claim"}          # the panel entry point and the two one-time-code claims
+PUBLIC_ON_PHONE = {"/", "/panel/", "/pair", "/api/pair/claim"}          # the panel entry point and the two one-time-code claims
 
 
 def _concrete(path: str) -> str:
@@ -485,3 +485,25 @@ def test_a_phone_is_forgotten_after_its_idle_days(phone, admin):
     dev["last_seen"] = time.time() - 8 * 86400                              # unused for 8 days
     assert phone.get("/api/layout").status_code == 401
     assert admin.get("/api/actionlog").status_code == 200
+
+
+def test_health_endpoint_answers_without_a_token(admin):
+    r = admin.get("/api/health")
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["uptime"] >= 0
+
+
+def test_status_says_whether_the_agent_is_supervised(admin, monkeypatch):
+    monkeypatch.setenv("DOCKLY_SUPERVISED", "1")
+    monkeypatch.setenv("DOCKLY_RESTARTS", "3")
+    monkeypatch.setenv("DOCKLY_LAST_EXIT", "crashed (exit code 1)")
+    s = admin.get("/api/status").json()
+    assert s["supervised"] is True and s["restarts"] == 3 and s["last_exit"].startswith("crashed")
+
+
+def test_panel_index_stamps_asset_urls_and_versioned_files_are_cached_for_good(phone):
+    page = phone.get("/panel/").text
+    assert "panel.js?v=" in page and "panel.css?v=" in page and 'href="/panel/manifest.webmanifest"' in page
+    v = phone.get("/panel/panel.js?v=123")
+    assert v.status_code == 200 and "immutable" in v.headers["cache-control"]
+    assert phone.get("/panel/panel.js").headers["cache-control"] == "no-cache"      # unversioned stays revalidated
+    assert phone.get("/panel/").headers["cache-control"] == "no-cache"

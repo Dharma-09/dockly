@@ -22,7 +22,7 @@ switch ($Action) {
   "install" {
     if (-not (Test-Path $py)) { Write-Error "Python environment not found. Run dockly.bat once first (it creates .venv)."; exit 1 }
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-    $s.TargetPath = $py; $s.Arguments = "`"$run`" --no-browser"; $s.WorkingDirectory = $root
+    $s.TargetPath = $py; $s.Arguments = "`"$run`" --no-browser --watch"; $s.WorkingDirectory = $root
     $s.WindowStyle = 7; $s.Description = "Dockly agent (phone dashboard)"; $s.Save()
     Write-Host "Auto-start ON: Dockly will start hidden when you log in."
     Write-Host "Start it right now with:  powershell -ExecutionPolicy Bypass -File scripts\autostart.ps1 start"
@@ -33,12 +33,12 @@ switch ($Action) {
   "start" {
     if (Get-Agent) { Write-Host "Dockly is already running." }
     elseif (-not (Test-Path $py)) { Write-Error "Run dockly.bat once first (creates .venv)." }
-    else { Start-Process -FilePath $py -ArgumentList "`"$run`"", "--no-browser" -WorkingDirectory $root -WindowStyle Hidden; Write-Host "Dockly started (hidden). Settings: http://127.0.0.1:8766/settings/" }
+    else { Start-Process -FilePath $py -ArgumentList "`"$run`"", "--no-browser", "--watch" -WorkingDirectory $root -WindowStyle Hidden; Write-Host "Dockly started (hidden). Settings: http://127.0.0.1:8766/settings/" }
   }
   "stop" {
     $a = @(Get-Agent)
     if ($a.Count -eq 0) { Write-Host "Dockly is not running." }
-    else { $a | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Write-Host "Dockly stopped ($($a.Count) process)." }
+    else { $a | Sort-Object { if ($_.CommandLine -like "*--watch*") { 0 } else { 1 } } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Write-Host "Dockly stopped ($($a.Count) process)." }   # the supervisor first, so it cannot restart the agent
   }
   "status" {
     Write-Host ("Auto-start : " + $(if (Test-Path $lnk) { "ON  ($lnk)" } else { "off" }))
