@@ -294,7 +294,7 @@
     fields: [{ key: "repo", label: "Repo (owner/name). Empty = the repo of your latest Claude Code session", type: "text", placeholder: "owner/name" }],
     mount(el, o) {
       el.classList.add("gh");
-      el.innerHTML = `<div class="gh-head"><span class="gh-title">🐙 <b class="gh-repo">GitHub</b></span></div>
+      el.innerHTML = `<div class="gh-head"><span class="gh-title"><i class="gh-ic">${window.DOCKLY_ICON ? window.DOCKLY_ICON("ic:github") : "🐙"}</i><b class="gh-repo">GitHub</b></span></div>
         <div class="gh-sec gh-prs"><div class="gh-h"><span>Pull requests</span><i class="gh-n">–</i></div><div class="gh-list"></div></div>
         <div class="gh-sec gh-com"><div class="gh-h"><span>Latest commits</span></div><div class="gh-list"></div></div>`;
       const chk = { pass: "✓", fail: "✕", pending: "●" };
