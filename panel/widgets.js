@@ -762,7 +762,7 @@
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
         <div class="mc-ctl">${controls('<button data-c="shuffle" class="sm" aria-label="Shuffle">' + IC.shuffle + "</button>")}
           <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button></div></div>
-        <div class="mc-vol"><span class="pct">50</span><div class="vtrack" data-noswipe role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div>
+        <div class="mc-vol" data-noswipe><span class="pct">50</span><div class="vtrack" role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div>
       </div>`;
       const q = (s) => el.querySelector(s);
       const p = bindPlayer(el, ctx, ".mc-ctl");
@@ -777,10 +777,11 @@
         const t = performance.now(); if (final || t - lastSend > 90) { lastSend = t; ctx.volume({ level }); }
         clearTimeout(hold); hold = setTimeout(() => { dragging = false; }, 450);
       };
-      vt.addEventListener("pointerdown", (e) => { active = true; try { vt.setPointerCapture(e.pointerId); } catch {} move(e); });
-      vt.addEventListener("pointermove", (e) => { if (active) move(e); });
-      vt.addEventListener("pointerup", (e) => { if (!active) return; active = false; move(e, true); });
-      vt.addEventListener("pointercancel", () => { active = false; });
+      const col = q(".mc-vol");   // the whole column is the touch target, so the thin bar is still easy to grab
+      col.addEventListener("pointerdown", (e) => { if (e.target.closest(".mute")) return; active = true; try { col.setPointerCapture(e.pointerId); } catch {} move(e); });
+      col.addEventListener("pointermove", (e) => { if (active) move(e); });
+      col.addEventListener("pointerup", (e) => { if (!active) return; active = false; move(e, true); });
+      col.addEventListener("pointercancel", () => { active = false; });
       q(".mute").addEventListener("click", (e) => {
         if (navigator.vibrate) navigator.vibrate(10);
         const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
