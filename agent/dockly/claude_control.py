@@ -492,6 +492,17 @@ def hook_installed() -> bool:
     return any(_is_ours(e) for e in (s.get("hooks", {}).get("PermissionRequest") or []) if isinstance(e, dict))
 
 
+def hook_is_current() -> bool:
+    """True when the installed hook points at THIS copy of Dockly. After moving between a source folder and an installed copy
+    (or a reinstall into another folder) the old entry would point at a file that is gone; start-up repairs it."""
+    try:
+        s = json.loads(_settings_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return any(h.get("command") == hook_command() for e in (s.get("hooks", {}).get("PermissionRequest") or []) if isinstance(e, dict) and _is_ours(e)
+               for h in (e.get("hooks") or []) if isinstance(h, dict))
+
+
 def _write_settings(data: dict) -> None:
     p = _settings_path()
     tmp = p.with_name(p.name + ".dockly-tmp")

@@ -671,7 +671,7 @@ def ensure_claude_hook():
     """Phone approvals are on by default, but they only work once Claude Code has Dockly's hook. Add it at start-up
     (one marked entry + a backup, see claude_control.install_hook) so a new session is not told to "switch it on"."""
     try:
-        if cfg.data.get("claude", {}).get("approve") and claude_control.claude_cli() and not claude_control.hook_installed():
+        if cfg.data.get("claude", {}).get("approve") and claude_control.claude_cli() and not claude_control.hook_is_current():
             claude_control.install_hook()
             print("[dockly] added the Claude Code approval hook", flush=True)
     except Exception as e:
