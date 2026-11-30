@@ -1054,7 +1054,7 @@ STARTED = {"at": time.time(), "lan": cfg.data["lan_enabled"], "port": cfg.data["
 @admin.get("/api/health")
 def health():
     """"Is the agent answering?" (the supervisor and the second-start check use this, not just "is the port open")."""
-    return {"ok": True, "version": __version__, "uptime": round(time.time() - STARTED["at"])}
+    return {"ok": True, "version": __version__, "uptime": round(time.time() - STARTED["at"]), "pid": os.getpid()}
 
 
 @admin.post("/api/restart")
