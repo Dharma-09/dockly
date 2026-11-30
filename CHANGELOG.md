@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (2026-11-30)
+
+The biggest update since 1.0: one-command install on Windows, macOS and Linux, a new look (Liquid glass), a redesigned System page, stacked media players, the Claude agents thread, per-phone permissions, a watchdog with a tray icon, and much lighter on the PC and the phone.
 
 **Easy install on every PC**
 - The website is now two pages: the home page (what it is, install, templates) and a new **Docs** page (commands, pairing, widgets, Control Deck, Claude Code, problems, privacy and security). The "Make it yours / Customize" section is gone
