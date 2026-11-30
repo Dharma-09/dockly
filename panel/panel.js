@@ -28,6 +28,7 @@
   // Token: from ?token=... (first time) then remembered on the phone
   const params = new URLSearchParams(location.search);
   let token = params.get("token");
+  window.DOCKLY_DEMO = !!params.get("demo");   // ?demo=1: sample data for screenshots/docs (read here, before the URL is cleaned)
   try {
     if (token) {
       localStorage.setItem("dockly-token", token);
@@ -40,10 +41,11 @@
   // needed. The header is only used for an old "?token=" link or the editor's own preview.
   const authHeaders = () => (token ? { "x-dockly-token": token } : {});
 
-  let layout = null, page = 0, mounted = [], cleanups = [], ws = null;
+  let layout = null, page = Math.max(0, parseInt(params.get("page"), 10) || 0), mounted = [], cleanups = [], ws = null;   // ?page=2 opens that page
   const states = {}; // per-widget state that survives re-renders (e.g. a running timer)
 
   // ---------- theme ----------
+  if (window.DOCKLY_DEMO) document.body.classList.add("demo");
   const hexToRgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   function shiftHue(hex, deg) { // accent2 = accent rotated around the colour wheel
     let [r, g, b] = hexToRgb(hex).map((v) => v / 255);

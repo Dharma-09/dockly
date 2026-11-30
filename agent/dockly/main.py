@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import io
 import json
+import os
 import secrets
 import socket
 import sys
@@ -195,7 +196,8 @@ async def get_media_state():
             except asyncio.TimeoutError:
                 _media["media"] = None
             try:
-                _media["volume"] = await asyncio.wait_for(asyncio.to_thread(volume.get), 1.5)
+                _media["volume"] = ({"level": 60, "muted": False} if os.environ.get("DOCKLY_NO_MEDIA")   # demo mode (screenshots)
+                                    else await asyncio.wait_for(asyncio.to_thread(volume.get), 1.5))
             except asyncio.TimeoutError:
                 _media["volume"] = None
             _media["t"] = time.monotonic()

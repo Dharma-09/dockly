@@ -483,3 +483,4 @@ body.portrait .card.btn .name { font-size: 11.5px; }
 @keyframes kRing { from { opacity: 0; transform: scale(1.06); } 30% { opacity: 1; } to { opacity: 0; transform: scale(.96); } }
 .btn.busy .app-ic { animation: kBreathe .6s ease-in-out infinite; }
 .btn.focused { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), .9), 0 0 30px rgba(var(--accent-rgb), .5); }
+body.demo .status, body.demo .island { display: none !important; }   /* ?demo=1 */

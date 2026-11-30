@@ -290,6 +290,10 @@
       const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
       let lastKind = "";
       const load = async () => {
+        if (window.DOCKLY_DEMO) {   // ?demo=1: fixed sample weather (documentation screenshots, no network)
+          el.querySelector(".wx-temp").textContent = "7° C"; el.querySelector(".wx-cond").textContent = o.city ? `Cloudy - ${o.city}` : "Cloudy";
+          el.querySelector(".wx-hl").textContent = "H:9° L:2°"; el.querySelector(".wx-art").innerHTML = weatherArt("cloud"); return;
+        }
         try {
           const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
           const j = await r.json();

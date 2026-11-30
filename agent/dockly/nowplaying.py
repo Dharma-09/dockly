@@ -3,6 +3,7 @@ the same source as the volume flyout / lock screen media card. Works for Spotify
 YouTube Music), VLC, Apple Music, etc. Needs `pip install winsdk`; on other systems everything here
 degrades to "nothing playing" and the caller falls back to media keys.
 """
+import os
 import platform
 from datetime import datetime, timezone
 
@@ -54,6 +55,8 @@ async def _load_art(props):
 
 async def current():
     """Dict for the phone (title, artist, progress...) or None when nothing is playing."""
+    if os.environ.get("DOCKLY_NO_MEDIA"):   # demos / screenshots: pretend nothing is playing
+        return None
     try:
         s = await _session()
         if s is None:
