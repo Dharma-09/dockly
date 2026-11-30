@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Dockly docs: install, pair your phone, widgets, Control Deck, Claude Code, troubleshooting</title>
+  <meta name="description" content="Dockly documentation: commands, pairing a phone over Wi-Fi, Tailscale or USB, every widget, the Control Deck, Claude Code approvals from your phone, privacy and fixes for common problems." />
+  <link rel="icon" type="image/svg+xml" href="img/logo.svg" />
+  <link rel="apple-touch-icon" href="img/logo-180.png" />
+  <meta property="og:title" content="Dockly docs: pair your phone, widgets, Control Deck, Claude Code" />
+  <meta property="og:description" content="Turn an old phone into a desk dashboard and control deck for your PC. Live stats, music, app buttons and a Claude Code monitor. Free, no cloud, no account." />
+  <meta property="og:image" content="https://dharma-09.github.io/dockly/img/social-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://dharma-09.github.io/dockly/img/social-preview.png" />
+  <meta name="theme-color" content="#0a0d16" />
+  <link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+
+<header class="top"><div class="top-in">
+  <a class="brand" href="index.html"><img src="img/logo-180.png" alt="" /> Dockly</a>
+  <button class="menu-btn" aria-label="Menu">☰</button>
+  <nav>
+    <a href="index.html#quickstart">Install</a><a href="index.html#templates">Templates</a><a href="docs.html">Docs</a>
+    <a href="https://github.com/Dharma-09/dockly" rel="noopener">GitHub ↗</a>
+  </nav>
+</div></header>
+
+<main id="top">
+  <div class="wrap" style="padding-top:34px">
+    <div class="eyebrow">Documentation</div>
+    <h1 style="font-size:clamp(30px,5vw,44px);margin:6px 0 10px">Dockly docs</h1>
+    <p class="sub" style="max-width:720px">How to use Dockly day to day: the commands, pairing a phone, every widget, the Control Deck, the Claude Code cards, privacy, and fixes for common problems. New here? Start with <a href="index.html#quickstart">the one-command install</a>.</p>
+  </div>
+
+  <div class="docs">
+    <aside class="toc">
+      <b>On this page</b>
+      <a href="#commands">Commands</a><a href="#pairing">Pair your phone</a><a href="#widgets">Widgets</a><a href="#deck">Control Deck</a>
+      <a href="#claude">Claude Code</a><a href="#troubleshooting">Problems?</a><a href="#security">Privacy &amp; security</a>
+      <a href="index.html" style="margin-top:10px">← Back to the home page</a>
+    </aside>
+
+    <div>
+      <!-- ======================= COMMANDS ======================= -->
+      <section id="commands">
+        <div class="eyebrow">Use it</div>
+        <h2>Commands</h2>
+        <p class="lead">After the one-command install you have a <code>dockly</code> command. Settings is always at <code>http://127.0.0.1:8766/settings/</code> on your PC.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Type this in a terminal</th><th>What it does</th></tr>
+          <tr><td><code>dockly start</code></td><td>Run Dockly hidden in the background (it restarts itself if it crashes) and open Settings</td></tr>
+          <tr><td><code>dockly</code></td><td>Run it in this window instead (Ctrl+C stops it)</td></tr>
+          <tr><td><code>dockly stop</code> · <code>dockly open</code></td><td>Stop it · open the Settings page</td></tr>
+          <tr><td><code>dockly status</code></td><td>Is it running? Is auto-start on?</td></tr>
+          <tr><td><code>dockly autostart</code> · <code>dockly noautostart</code></td><td>Start Dockly automatically when you log in to Windows · turn that off</td></tr>
+        </table></div>
+        <p class="muted small">In PowerShell type <code>.\dockly</code>. Settings is always at <code>http://127.0.0.1:8766/settings/</code> on your PC.</p>
+        <p class="muted small">Your layout, phone keys and logs live in your user folder (<code>%APPDATA%\Dockly</code>, <code>~/Library/Application Support/Dockly</code> or <code>~/.config/dockly</code>), so <code>pipx upgrade dockly</code> never touches them. Installed from the source folder instead? Use <code>dockly.bat</code> (Windows) or <code>./dockly.sh</code>, and your files stay in the <code>agent</code> folder.</p>
+      </section>
+
+      <section id="pairing">
+        <div class="eyebrow">Connect</div>
+        <h2>Pair your phone</h2>
+        <p class="lead">Pairing uses a <b>one-time code</b>. After you pair once, the phone is remembered for about a year: closing the app or browser never asks you to scan again.</p>
+        <div class="steps">
+          <div class="step"><div><h3>Show a code on the PC</h3><p>Settings → <b>Connect phone</b> → <b>New code</b>. You get a QR code and a code like <code>K7F2-9QXM</code>. It works <b>once</b> and expires after 10 minutes.</p></div></div>
+          <div class="step"><div><h3>Scan or type it on the phone</h3><p>Scan the QR with the phone camera (phone and PC on the same network), or open the link shown under it. If you use an iPhone Home Screen app, open it and type the code instead.</p></div></div>
+          <div class="step"><div><h3>That's it: the phone is remembered</h3><p>The PC gives the phone its own long-lived key (a secure cookie). You can see and remove paired phones in <b>Connect phone → Your phones</b>, set each one to <b>Full control</b>, <b>Buttons only</b> or <b>View only</b>, make it forget itself after some idle days, read the <b>Recent activity</b> list, or sign everyone out at once.</p></div></div>
+        </div>
+        <div class="tablewrap"><table>
+          <tr><th>Way to connect</th><th>When to use it</th><th>How</th></tr>
+          <tr><td><b>Wi-Fi</b> (same network)</td><td>Easiest. Needs a network where devices can see each other (home Wi-Fi, a hotspot).</td><td>Scan the QR. The <i>name link</i> (<code>PC-NAME.local</code>) keeps working if the PC's IP address changes.</td></tr>
+          <tr><td><b>Tailscale</b> (recommended)</td><td>Works on <b>any network</b>, even public Wi-Fi or mobile data, and the link never changes. Free for personal use.</td><td>Install <a href="https://tailscale.com/download" rel="noopener">Tailscale</a> on the PC and the phone, sign in to the same account, turn on Wi-Fi access in Dockly, then use <b>Copy Tailscale link</b> or <b>QR: Tailscale</b> in Settings → Connect phone.</td></tr>
+          <tr><td><b>Phone hotspot</b></td><td>When the Wi-Fi blocks device-to-device traffic (guest, public, hospital, school, hotel).</td><td>Connect the PC to the phone's Personal Hotspot, then scan the QR.</td></tr>
+          <tr><td><b>USB</b> (Android)</td><td>No Wi-Fi at all.</td><td>Enable USB debugging, run <code>scripts\usb.ps1</code>, open the USB link.</td></tr>
+          <tr><td><b>iPhone Home Screen app</b></td><td>Fullscreen, no Safari bars.</td><td>Safari → Share → <b>Add to Home Screen</b>, open it, type the code once.</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ======================= WIDGETS ======================= -->
+      <section id="widgets">
+        <div class="eyebrow">Building blocks</div>
+        <h2>Widgets</h2>
+        <p class="lead">Add widgets from the palette, drag them on the 12 × 6 grid, resize from the corner. Selected widgets have friendly options on the right.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Widget</th><th>What it shows</th></tr>
+          <tr><td><b>Clock</b></td><td>Time and date; sizes itself to the card; optional seconds and 12-hour.</td></tr>
+          <tr><td><b>System dashboard</b></td><td>Every metric on one card: CPU history graph with a bar per core, busiest apps, Memory, GPU, Network up/down, Disks and this PC. Tap any tile for a full-card view (longer graph, every core, all drives, Open Task Manager) and tap again to go back.</td></tr>
+          <tr><td><b>System monitor</b></td><td>One interactive card: tap CPU, Memory, GPU, Disks or Apps to switch. Ring, history graph, every CPU core, the biggest memory users, drive usage. Tap the app list to open Task Manager on the PC. (GPU needs an NVIDIA card.)</td></tr>
+          <tr><td><b>CPU · Memory · GPU</b></td><td>Single small gauge cards: ring, history graph and details, if you prefer them separate.</td></tr>
+          <tr><td><b>Network</b></td><td>Upload and download speed with a graph.</td></tr>
+          <tr><td><b>Disks · Top processes · PC battery</b></td><td>Usage bars, the busiest programs, battery level and charging state.</td></tr>
+          <tr><td><b>Weather</b></td><td>Big temperature, condition, high/low and an animated sky: clouds drift across, rain and snow fall, and it turns to night with a moon and twinkling stars after dark (switch the motion off in the card's options). The PC fetches it (free Open-Meteo data, no key), so it works even if the phone has no internet. It follows your PC's location automatically, or pick a city.</td></tr>
+          <tr><td><b>Reminder · Notes</b></td><td>A tick-off checklist (add and remove items on the phone) and a free-text note, saved on the phone.</td></tr>
+          <tr><td><b>Focus timer</b></td><td>A sand timer: the sand runs from the top bulb to the bottom as the time passes, and it flips when done. Keeps running when you swipe pages.</td></tr>
+          <tr><td><b>Calendar</b></td><td>The whole month like the iPhone Calendar, today highlighted. Arrows change month; tap the title to jump back to today.</td></tr>
+          <tr><td><b>Claude Code control</b></td><td>The Claude Code template: every agent with its model and context fill, tokens used per session / 5 hours / 7 days, tap an agent to read its conversation as a thread (and open, fork or stop it), answer Claude's permission requests from the phone (Allow / Allow for session / Deny) and start or fork background sessions. On by default for phones you paired; switch either off in Settings. Dockly adds one hook entry to Claude Code (backed up, removable).</td></tr>
+          <tr><td><b>Claude sessions</b></td><td>Your live Claude Code sessions: which project, working / needs you / done, and what Claude said last. Read from <code>~/.claude/projects</code> on the PC, nothing leaves it.</td></tr>
+          <tr><td><b>GitHub repo</b></td><td>Open pull requests (with review and checks status) and the latest commits of the repo you are working in. Uses the GitHub CLI you are already logged in with (<code>gh</code>); Dockly never stores a token.</td></tr>
+          <tr><td><b>Control Deck button</b></td><td>An app icon that runs an action (see below).</td></tr>
+          <tr><td><b>What's Playing</b></td><td>Cover, title, progress you can drag, previous / next, ±15 s, play/pause, mute. The "+ Volume" version adds a vertical volume slider (drag up for louder, down for quieter), shuffle and repeat. With two players open (Spotify and YouTube, say) the card becomes a <b>stack</b>: a dot pill shows how many and you swipe sideways to choose which one you control (starting one pauses the other). A <b>Playlists</b> button opens your list of Spotify and YouTube playlists (set them in the card's options); tap one to play it on the PC.</td></tr>
+        </table></div>
+      </section>
+
+      <!-- ======================= DECK ======================= -->
+      <section id="deck">
+        <div class="eyebrow">Actions</div>
+        <h2>Control Deck</h2>
+        <p class="lead">Each button runs an <b>action</b> defined on the PC. A button shows the app's own logo, large, with its name underneath.</p>
+        <div class="grid g2">
+          <div class="card"><h3>Tap = jump to the open window</h3><p>If the app or site is already open, a tap brings <b>that window</b> to the front instead of launching another copy. If it isn't open, it launches.</p><h3 style="margin-top:14px">Long-press = open a new one</h3><p>Hold the button for about half a second to always open a <b>new window or tab</b>.</p><p class="muted small">Window matching is automatic (by program name, or the site name in the window title). Set <code>match</code> on an action to be exact, for example <code>proc:code</code> or <code>title:YouTube</code>.</p></div>
+          <figure class="shot"><img src="img/walk-3-deck.jpg" alt="Control Deck editor" loading="lazy" /><figcaption>Control Deck tab: icon, label, kind, value, a <b>Test</b> button for each action.</figcaption></figure>
+        </div>
+        <div class="tablewrap"><table>
+          <tr><th>Kind</th><th>Does</th><th>Example value</th></tr>
+          <tr><td><code>url</code></td><td>Opens a website in your default browser (or focuses its open tab's window).</td><td><code>https://github.com</code></td></tr>
+          <tr><td><code>app</code></td><td>Launches a program, a shortcut, or an app link.</td><td><code>code</code> · <code>spotify:</code> · <code>C:\Apps\x.lnk</code></td></tr>
+          <tr><td><code>command</code></td><td>Runs a command (no shell).</td><td><code>python C:/scripts/backup.py</code></td></tr>
+          <tr><td><code>hotkey</code></td><td>Presses keys in whatever window is focused on the PC.</td><td><code>ctrl+shift+p</code></td></tr>
+          <tr><td><code>media</code></td><td>Media keys.</td><td><code>playpause</code> · <code>next</code> · <code>volup</code> · <code>mute</code></td></tr>
+          <tr><td><code>system</code></td><td>Lock the PC or put it to sleep.</td><td><code>lock</code> · <code>sleep</code></td></tr>
+        </table></div>
+        <p class="muted small" style="margin-top:12px">Holding a volume button keeps stepping. 37 built-in logos (YouTube, Spotify, VS Code, Gmail, Notion and more) are included, and you can use any emoji.</p>
+      </section>
+
+      <!-- ======================= CLAUDE CODE ======================= -->
+      <section id="claude">
+        <div class="eyebrow">Claude Code</div>
+        <h2>Claude Code on your phone</h2>
+        <p class="lead">The <b>Claude Code</b> template turns the phone into a remote for your Claude Code sessions. Everything is read from your own PC; nothing is sent anywhere.</p>
+        <div class="tablewrap"><table>
+          <tr><th>Card</th><th>What it does</th></tr>
+          <tr><td><b>Claude agents</b></td><td>Every running session with its model, how full its context is and the tokens used. <b>Tap an agent</b> to read its conversation as a thread (your messages, Claude's replies, the tools it ran and what they printed, the branch), then open it on the PC, fork it or stop it.</td></tr>
+          <tr><td><b>Approvals</b></td><td>Claude's permission requests appear on the phone: <b>Allow</b>, <b>Allow for this session</b> or <b>Deny</b>. If nobody answers, Claude asks in the terminal as usual. Dockly adds one clearly marked hook to <code>~/.claude/settings.json</code> (with a backup, removable in Settings).</td></tr>
+          <tr><td><b>New session</b></td><td>Start or fork a background session with the model, effort and permission mode you choose (never "bypass permissions").</td></tr>
+          <tr><td><b>Claude usage</b></td><td>Tokens in the last 5 hours and 7 days, read from your own transcripts.</td></tr>
+        </table></div>
+        <p class="muted small">Approving and starting sessions are on by default for phones you paired and can be switched off in <b>Settings → Look</b>. Approving a request lets Claude run that command on your PC, so a phone set to <b>Buttons only</b> or <b>View only</b> in <b>Connect phone</b> can't answer or start anything.</p>
+      </section>
+
+      <!-- ======================= TROUBLESHOOTING ======================= -->
+      <section id="troubleshooting">
+        <div class="eyebrow">Help</div>
+        <h2>Problems?</h2>
+        <div class="tablewrap"><table>
+          <tr><th>What you see</th><th>What to do</th></tr>
+          <tr><td>The phone can't connect</td><td>Are the phone and PC on the same Wi-Fi? Is <b>Allow phone over Wi-Fi</b> on in Settings → Connect phone (then Save and restart)? Allow port 8765 if the firewall asks. Guest and public Wi-Fi often block device-to-device traffic: use a phone hotspot or <b>Tailscale</b>.</td></tr>
+          <tr><td>The page is black or says the browser is too old</td><td>The panel needs iOS 15+ (iPhone 6s and later) or Android 7+ with Chrome 88+. Update the phone or Chrome / Android System WebView.</td></tr>
+          <tr><td>"That code was already used or has expired"</td><td>A pairing code works once and lasts 10 minutes. Press <b>New code</b> in Settings → Connect phone.</td></tr>
+          <tr><td>Weather says "unavailable"</td><td>Your PC needs internet (the PC fetches the weather). Reload the phone page.</td></tr>
+          <tr><td>The GitHub card is empty</td><td>Install the <a href="https://cli.github.com">GitHub CLI</a> and run <code>gh auth login</code> once.</td></tr>
+          <tr><td>A button does nothing</td><td>Press its <b>Test</b> button in the Control Deck tab to see the error. A phone set to "Buttons only" can't run commands or hotkeys.</td></tr>
+          <tr><td>No sound controls / Now Playing on Linux or macOS</td><td>Linux needs <code>playerctl</code> (and <code>wpctl</code>, <code>pactl</code> or <code>amixer</code> for volume). macOS asks once to let Python control Spotify / Music: allow it in System Settings → Privacy &amp; Security → Automation.</td></tr>
+          <tr><td>Dockly isn't running / won't start</td><td><code>dockly status</code> tells you; <code>dockly stop</code> then <code>dockly start</code>. The log is <code>dockly.log</code> in your Dockly folder.</td></tr>
+          <tr><td>Lost a phone</td><td>Settings → Connect phone → <b>Remove</b> it, or <b>Sign out ALL phones</b>.</td></tr>
+        </table></div>
+        <p class="muted small">Found a bug or have an idea? <a href="https://github.com/Dharma-09/dockly/issues/new/choose">Open an issue</a>.</p>
+      </section>
+
+      <!-- ======================= SECURITY ======================= -->
+      <section id="security">
+        <div class="eyebrow">Trust</div>
+        <h2>Privacy and security</h2>
+        <p class="lead">Everything runs on your own PC and network: no account, no cloud, no tracking.</p>
+        <div class="grid g2">
+          <div class="card"><h3>What leaves your PC</h3><p>Only what you turn on: the weather card asks <a href="https://open-meteo.com">Open-Meteo</a> for the forecast (and, if you let it follow your location, a public IP-location service for your city: pick a city instead to avoid that), and the GitHub card uses your own <code>gh</code> login.</p></div>
+          <div class="card"><h3>Who can do what</h3><p>Each paired phone can be <b>Full control</b>, <b>Buttons only</b> (no commands or hotkeys) or <b>View only</b>, can forget itself after idle days, and <b>Recent activity</b> shows the last buttons pressed. The phone only sends a button's id; what it does is stored on the PC.</p></div>
+          <div class="card"><h3>Pairing</h3><p>A one-time code (valid once, 10 minutes) becomes a long-lived device key stored as a secure cookie; Dockly keeps only its hash. Opening the pairing link doesn't spend the code, and only failed tries count against a client.</p></div>
+          <div class="card"><h3>Wi-Fi is plain HTTP</h3><p>Only pair phones on networks you trust, or use <a href="https://tailscale.com">Tailscale</a> (encrypted). The Settings page is bound to your PC only (127.0.0.1) and rejects requests from other sites.</p></div>
+        </div>
+        <p class="muted small">Details and how to report a vulnerability: <a href="https://github.com/Dharma-09/dockly/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+      </section>
+
+    </div>
+  </div>
+</main>
+
+<footer><div class="wrap">
+  <div><b style="color:var(--text)">Dockly</b> · your old phone as a desk dashboard and control deck.<br />Free and open source (MIT).</div>
+  <div><a href="https://github.com/Dharma-09/dockly">Source on GitHub</a> · <a href="index.html#quickstart">Install</a> · <a href="docs.html">Docs</a> · <a href="https://github.com/Dharma-09/dockly/releases">Releases</a> · </div>
+</div></footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Easy install on every PC**
+- The website is now two pages: the home page (what it is, install, templates) and a new **Docs** page (commands, pairing, widgets, Control Deck, Claude Code, problems, privacy and security). The "Make it yours / Customize" section is gone
 - **One command installs Dockly**: `irm https://raw.githubusercontent.com/Dharma-09/dockly/main/install.ps1 | iex` on Windows, `curl -fsSL .../install.sh | sh` on macOS / Linux, or `pipx install git+https://github.com/Dharma-09/dockly.git`. Dockly is now a normal Python package (`pyproject.toml`) with a `dockly` command
 - New `dockly start` (hidden, kept alive by the watchdog), `dockly stop`, `dockly status`, `dockly open`, `dockly autostart` / `noautostart`; `dockly stop` only ever stops the Dockly that its own config points at
 - An installed copy keeps your layout, phone keys and logs in your user folder (`%APPDATA%\Dockly`, `~/Library/Application Support/Dockly`, `~/.config/dockly`), so upgrading never touches them

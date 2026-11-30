@@ -50,7 +50,7 @@ Then, in Settings:
 1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity or System) and press **Save**.
 2. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly**. Scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share -> **Add to Home Screen** for a full-screen app; on Android open the link in Chrome and choose **Install app** (or use the Dockly Android app).
 
-Prefer pictures? There is a step-by-step **[guide with screenshots](https://dharma-09.github.io/dockly/)**.
+Prefer pictures? Open the **[website](https://dharma-09.github.io/dockly/)**, and read the **[docs](https://dharma-09.github.io/dockly/docs.html)** for pairing, every widget, the Control Deck, Claude Code and troubleshooting.
 
 <details><summary>Installing from the source folder instead (developers)</summary>
 
