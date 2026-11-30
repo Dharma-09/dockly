@@ -2,12 +2,21 @@
 
 ## Unreleased
 
+**Look and feel**
+- Weather card: an animated sky. Clouds drift across, rain and snow fall, storms flash, and after dark it turns to night with a crescent moon, darker clouds and twinkling stars. Day or night comes from your location's sunrise and sunset. Untick **Animated sky** in the card's options to keep it still
+- Swipe up or down (as well as left or right) to change page; up / down is left to scrolling when the page or the list under your finger scrolls
+- The page name now shows in small text above the dots when you swipe
+- Month calendar: today's date stays readable on a light accent colour (dark number on a light accent, white on a dark one)
+
+**Claude Code control**
+- Approving permission requests and starting sessions from the phone are now on by default for paired phones (switch either off in Settings -> Look). Dockly adds its one approval hook to Claude Code when it starts, so a new session is not told to "switch it on" (backup kept, removable in Settings)
+
 **Claude Code template (new)**
 - Agents card: every running session with model, context fill and tokens used; tap one to open its window
 - Usage card: tokens in the last 5 hours / 7 days (optional budgets), read from your own transcripts
 - Approvals card: Claude's permission requests appear on the phone (Allow / Allow for this session / Deny) through Claude Code's PermissionRequest hook; if nobody answers, Claude asks in the terminal as before
 - New session card and Fork button: start or fork a background session with a chosen model, effort and permission mode (never "bypass permissions"); stop background sessions from the phone
-- Both phone powers are off by default; Settings -> Look asks before adding one hook entry to `~/.claude/settings.json` (backed up, removable)
+- Settings -> Look can switch each phone power off and remove the one hook entry Dockly adds to `~/.claude/settings.json` (backed up)
 
 **Hardening found by the new test pass**
 - A model name starting with `-` could have been read as a command-line option; the launcher now refuses it

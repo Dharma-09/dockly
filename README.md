@@ -55,14 +55,14 @@ Open a terminal in the Dockly folder and type these (in PowerShell type `.\dockl
 
 | | |
 |---|---|
-| **Dashboard** | A flip clock (or classic digits), weather for where you are, a month calendar like the iPhone one, a sand-timer focus timer and checklists |
+| **Dashboard** | A flip clock (or classic digits), weather for where you are (a live sky: clouds drift by, rain and snow fall, a moon and stars at night), a month calendar like the iPhone one, a sand-timer focus timer and checklists |
 | **System monitor** | One card you tap to switch between CPU (every core), Memory, GPU, Disks and your busiest apps, plus battery and network speed |
 | **What's Playing** | Spotify, YouTube, VLC and more: drag the progress bar, skip, shuffle, repeat, and slide the volume up and down. Next/previous work for YouTube videos in your browser too |
 | **App buttons** | Tap an app or website: if it's already open Dockly jumps straight to it, otherwise it opens. **Long-press** to open a new window or tab. Also hotkeys, media keys, lock and sleep |
 | **Claude Code sessions** | See which Claude Code sessions are working, which need you, and what Claude said last |
-| **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to open its window, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **off** until you switch them on in Settings (Look tab) |
+| **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to open its window, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **on by default** for phones you paired (switch either off in Settings -> Look); Dockly adds its one hook entry to Claude Code when it starts, with a backup |
 | **GitHub** | Open pull requests (with review and CI status) and the latest commits of the repo you are working on |
-| **Your own layout** | Drag and resize cards, add pages (swipe to change), change colours, undo and redo, live preview |
+| **Your own layout** | Drag and resize cards, add pages (swipe left / right or up / down to change; the page name shows above the dots), change colours, undo and redo, live preview |
 | **Gentle on batteries** | No cloud and light on both the PC and the phone; optional dimming when idle |
 
 ## Connect your phone
@@ -79,7 +79,7 @@ A QR code works once and expires after 10 minutes. To remove a phone, or sign ev
 
 - **Templates:** Settings -> **Templates** -> **Add** keeps your pages, **Replace** starts fresh. Whatever you change on a page is remembered as your version of that template.
 - **Buttons:** open the **Control Deck** tab to add or edit buttons (open a website, start an app, press a hotkey, lock or sleep the PC). Each button has a **Test** button.
-- **Weather:** by default it follows your PC's location. Turn that off in the widget's options to pick a city.
+- **Weather:** by default it follows your PC's location. Turn that off in the widget's options to pick a city. The card shows day or night and animates the sky; untick **Animated sky** in the card's options for a still picture.
 - **GitHub card:** install the [GitHub CLI](https://cli.github.com) and run `gh auth login` once. The card then shows the repo of your latest Claude Code session, or any repo you type in.
 
 ## Privacy
