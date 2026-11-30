@@ -168,6 +168,9 @@
       } else {
         el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
         el.style.gridRow = `${w.y + 1} / span ${w.h}`;
+        const cols = (layout.grid && layout.grid.cols) || 12;
+        if (w.x === 0) el.classList.add("edge-l");               // touches the left / right screen edge: its text keeps clear of the notch
+        if (w.x + w.w >= cols) el.classList.add("edge-r");
       }
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${esc(w.type)}</div>`; return; }

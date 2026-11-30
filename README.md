@@ -4,14 +4,7 @@
 
 📖 **New here?** Read the guide in [`docs/`](docs/index.html) (served by GitHub Pages once published): how it works, quick start, pairing, templates, troubleshooting.
 
-Dockly = **Re**use an old phone as a **Deck**. Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox), rebuilt from scratch with a simpler stack:
-
-| Part | PhoneBox | Dockly |
-|---|---|---|
-| PC agent | .NET 10 | **Python + FastAPI + psutil** |
-| Phone app | Kotlin WebView | **Kotlin WebView** (same idea) |
-| Panel UI | plain JS widgets | **plain JS widgets** (no build step) |
-| Link | adb reverse / Wi-Fi + TLS pinning | **adb reverse / Wi-Fi + token** (TLS in Phase 5) |
+Dockly = **Re**use an old phone as a **Deck**: a small Python agent on your PC, a plain HTML/JS panel on the phone (no build step), and an optional Android app.
 
 ```
 dockly/

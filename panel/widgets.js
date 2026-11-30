@@ -193,6 +193,72 @@
     },
   };
 
+  // ---------- System monitor: ONE interactive card. Tap CPU / Memory / GPU / Disks / Apps to switch what it shows ----------
+  W.sysmon = {
+    title: "System monitor", icon: "🖥️", size: { w: 8, h: 4 },
+    mount(el, o, ctx) {
+      el.classList.add("sm");
+      const st = ctx.state; if (!st.tab) st.tab = "cpu";
+      el.innerHTML = `<div class="sm-tabs"></div><div class="sm-body"><div class="sm-left"><div class="sm-ring">${ringHtml()}</div><canvas class="sm-spark"></canvas></div><div class="sm-right"></div></div>`;
+      el._sm = { st, hist: {}, tabsKey: "" };
+      el.querySelector(".sm-tabs").addEventListener("click", (e) => {
+        const b = e.target.closest("[data-tab]"); if (!b) return;
+        st.tab = b.dataset.tab; if (navigator.vibrate) navigator.vibrate(8);
+        if (el._sm.last) W.sysmon.update(el._sm.last, el);
+      });
+      el.querySelector(".sm-right").addEventListener("click", (e) => {   // tap the app list: open Task Manager on the PC
+        if (!e.target.closest(".sm-procs")) return;
+        const id = Object.keys(ctx.actions || {}).find((k) => ctx.actions[k].value === "taskmgr");
+        if (id) fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: (window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {} }).catch(() => {});
+      });
+    },
+    update(m, el) {
+      const S = el._sm; if (!S) return; S.last = m;
+      const tabs = [["cpu", "CPU"], ["ram", "Memory"]];
+      if (m.gpu) tabs.push(["gpu", "GPU"]);
+      tabs.push(["disk", "Disks"], ["proc", "Apps"]);
+      if (!tabs.some((t) => t[0] === S.st.tab)) S.st.tab = "cpu";
+      const key = tabs.map((t) => t[0]).join() + S.st.tab;
+      if (key !== S.tabsKey) {
+        S.tabsKey = key;
+        el.querySelector(".sm-tabs").innerHTML = tabs.map(([k, n]) => `<button data-tab="${k}" class="${k === S.st.tab ? "on" : ""}">${n}</button>`).join("");
+      }
+      const h = (k, v) => { const a = (S.hist[k] ||= new Array(HIST).fill(v)); push(a, v); return a; };
+      const procList = (list, k) => {
+        const top = Math.max(1, ...list.map((p) => p[k]));
+        return `<div class="sm-procs procs">${list.map((p) => `<div style="--w:${Math.round((p[k] / top) * 100)}%"><span>${esc(String(p.name).replace(/\.exe$/i, ""))}</span><span>${p[k]}%</span></div>`).join("")}</div>`;
+      };
+      const tab = S.st.tab, right = el.querySelector(".sm-right");
+      let pct = 0, color = accent(), big = null, spark = null;
+      if (tab === "cpu") {
+        pct = m.cpu.percent; spark = h("cpu", pct);
+        const cores = m.cpu.cores || [];
+        right.innerHTML = `<div class="sm-sub">${cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(2) + " GHz" : ""}</div>
+          <div class="sm-cores" style="--n:${cores.length}">${cores.map((c, i) => `<div class="sm-core"><i style="height:${Math.max(3, c)}%" class="${level(c)}"></i><b>${i + 1}</b></div>`).join("")}</div>`;
+      } else if (tab === "ram") {
+        pct = m.ram.percent; color = "#b98cff"; spark = h("ram", pct);
+        right.innerHTML = `<div class="sm-sub">${m.ram.used_gb} of ${m.ram.total_gb} GB in use</div>${procList(m.processes_mem || [], "mem")}`;
+      } else if (tab === "gpu" && m.gpu) {
+        pct = m.gpu.percent; color = "#3ddc97"; spark = h("gpu", pct);
+        right.innerHTML = `<div class="sm-sub">${esc(m.gpu.name || "GPU")}</div>
+          <div class="sm-stat"><span>Temperature</span><b>${m.gpu.temp}°C</b></div>
+          <div class="sm-stat"><span>Video memory</span><b>${(m.gpu.mem_used_mb / 1024).toFixed(1)} / ${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB</b></div>${bar((m.gpu.mem_used_mb / m.gpu.mem_total_mb) * 100)}`;
+      } else if (tab === "disk") {
+        const d = (m.disks || []).slice().sort((a, b) => b.percent - a.percent);
+        pct = d.length ? d[0].percent : 0; color = "#ffb547"; spark = null; big = d.length ? d[0].mount : "–";
+        right.innerHTML = `<div class="sm-sub">${d.length} drive${d.length === 1 ? "" : "s"}</div>` + d.map((x) => `<div class="disk-row"><div class="sub"><span>${esc(x.mount)}</span><span>${x.used_gb} / ${x.total_gb} GB</span></div>${bar(x.percent)}</div>`).join("");
+      } else {
+        pct = m.cpu.percent; spark = h("cpu", pct);
+        right.innerHTML = `<div class="sm-sub">Busiest apps right now · tap to open Task Manager</div>${procList(m.processes || [], "cpu")}`;
+      }
+      setRing(el, pct, color, big ? `<span class="sm-big">${esc(big)}</span>` : undefined);
+      el.style.setProperty("--ring", level(pct) === "bad" ? "var(--bad)" : level(pct) === "warn" ? "var(--warn)" : color);
+      const cv = el.querySelector(".sm-spark");
+      cv.style.display = spark ? "" : "none";
+      if (spark) sparkline(cv, [spark], 100, ["#" + hex(color)]);
+    },
+  };
+
   // ---------- Claude sessions: live Claude Code sessions on the PC (read from ~/.claude/projects) ----------
   W.claude = {
     title: "Claude sessions", icon: "✳️", size: { w: 8, h: 4 },

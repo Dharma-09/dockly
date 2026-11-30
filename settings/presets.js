@@ -127,7 +127,7 @@
     },
     {
       key: "system", name: "System & OS", icon: "🖥️", hue: 150,
-      desc: "CPU, RAM, GPU, network, disks, processes + Task Manager, Settings, Files, Terminal, Lock, Sleep",
+      desc: "One tap-to-switch monitor (CPU, Memory, GPU, Disks, Apps) + battery, network and Task Manager, Settings, Files, Terminal, Lock, Sleep",
       actions: {
         "os-taskmgr": A("Task Manager", "ic:chart", "command", "taskmgr"),
         "os-settings": A("Settings", "ic:gear", "app", "ms-settings:"),
@@ -137,9 +137,8 @@
       pages: [{
         name: "System",
         widgets: [
-          { type: "cpu", x: 0, y: 0, w: 4, h: 2, opts: {} }, { type: "ram", x: 4, y: 0, w: 4, h: 2, opts: {} },
-          { type: "gpu", x: 0, y: 2, w: 4, h: 2, opts: {} }, { type: "net", x: 4, y: 2, w: 4, h: 2, opts: {} },
-          side("disk", 0), side("processes", 2),
+          hero("sysmon"),                       // tap CPU / Memory / GPU / Disks / Apps to switch; tap the app list to open Task Manager
+          side("battery", 0), side("net", 2),
           ...bottom(["os-taskmgr", "os-settings", "os-files", "app-terminal", "sys-lock", "sys-sleep"]),
         ],
       }],

@@ -21,6 +21,7 @@ class Metrics:
                 pass
         self._gpu_cache, self._gpu_t = None, 0.0
         self._proc_cache, self._proc_t = [], 0.0
+        self._proc_mem = []
         self._disk_cache, self._disk_t = [], 0.0
         self._ncpu = psutil.cpu_count() or 1
         self._has_nvidia =shutil.which("nvidia-smi") is not None
@@ -56,6 +57,7 @@ class Metrics:
                           "cpu": round((info["cpu_percent"] or 0) / self._ncpu, 1),  # psutil: 100% = one core
                           "mem": round(info["memory_percent"] or 0, 1)})
         procs.sort(key=lambda x: x["cpu"], reverse=True)
+        self._proc_mem = sorted(procs, key=lambda x: x["mem"], reverse=True)[:6]   # same pass, biggest memory users (System card)
         self._proc_cache, self._proc_t = procs[:6], time.time()
         return self._proc_cache
 
@@ -102,5 +104,6 @@ class Metrics:
             "gpu": self._gpu(),
             "battery": {"percent": batt.percent, "plugged": batt.power_plugged} if batt else None,
             "processes": self._processes(),
+            "processes_mem": self._proc_mem,
             "uptime_s": round(now - psutil.boot_time()),
         }
