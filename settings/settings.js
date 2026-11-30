@@ -5,7 +5,7 @@
   const W = window.DOCKLY_WIDGETS, PRESETS = window.DOCKLY_PRESETS || [], esc = window.DOCKLY_ESC;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
-  let cfg = null, page = 0, selected = null, savedJson = "", token = "";
+  let cfg = null, page = 0, selected = null, savedJson = "", serverJson = "", token = "";   // serverJson = what the PC had when we last looked
 
   const ACCENTS = ["#4f9dff", "#7c5cff", "#ff5d8f", "#ff8a3d", "#ffc83d", "#3ddc97", "#2ee6d6", "#e8edf5"];
   const BACKGROUNDS = ["#0b0f17", "#000000", "#0d1117", "#120d1a", "#0c1512", "#161616", "#10131c", "#1a1020"];
@@ -497,8 +497,11 @@
 
   // ---------- save ----------
   $("#save").onclick = async () => {
+    try {   // unsaved edits + the saved layout changed elsewhere: don't silently overwrite it
+      if (JSON.stringify(await fetchCfg()) !== serverJson && !confirm("The layout was changed somewhere else since you opened this page. Saving will overwrite those changes. Save anyway?")) return;
+    } catch {}
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cfg) });
-    if (r.ok) { savedJson = JSON.stringify(cfg); changed(); toast("Saved ✓"); }
+    if (r.ok) { savedJson = JSON.stringify(cfg); try { serverJson = JSON.stringify(await fetchCfg()); } catch {} changed(); toast("Saved ✓"); }
     else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status), true); }
   };
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); $("#save").click(); } });
@@ -534,12 +537,33 @@
   }
   setInterval(pollStatus, 3000);
 
+  // Fetch the saved settings. Older config files don't have the newer appearance keys yet.
+  async function fetchCfg() {
+    const c = await (await fetch("/api/settings")).json();
+    c.theme = { card: "glass", radius: 22, density: "cozy", ...c.theme };
+    c.ui = { dim_after_min: 0, island: true, labels: true, ...(c.ui || {}) };
+    return c;
+  }
+  // A Settings tab left open goes stale when the layout changes elsewhere (another tab, a template applied by script),
+  // and saving it would silently undo that. So: when you come back to this tab with no unsaved edits, load the latest.
+  async function refreshIfStale() {
+    if (!cfg || document.hidden || JSON.stringify(cfg) !== savedJson) return;   // never touch unsaved edits
+    try {
+      const fresh = await fetchCfg();
+      if (JSON.stringify(fresh) === serverJson) return;
+      cfg = fresh; savedJson = serverJson = JSON.stringify(cfg);
+      page = Math.min(page, cfg.pages.length - 1); selected = null;
+      renderSwatches(); applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); changed();
+      toast("Settings updated from the PC ✓");
+    } catch {}
+  }
+  document.addEventListener("visibilitychange", refreshIfStale);
+  window.addEventListener("focus", refreshIfStale);
+  setInterval(refreshIfStale, 5000);
+
   (async function init() {
-    cfg = await (await fetch("/api/settings")).json();
-    // older config files don't have the newer appearance keys yet
-    cfg.theme = { card: "glass", radius: 22, density: "cozy", ...cfg.theme };
-    cfg.ui = { dim_after_min: 0, island: true, labels: true, ...(cfg.ui || {}) };
-    savedJson = JSON.stringify(cfg);
+    cfg = await fetchCfg();
+    savedJson = serverJson = JSON.stringify(cfg);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
     snapshot(); pollStatus();
