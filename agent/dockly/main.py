@@ -18,7 +18,9 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import sys
+import threading
 import time
 from urllib.parse import urlparse
 from collections import deque
@@ -630,9 +632,24 @@ async def put_user_templates(request: Request):
     return {"ok": True}
 
 
+STARTED = {"at": time.time(), "lan": cfg.data["lan_enabled"], "port": cfg.data["port"]}   # what THIS process is running with
+
+
+@admin.post("/api/restart")
+def restart():
+    """Restart the agent so a changed port / Wi-Fi setting takes effect. The new copy waits until this one has let go of the ports."""
+    run_py = ROOT / "agent" / "run.py"
+    kw = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}   # detached: survives this process
+    log = open(ROOT / "agent" / "dockly.log", "a", encoding="utf-8")
+    subprocess.Popen([sys.executable, str(run_py), "--no-browser", "--restart"], cwd=str(ROOT), stdin=subprocess.DEVNULL,
+                     stdout=log, stderr=log, close_fds=True, **kw)
+    threading.Timer(0.8, lambda: os._exit(0)).start()        # let this reply reach the browser first
+    return {"ok": True}
+
+
 @admin.get("/api/status")
 def status():
-    return {"phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
+    return {"started": STARTED["at"], "running_lan": STARTED["lan"], "running_port": STARTED["port"], "phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
             "last_seen": presence["last"], "version": __version__,
             "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error}}
 

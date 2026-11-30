@@ -207,3 +207,7 @@ button:disabled { opacity: .35; cursor: default; } button:disabled:hover { borde
 .seg { display: inline-flex; gap: 4px; margin: 8px 0; padding: 3px; border-radius: 10px; background: rgba(255, 255, 255, .05); }
 .seg button { margin: 0; padding: 5px 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 13px; cursor: pointer; opacity: .7; }
 .seg button.on { background: rgba(79, 157, 255, .25); opacity: 1; }
+
+/* notice under the Wi-Fi switch */
+.note { margin: 2px 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; border: 1px solid rgba(255, 181, 71, .35); background: rgba(255, 181, 71, .08); }
+.note button { margin: 8px 0 0; }

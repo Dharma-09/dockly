@@ -2,6 +2,7 @@
 import asyncio
 import socket
 import sys
+import time
 import webbrowser
 from pathlib import Path
 
@@ -33,6 +34,14 @@ async def serve():
 
 if __name__ == "__main__":
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
+    def _port_busy(p):
+        with socket.socket() as probe:
+            return probe.connect_ex(("127.0.0.1", p)) == 0
+
+    if "--restart" in sys.argv:   # started by Settings -> Restart: the old copy is still letting go of its ports
+        _until = time.time() + 20
+        while time.time() < _until and (_port_busy(admin_port) or _port_busy(port)):
+            time.sleep(0.3)
     with socket.socket() as _probe:   # already running (e.g. started at login)? don't start a second copy
         if _probe.connect_ex(("127.0.0.1", admin_port)) == 0:
             print(f"\n  Dockly is already running: http://127.0.0.1:{admin_port}/settings/\n")

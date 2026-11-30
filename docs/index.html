@@ -21,7 +21,7 @@
   <a class="brand" href="#top"><img src="img/logo-180.png" alt="" /> Dockly</a>
   <button class="menu-btn" aria-label="Menu">☰</button>
   <nav>
-    <a href="#how">How it works</a><a href="#quickstart">Quick start</a><a href="#pairing">Pair a phone</a><a href="#templates">Templates</a>
+    <a href="#quickstart">Download</a><a href="#pairing">Pair a phone</a><a href="#templates">Templates</a>
     <a href="#deck">Control Deck</a><a href="#security">Security</a><a href="#help">Help</a>
     <a href="https://github.com/Dharma-09/dockly" rel="noopener">GitHub ↗</a>
   </nav>
@@ -32,9 +32,9 @@
   <div class="wrap hero">
     <img class="logo" src="img/logo-512.png" alt="Dockly logo" />
     <h1>Your old phone, as a <span>desk dashboard</span> for your PC</h1>
-    <p class="sub">Dockly turns a spare phone into live stats, music controls, a to-do list and a one-tap launcher for your apps. It runs on your own network: no cloud, no account, no subscription.</p>
-    <div class="btns"><a class="btn primary" href="#quickstart">Get started in 5 minutes</a><a class="btn" href="#how">How does it work?</a></div>
-    <div class="badges"><span>Windows · macOS · Linux</span><span>Python + FastAPI</span><span>Plain HTML/JS panel (no build step)</span><span>Open source · MIT</span></div>
+    <p class="sub">Put a spare phone on your desk and see the time, weather, what's playing, your PC's CPU and memory, your Claude Code sessions and GitHub pull requests. Tap its big buttons to open apps, switch windows, change the volume, lock or sleep your PC. Free, with no account, and nothing leaves your network.</p>
+    <div class="btns"><a class="btn primary" href="#quickstart">Download and install</a><a class="btn" href="https://github.com/Dharma-09/dockly">View on GitHub</a></div>
+    <div class="badges"><span>Windows 10/11</span><span>iPhone &amp; Android</span><span>No cloud, no account</span><span>Free · open source (MIT)</span><a href="https://github.com/Dharma-09/dockly/releases/latest" style="display:inline-block"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dharma-09/dockly?color=4f9dff" style="height:22px;vertical-align:middle"></a><a href="https://github.com/Dharma-09/dockly/stargazers" style="display:inline-block"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Dharma-09/dockly?style=social" style="height:22px;vertical-align:middle"></a></div>
 
     <div class="gallery" id="gallery">
       <div class="tabs">
@@ -54,9 +54,9 @@
   <div class="docs">
     <aside class="toc">
       <b>On this page</b>
-      <a href="#what">What is Dockly</a><a href="#how">How it works</a><a href="#quickstart">Quick start</a><a href="#pairing">Pair your phone</a>
+      <a href="#what">What is Dockly</a><a href="#quickstart">Download &amp; install</a><a href="#pairing">Pair your phone</a>
       <a href="#templates">Templates</a><a href="#widgets">Widgets</a><a href="#deck">Control Deck</a><a href="#music">Music &amp; volume</a>
-      <a href="#customize">Customize</a><a href="#security">Security</a><a href="#help">Troubleshooting</a><a href="#faq">FAQ &amp; roadmap</a>
+      <a href="#customize">Customize</a><a href="#security">Security</a><a href="#help">Troubleshooting</a><a href="#faq">FAQ &amp; roadmap</a><a href="#stars">Star history</a>
     </aside>
 
     <div>
@@ -66,81 +66,37 @@
         <h2>What is Dockly?</h2>
         <p class="lead">Two things in one: a <b>live dashboard</b> that shows your PC's state at a glance, and a <b>control deck</b> that lets you act on the PC with a tap.</p>
         <div class="grid g3">
-          <div class="card"><div class="ic">📊</div><h3>See everything</h3><p>CPU, memory, GPU, network speed, disks, battery, top processes, weather, clock, focus timer and notes, updated every second over a WebSocket.</p></div>
-          <div class="card"><div class="ic">🎛️</div><h3>Control everything</h3><p>Launch apps and sites, jump to a window that is already open, send keyboard shortcuts, lock or sleep the PC, and control music and volume.</p></div>
+          <div class="card"><div class="ic">📊</div><h3>See everything</h3><p>CPU, memory, GPU, network, disks, battery, your busiest apps, weather, a flip clock, a month calendar, a sand-timer focus timer, your Claude Code sessions and GitHub pull requests, updated every second.</p></div>
+          <div class="card"><div class="ic">🎛️</div><h3>Control everything</h3><p>Tap an app or website and Dockly jumps to it if it is already open (long-press for a new one). Change the volume, skip songs, lock or sleep the PC, send keyboard shortcuts.</p></div>
           <div class="card"><div class="ic">🧩</div><h3>Make it yours</h3><p>Drag and resize widgets on a grid, start from ready-made templates, pick colours and card styles, rotate the phone and it re-flows.</p></div>
-        </div>
-      </section>
-
-      <!-- ======================= HOW ======================= -->
-      <section id="how">
-        <div class="eyebrow">Architecture</div>
-        <h2>How it works</h2>
-        <p class="lead">A small program (the <b>agent</b>) runs on your PC. The phone simply opens a web page the agent serves, so there is nothing to install on the phone.</p>
-        <div class="diagram">
-          <svg viewBox="0 0 980 360" xmlns="http://www.w3.org/2000/svg" font-family="system-ui,sans-serif">
-            <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#4f9dff"/><stop offset="1" stop-color="#9b6bff"/></linearGradient>
-              <marker id="ar" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5 0 10z" fill="#8f9bb8"/></marker></defs>
-            <rect x="20" y="30" width="520" height="300" rx="20" fill="#11162a" stroke="#232c4a"/>
-            <text x="44" y="64" fill="#8f9bb8" font-size="14" letter-spacing="2">YOUR PC</text>
-            <rect x="44" y="84" width="230" height="110" rx="14" fill="#161c34" stroke="#2f3a5a"/>
-            <text x="62" y="112" fill="#fff" font-size="17" font-weight="700">Admin port 8766</text>
-            <text x="62" y="136" fill="#8f9bb8" font-size="13.5">Settings editor, pairing,</text>
-            <text x="62" y="156" fill="#8f9bb8" font-size="13.5">live preview</text>
-            <text x="62" y="178" fill="#ffb547" font-size="13">this PC only (127.0.0.1)</text>
-            <rect x="290" y="84" width="230" height="110" rx="14" fill="#161c34" stroke="#3b7fd0"/>
-            <text x="308" y="112" fill="#fff" font-size="17" font-weight="700">Phone port 8765</text>
-            <text x="308" y="136" fill="#8f9bb8" font-size="13.5">panel pages + live data</text>
-            <text x="308" y="156" fill="#8f9bb8" font-size="13.5">runs actions by ID</text>
-            <text x="308" y="178" fill="#3ddc97" font-size="13">reachable by your phone</text>
-            <rect x="44" y="214" width="476" height="96" rx="14" fill="#0b0f1d" stroke="#2f3a5a"/>
-            <text x="62" y="240" fill="#fff" font-size="15" font-weight="700">What the agent reads and runs</text>
-            <text x="62" y="264" fill="#8f9bb8" font-size="13.5">CPU · RAM · GPU · disks · network · battery (psutil)</text>
-            <text x="62" y="284" fill="#8f9bb8" font-size="13.5">Windows media session and volume</text>
-            <text x="62" y="304" fill="#8f9bb8" font-size="13.5">Control Deck actions: apps, sites, commands, hotkeys</text>
-            <rect x="700" y="60" width="250" height="240" rx="28" fill="#0b0f1d" stroke="url(#g)" stroke-width="3"/>
-            <text x="825" y="92" text-anchor="middle" fill="#8f9bb8" font-size="14" letter-spacing="2">YOUR PHONE</text>
-            <rect x="724" y="108" width="202" height="150" rx="14" fill="#161c34" stroke="#2f3a5a"/>
-            <rect x="736" y="120" width="88" height="46" rx="9" fill="url(#g)"/><rect x="830" y="120" width="84" height="46" rx="9" fill="#232c4a"/>
-            <rect x="736" y="174" width="40" height="40" rx="9" fill="#232c4a"/><rect x="782" y="174" width="40" height="40" rx="9" fill="#2f3a5a"/><rect x="828" y="174" width="86" height="40" rx="9" fill="url(#g)"/>
-            <text x="825" y="244" text-anchor="middle" fill="#fff" font-size="13">a web page: no app needed</text>
-            <path d="M520 125H700" stroke="#8f9bb8" stroke-width="2" fill="none" marker-end="url(#ar)" stroke-dasharray="6 5"/>
-            <text x="610" y="114" text-anchor="middle" fill="#cfe0ff" font-size="13">live stats ↓</text>
-            <path d="M700 165H520" stroke="#8f9bb8" stroke-width="2" fill="none" marker-end="url(#ar)"/>
-            <text x="610" y="190" text-anchor="middle" fill="#cfe0ff" font-size="13">taps ↑</text>
-            <text x="487" y="332" text-anchor="middle" fill="#8f9bb8" font-size="13.5">Wi-Fi, a phone hotspot or USB · everything stays on your own network</text>
-          </svg>
-        </div>
-        <div class="grid g3">
-          <div class="card"><h3>Commands stay on the PC</h3><p>The phone only ever says "run action <code>a2</code>". What that action does (open a site, press a key, lock the PC) is stored on the PC. A stolen phone can't read or change your commands.</p></div>
-          <div class="card"><h3>Instant updates</h3><p>Stats stream over one WebSocket. When you press <b>Save</b> in Settings, or update Dockly itself, the phone refreshes within a second: no manual reload.</p></div>
-          <div class="card"><h3>No build step</h3><p>The panel is plain HTML, CSS and JavaScript. Add a widget by writing one object in <code>panel/widgets.js</code>; it shows up in the editor automatically.</p></div>
         </div>
       </section>
 
       <!-- ======================= QUICK START ======================= -->
       <section id="quickstart">
         <div class="eyebrow">Install</div>
-        <h2>Quick start</h2>
-        <p class="lead">You need Python 3.10 or newer on the PC, and a phone with a browser on the same network (or a USB cable).</p>
+        <h2>Download and install</h2>
+        <p class="lead">You need a Windows 10/11 PC with <a href="https://www.python.org/downloads/">Python 3.10 or newer</a> (tick "Add Python to PATH" when you install it), and a phone: any old iPhone or Android.</p>
         <div class="steps">
-          <div class="step"><div><h3>Get the code and install</h3>
-            <div class="code"><pre><span class="tok-c"># Windows / macOS / Linux</span>
-git clone https://github.com/Dharma-09/dockly.git
-cd dockly
-python -m venv .venv
-.venv\Scripts\activate          <span class="tok-c"># macOS/Linux: source .venv/bin/activate</span>
-pip install -r agent/requirements.txt</pre></div>
-            <p class="muted small">The Windows-only extras (<code>winsdk</code>, <code>pycaw</code>) install automatically on Windows. They power "what's playing" and the volume slider.</p></div></div>
-          <div class="step"><div><h3>Start the agent</h3>
-            <div class="code"><pre>python agent/run.py</pre></div>
-            <p>Or double-click <code>dockly.bat</code> (Windows), or run <code>./dockly.sh</code> in Git Bash, macOS or Linux. Settings opens at <code>http://127.0.0.1:8766/settings/</code>. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p></div></div>
-          <div class="step"><div><h3>Turn on Wi-Fi and pair your phone</h3>
-            <p>In Settings → <b>Connect phone</b>, switch on <b>Allow phone over Wi-Fi</b>, press <b>Save</b>, restart the agent, then follow <a href="#pairing">Pair your phone</a>. The first time takes about a minute.</p>
-            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. And note that public or guest Wi-Fi often blocks devices from talking to each other; see <a href="#help">Troubleshooting</a>.</div></div></div>
-          <div class="step"><div><h3>Pick a template and press Save</h3>
-            <p>In the editor, press <b>Templates</b>, choose <b>Add</b> on one, then <b>Save</b>. Your phone shows it within a second.</p></div></div>
+          <div class="step"><div><h3>Download Dockly</h3>
+            <p>On <a href="https://github.com/Dharma-09/dockly">the GitHub page</a> press <b>Code → Download ZIP</b> and unzip it. (Or run <code>git clone https://github.com/Dharma-09/dockly</code>.)</p></div></div>
+          <div class="step"><div><h3>Start it</h3>
+            <p>Open the folder and double-click <b><code>dockly.bat</code></b>. The first time it sets everything up by itself (about a minute), then opens the Settings page.</p>
+            <div class="note warn"><b>Heads up:</b> Windows may ask to allow Python through the firewall: allow it. Guest or public Wi-Fi often stops devices talking to each other; see <a href="#help">Troubleshooting</a>.</div></div></div>
+          <div class="step"><div><h3>Pick a look and press Save</h3>
+            <p>In Settings press <b>Templates</b>, choose <b>Add</b> on one, then <b>Save</b>.</p></div></div>
+          <div class="step"><div><h3>Connect your phone</h3>
+            <p>Open the <b>Connect phone</b> tab and scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share → <b>Add to Home Screen</b> for a full-screen app. More ways to connect are in <a href="#pairing">Pair your phone</a>.</p></div></div>
         </div>
+        <h3 style="margin-top:30px">Everyday use</h3>
+        <div class="tablewrap"><table>
+          <tr><th>Type this in the Dockly folder</th><th>What it does</th></tr>
+          <tr><td><code>dockly</code></td><td>Start Dockly in this window (Ctrl+C stops it)</td></tr>
+          <tr><td><code>dockly start</code> · <code>dockly stop</code></td><td>Run it hidden in the background · stop it</td></tr>
+          <tr><td><code>dockly status</code></td><td>Is it running? Is auto-start on?</td></tr>
+          <tr><td><code>dockly autostart</code> · <code>dockly noautostart</code></td><td>Start Dockly automatically when you log in · turn that off</td></tr>
+        </table></div>
+        <p class="muted small">In PowerShell type <code>.\dockly</code>. Settings is always at <code>http://127.0.0.1:8766/settings/</code> on your PC.</p>
         <div class="grid g2" style="margin-top:26px">
           <figure class="shot"><img src="img/settings-layout.png" alt="The Settings editor" loading="lazy" /><figcaption>The layout editor: drag, resize, and see a live phone preview as you edit.</figcaption></figure>
           <figure class="shot"><img src="img/settings-templates.png" alt="Templates gallery" loading="lazy" /><figcaption>Templates: ready-made pages. <b>Add</b> keeps your pages, <b>Replace</b> starts fresh.</figcaption></figure>
@@ -249,16 +205,7 @@ pip install -r agent/requirements.txt</pre></div>
           <div class="card"><h3>Pages &amp; rotation</h3><p>As many pages as you like; swipe to change. A small dots pill appears briefly when you swipe, so nothing wastes screen space. In portrait the layout re-flows into a scrolling column.</p></div>
           <div class="card"><h3>Edit tools</h3><p>Undo / redo, keyboard nudging, duplicate, a live preview in landscape or portrait, deep links like <code>/panel/?page=2</code>.</p></div>
         </div>
-        <h3 style="margin-top:34px">Add your own widget</h3>
-        <p>Add one object to <code>panel/widgets.js</code>. It appears in the editor on its own.</p>
-        <div class="code"><pre>W.uptime = {
-  title: "Uptime", icon: "⏱️", size: { w: 3, h: 2 },
-  mount(el) { el.innerHTML = `&lt;div class="label"&gt;Uptime&lt;/div&gt;&lt;div class="big"&gt;–&lt;/div&gt;`; },
-  update(m, el) { el.querySelector(".big").textContent = Math.floor(m.uptime_s / 3600) + " h"; },
-};</pre></div>
-        <h3 style="margin-top:26px">Private extras that never leave your PC</h3>
-        <p>Files named <code>*.local.js</code>, <code>*.local.css</code>, <code>*.local.json</code>, <code>agent/dockly/local_ext.py</code> and the <code>panel/logos.local/</code> folder are optional and git-ignored. Use them for personal widgets, templates and logos you do not want to publish. The agent exposes small hooks for them (add fields to the live data, run background tasks).</p>
-      </section>
+        </section>
 
       <!-- ======================= SECURITY ======================= -->
       <section id="security">
@@ -283,11 +230,11 @@ pip install -r agent/requirements.txt</pre></div>
         <details><summary>"Pair this phone": my phone keeps asking for a code</summary>
           <p>Codes work <b>once</b> and expire after 10 minutes. Press <b>New code</b> and enter it exactly. An iPhone Home Screen app has its own storage: open it and type the code there once. If you pressed <b>Sign out ALL phones</b>, every phone must pair again.</p></details>
         <details><summary>Music, volume or "jump to open window" don't work</summary>
-          <p>These use Windows features (<code>winsdk</code> and <code>pycaw</code>, installed from <code>requirements.txt</code>). Check that nothing is blocking them and restart the agent. On macOS or Linux, stats, URLs, commands and hotkeys work, but the media card and window focusing are Windows-only for now.</p></details>
-        <details><summary>A hotkey or media key does nothing</summary><p>Hotkeys need <code>pynput</code> (installed by default). On macOS give your terminal <b>Accessibility</b> permission.</p></details>
-        <details><summary>The GPU widget is empty</summary><p>Only NVIDIA GPUs are supported (via <code>nvidia-smi</code>). Use the battery or network widget instead.</p></details>
+          <p>These use Windows features, so they need Windows 10 or 11. Restart Dockly (<code>dockly stop</code>, then <code>dockly</code>) and try again. On macOS or Linux the stats, websites, commands and hotkeys work, but the music card and jumping to open windows are Windows-only for now.</p></details>
+        <details><summary>A hotkey or media key does nothing</summary><p>Try the <b>Test</b> button next to the action in the Control Deck tab. On macOS, give your terminal <b>Accessibility</b> permission.</p></details>
+        <details><summary>The GPU widget is empty</summary><p>Only NVIDIA graphics cards are supported. Use the battery or network card instead.</p></details>
         <details><summary>Weather says "unavailable"</summary><p>The PC fetches the weather, so the PC needs internet. With "Use this PC's location" on it finds your city from your IP address; or turn that off and pick a city.</p></details>
-        <details><summary>I changed code but the phone shows the old page</summary><p>It reloads itself within a second when files change. If not, restart the agent and reopen the page.</p></details>
+        <details><summary>The phone shows an old page after an update</summary><p>It reloads itself within a second after an update. If not, close and reopen the page (or the Home Screen app).</p></details>
       </section>
 
       <!-- ======================= FAQ ======================= -->
@@ -295,7 +242,7 @@ pip install -r agent/requirements.txt</pre></div>
         <div class="eyebrow">Good to know</div>
         <h2>FAQ and roadmap</h2>
         <details><summary>Does it need the internet or an account?</summary><p>No. Everything runs on your PC and your network. Only the weather and GitHub widgets use the internet (from the PC).</p></details>
-        <details><summary>What phones work?</summary><p>Any phone with a modern browser (Chrome, Safari). There is also an optional Android app (a fullscreen WebView, in the <code>android/</code> folder) that keeps the screen on.</p></details>
+        <details><summary>What phones work?</summary><p>Any phone with a modern browser (Chrome, Safari). There is also an optional Android app (in the <code>android/</code> folder) that is fullscreen and keeps the screen on.</p></details>
         <details><summary>Does it cost anything?</summary><p>No. Dockly is free and open source (MIT).</p></details>
         <details><summary>Can two phones connect at once?</summary><p>Yes. Each paired phone is listed in Settings with its name and whether it is connected now.</p></details>
         <h3 style="margin-top:26px">Roadmap</h3>
@@ -303,16 +250,28 @@ pip install -r agent/requirements.txt</pre></div>
           <tr><td>HTTPS on the LAN with certificate pinning</td><td>planned</td></tr>
           <tr><td>Start on boot with a tray icon; single <code>.exe</code> download; GitHub Actions releases</td><td>planned</td></tr>
           <tr><td>macOS and Linux media and window focus</td><td>planned</td></tr>
-          <tr><td>More integrations: OBS, Home Assistant, calendar, GitHub status</td><td>ideas</td></tr>
+          <tr><td>More integrations: OBS, Home Assistant, more cards</td><td>ideas</td></tr>
         </table></div>
       </section>
+
+      <!-- ======================= STAR HISTORY ======================= -->
+      <section id="stars">
+        <div class="eyebrow">Community</div>
+        <h2>Star history</h2>
+        <p class="lead">If Dockly is useful to you, a ⭐ on <a href="https://github.com/Dharma-09/dockly">GitHub</a> helps other people find it.</p>
+        <a href="https://star-history.com/#Dharma-09/dockly&amp;Date"><picture>
+          <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Dharma-09/dockly&amp;type=Date&amp;theme=dark" />
+          <img alt="Star history chart" src="https://api.star-history.com/svg?repos=Dharma-09/dockly&amp;type=Date" style="max-width:100%;border-radius:12px" loading="lazy" />
+        </picture></a>
+      </section>
+
     </div>
   </div>
 </main>
 
 <footer><div class="wrap">
-  <div><b style="color:var(--text)">Dockly</b> · your old phone as a desk dashboard and control deck.<br />Built with Python, FastAPI and plain JavaScript. MIT licensed.</div>
-  <div><a href="https://github.com/Dharma-09/dockly">Source on GitHub</a> · <a href="#quickstart">Quick start</a> · <a href="#help">Help</a></div>
+  <div><b style="color:var(--text)">Dockly</b> · your old phone as a desk dashboard and control deck.<br />Free and open source (MIT).</div>
+  <div><a href="https://github.com/Dharma-09/dockly">Source on GitHub</a> · <a href="#quickstart">Download</a> · <a href="https://github.com/Dharma-09/dockly/releases">Releases</a> · <a href="#help">Help</a></div>
 </div></footer>
 
 <script src="assets/site.js"></script>

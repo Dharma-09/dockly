@@ -476,7 +476,7 @@
       $("#pairCode").textContent = c.display; $("#pairCode").classList.remove("stale");
       lastCode = c.code; showTailscale(c); showQr();
       $("#usbUrl").value = c.usb_url;
-      $("#wifiUrl").value = c.wifi_url || "Turn on Wi-Fi above, Save, then restart the agent";
+      $("#wifiUrl").value = c.wifi_url || "Switch on Allow phone over Wi-Fi above, then restart Dockly";
       $("#nameUrl").value = c.name_url || "";
       $("#nameRow").style.display = c.name_url ? "" : "none";
       codeExpires = Date.now() + c.expires_in * 1000;
@@ -509,13 +509,39 @@
     token = p.admin_token;            // only for this editor (preview / Test buttons)
     tsInfo = p.tailscale;
     $("#lan").checked = cfg.lan_enabled;
+    updateLanNote();
     await loadDevices(); newCode();
     return p;
   }
   setInterval(() => { if ($("#tab-connect").classList.contains("on")) loadDevices(); }, 4000);
   $("#newCode").onclick = newCode;
   $$("#qrVia button").forEach((b) => b.onclick = () => { qrVia = b.dataset.via; $$("#qrVia button").forEach((x) => x.classList.toggle("on", x === b)); showQr(); });
-  $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); toast("Click Save, then restart the agent"); };
+  // What this running agent actually listens on (a Wi-Fi switch only takes effect after a restart).
+  let running = { lan: false, port: 0 };
+  async function updateLanNote() {
+    try { const st = await (await fetch("/api/status")).json(); running = { lan: st.running_lan, port: st.running_port }; } catch {}
+    const note = $("#lanNote");
+    if (cfg.lan_enabled !== running.lan) {
+      note.hidden = false;
+      note.innerHTML = `Wi-Fi is switched <b>${cfg.lan_enabled ? "on" : "off"}</b>, but Dockly is still running with it <b>${running.lan ? "on" : "off"}</b>. <br><button id="restartBtn" class="primary">Save &amp; restart Dockly</button>`;
+      $("#restartBtn").onclick = restartAgent;
+    } else if (!running.lan) {
+      note.hidden = false;
+      note.innerHTML = `Wi-Fi is <b>off</b>, so a phone can only connect over USB. To use your home Wi-Fi, switch <b>Allow phone over Wi-Fi</b> on. Dockly restarts in a few seconds and the QR code then works.`;
+    } else note.hidden = true;
+  }
+  async function restartAgent() {
+    const btn = $("#restartBtn"); btn.disabled = true; btn.textContent = "Restarting...";
+    if (JSON.stringify(cfg) !== savedJson) { await $("#save").onclick(); if (JSON.stringify(cfg) !== savedJson) { btn.disabled = false; btn.textContent = "Save & restart Dockly"; return; } }
+    const before = (await (await fetch("/api/status")).json()).started;
+    await fetch("/api/restart", { method: "POST" });
+    for (let i = 0; i < 60; i++) {   // wait for the new copy (it has a new start time)
+      await new Promise((r) => setTimeout(r, 700));
+      try { const st = await (await fetch("/api/status", { cache: "no-store" })).json(); if (st.started !== before) { location.reload(); return; } } catch {}
+    }
+    toast("Dockly did not come back. Start it again with dockly.bat", true);
+  }
+  $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); updateLanNote(); };
   $("#rotate").onclick = async () => {
     if (!confirm("Sign out ALL phones? Each one will have to pair again with a new code.")) return;
     await fetch("/api/token/rotate", { method: "POST" }); lastDeviceCount = -1; await loadPairing(); loadPreview(); toast("All phones signed out");
