@@ -3,6 +3,8 @@
 ## Unreleased
 
 **Look and feel**
+- **Playlists** on the What's Playing cards: a small button opens your list of Spotify and YouTube playlists; tap one to play it on the PC. Set the list per card in Settings (one `Name | link` per line). Only Spotify and YouTube playlist links are ever opened, and the phone sends the link, never a command
+- Liquid glass: the colour shapes behind the cards now drift slowly on their own, and they follow your accent colour
 - New card style **Liquid glass** (Settings -> Look): Apple-style frosted, refractive cards with a soft highlight over a colourful, slowly moving backdrop. A **Glass transparency** slider (default 50 %) sets how see-through the glass cards are
 - Redesigned **System** template: one dashboard with every metric on screen at once (CPU graph and per-core bars, busiest apps, Memory, GPU, Network, Disks, this PC) and the six buttons in a slim strip. Tap a tile for a full-card view, tap again to go back
 - Swipe up / down now also works when your finger starts in the middle of a card, not only at the screen edges
