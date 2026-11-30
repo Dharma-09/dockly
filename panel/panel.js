@@ -129,10 +129,11 @@
   }
 
   // transport controls + cover art for the Now Playing widget and the island (built-in, not Control Deck actions)
-  async function mediaCmd(cmd, arg) {
+  async function mediaCmd(cmd, arg, sid) {   // sid: which player (the stacked media card); none = the active one
     if (PREVIEW) return true;
     try {
-      const q = arg != null ? `?pos=${encodeURIComponent(arg)}` : "";
+      const qs = new URLSearchParams(); if (arg != null) qs.set("pos", arg); if (sid) qs.set("sid", sid);
+      const q = qs.toString() ? "?" + qs : "";
       const r = await fetch(`/api/media/${encodeURIComponent(cmd)}${q}`, { method: "POST", headers: authHeaders() });
       return r.ok;
     } catch { return false; }
@@ -142,7 +143,7 @@
     const q = new URLSearchParams(); if (level != null) q.set("level", level); if (mute != null) q.set("mute", mute);
     try { return (await fetch(`/api/volume?${q}`, { method: "POST", headers: authHeaders() })).ok; } catch { return false; }
   }
-  const artUrl = (id) => `/api/nowplaying/art?id=${encodeURIComponent(id)}${token ? "&token=" + encodeURIComponent(token) : ""}`;
+  const artUrl = (id, sid) => `/api/nowplaying/art?id=${encodeURIComponent(id)}${sid ? "&sid=" + encodeURIComponent(sid) : ""}${token ? "&token=" + encodeURIComponent(token) : ""}`;
   window.DOCKLY_API = { media: mediaCmd, volume: volumeCmd, artUrl };
 
   // ---------- render ----------

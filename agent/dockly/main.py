@@ -198,7 +198,9 @@ async def get_media_state():
     async with _media_lock:
         if time.monotonic() - _media["t"] > 0.2:
             try:
-                _media["media"] = await asyncio.wait_for(nowplaying.current(), 1.5)
+                plist = await asyncio.wait_for(nowplaying.players(), 2.5)
+                # the primary card keeps its old shape; `players` lists every open player so the phone can stack them
+                _media["media"] = {**plist[0], "players": plist} if plist else None
             except asyncio.TimeoutError:
                 _media["media"] = None
             try:
@@ -387,15 +389,16 @@ TRANSPORT = {"next", "prev", "playpause"}
 media_limiter = RateLimiter(limit=60, window=10)
 
 
-async def _transport(cmd: str, arg: float | None = None) -> bool:
-    """Ask the active player directly (SMTC); if it can't (no session / player says no), press the media key."""
-    if await nowplaying.control(cmd, arg):
+async def _transport(cmd: str, arg: float | None = None, sid: str | None = None) -> bool:
+    """Ask a player directly (SMTC): the one named by `sid` (the phone's stacked media card), else the active one.
+    If it can't (no session / player says no), try YouTube's own shortcut, then the media key (active player only)."""
+    if await nowplaying.control(cmd, arg, sid):
         return True
     if cmd in ("next", "prev"):   # YouTube in a browser has no "next track" for Windows: use YouTube's own shortcut
-        st = await nowplaying.current()
+        st = next((p for p in await nowplaying.players() if p["sid"] == sid), None) if sid else await nowplaying.current()
         if st and webmedia.is_browser(st.get("app", "")) and await asyncio.to_thread(webmedia.skip, cmd, st.get("title", "")):
             return True
-    if cmd in TRANSPORT:
+    if cmd in TRANSPORT and not sid:
         await asyncio.to_thread(press_media_key, cmd)
         return True
     return False
@@ -442,14 +445,14 @@ async def post_playlist(request: Request):
 
 
 @router.post("/api/media/{cmd}")
-async def post_media(cmd: str, request: Request, pos: float | None = None):
+async def post_media(cmd: str, request: Request, pos: float | None = None, sid: str = ""):
     """Built-in transport controls for the Now Playing widget / island: prev | next | playpause | seek?pos=seconds."""
     require_token(request)
     if cmd not in TRANSPORT | {"seek", "shuffle", "repeat"} or (cmd == "seek" and pos is None):
         raise HTTPException(400, "unknown media command")
     if not media_limiter.allow():
         raise HTTPException(429, "too many requests")
-    ok = await _transport(cmd, pos)
+    ok = await _transport(cmd, pos, sid[:120] or None)
     after_command()
     return {"ok": ok}
 
@@ -473,9 +476,9 @@ async def post_volume(request: Request, level: float | None = None, mute: str | 
 
 
 @router.get("/api/nowplaying/art")
-def now_playing_art(request: Request, id: int = 0):
+def now_playing_art(request: Request, id: int = 0, sid: str = ""):
     require_token(request)  # token via ?token= so an <img> tag can load it
-    data, mime = nowplaying.art()
+    data, mime = nowplaying.art(sid[:120] or None)
     if not data:
         raise HTTPException(404, "no cover")
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
@@ -486,7 +489,8 @@ def _media_sig(m, vol):
     if not m:
         return ("none", (vol or {}).get("level"), (vol or {}).get("muted"))
     return (m["title"], m["artist"], m["playing"], m["duration"], m["art"], m["can_next"], m["can_prev"], m["can_seek"],
-            m.get("shuffle"), m.get("repeat"), (vol or {}).get("level"), (vol or {}).get("muted"))
+            m.get("shuffle"), m.get("repeat"), (vol or {}).get("level"), (vol or {}).get("muted"),
+            tuple((p["sid"], p["title"], p["playing"], p["art"], p.get("shuffle"), p.get("repeat")) for p in m.get("players", [])))
 
 
 def start_background():

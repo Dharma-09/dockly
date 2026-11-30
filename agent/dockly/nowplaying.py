@@ -2,6 +2,9 @@
 the same source as the volume flyout / lock screen media card. Works for Spotify, browsers (YouTube,
 YouTube Music), VLC, Apple Music, etc. Needs `pip install winsdk`; on other systems everything here
 degrades to "nothing playing" and the caller falls back to media keys.
+
+Several players can be open at once (Spotify AND YouTube in a browser): players() lists every session so the phone
+can show them as a stack you swipe through, and control() can target one of them by its `sid`.
 """
 import os
 import platform
@@ -19,21 +22,41 @@ AVAILABLE = _Manager is not None
 PLAYING = 4  # GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING
 
 _mgr = None
-_art = {"track": None, "id": 0, "bytes": None, "type": "image/jpeg"}
+_arts: dict = {}              # sid -> {"track", "id", "bytes", "type"}: one cover per player
+_seq = {"id": 0, "cur": ""}   # cover ids are unique across players (the phone caches by id); cur = sid of the system's current player
 
 
-async def _session():
+async def _manager():
     global _mgr
     if _Manager is None:
         return None
     if _mgr is None:
         _mgr = await _Manager.request_async()
-    return _mgr.get_current_session()
+    return _mgr
 
 
-async def _load_art(props):
+def _keyed(mgr):
+    """[(session, sid)]: sid = the app's id, with #2, #3 added when one app has several sessions."""
+    seen, out = {}, []
+    for s in mgr.get_sessions():
+        base = s.source_app_user_model_id or "app"
+        seen[base] = seen.get(base, 0) + 1
+        out.append((s, base if seen[base] == 1 else f"{base}#{seen[base]}"))
+    return out
+
+
+async def _session(sid=None):
+    mgr = await _manager()
+    if mgr is None:
+        return None
+    if sid:
+        return next((s for s, k in _keyed(mgr) if k == sid), None)
+    return mgr.get_current_session()
+
+
+async def _load_art(props, entry):
     """Fetch the cover once per track (a few tens of KB), keep it in memory, serve it from /api/nowplaying/art."""
-    _art["bytes"] = None
+    entry["bytes"] = None
     try:
         ref = props.thumbnail
         if not ref:
@@ -47,69 +70,110 @@ async def _load_art(props):
         arr = bytearray(buf.length)
         DataReader.from_buffer(buf).read_bytes(arr)
         data = bytes(arr)
-        _art["bytes"] = data
-        _art["type"] = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
+        entry["bytes"] = data
+        entry["type"] = "image/png" if data[:4] == b"\x89PNG" else "image/jpeg"
     except Exception:
-        _art["bytes"] = None
+        entry["bytes"] = None
+
+
+async def _describe(s, sid: str, current: bool):
+    """Dict for the phone (title, artist, progress...) for ONE session, or None when it has nothing to show."""
+    props = await s.try_get_media_properties_async()
+    info = s.get_playback_info()
+    tl = s.get_timeline_properties()
+    title = props.title or ""
+    if not title and not props.artist:
+        return None
+    entry = _arts.setdefault(sid, {"track": None, "id": 0, "bytes": None, "type": "image/jpeg"})
+    track = f"{s.source_app_user_model_id}|{title}|{props.artist}|{props.album_title}"
+    if track != entry["track"]:
+        entry["track"] = track
+        _seq["id"] += 1
+        entry["id"] = _seq["id"]
+        await _load_art(props, entry)
+
+    playing = int(info.playback_status) == PLAYING
+    start = tl.start_time.total_seconds()
+    duration = max(0.0, tl.end_time.total_seconds() - start)
+    position = max(0.0, tl.position.total_seconds() - start)
+    if playing and tl.last_updated_time:  # SMTC reports the position at "last_updated"; move it up to now
+        lu = tl.last_updated_time
+        if lu.tzinfo is None:
+            lu = lu.replace(tzinfo=timezone.utc)
+        position += max(0.0, (datetime.now(timezone.utc) - lu).total_seconds())
+    if duration:
+        position = min(position, duration)
+
+    c = info.controls
+    shuffle = info.is_shuffle_active  # None when the player has no shuffle
+    repeat = info.auto_repeat_mode    # None, or 0 off / 1 track / 2 list
+    return {
+        "sid": sid, "current": current,
+        "shuffle": None if shuffle is None else bool(shuffle),
+        "repeat": None if repeat is None else int(repeat),
+        "title": title, "artist": props.artist or "", "album": props.album_title or "",
+        "app": (s.source_app_user_model_id or "").replace(".exe", ""),
+        "playing": playing, "position": round(position, 1), "duration": round(duration, 1),
+        "art": entry["id"] if entry["bytes"] else 0,  # changes per track; 0 = no cover
+        "can_next": bool(c.is_next_enabled), "can_prev": bool(c.is_previous_enabled), "can_seek": bool(c.is_playback_position_enabled),
+    }
+
+
+async def players():
+    """Every player that has something to show, the system's current one first: [dict, ...]."""
+    if os.environ.get("DOCKLY_NO_MEDIA"):   # demos / screenshots: pretend nothing is playing
+        return []
+    try:
+        mgr = await _manager()
+        if mgr is None:
+            return []
+        cur = mgr.get_current_session()
+        cur_id = cur.source_app_user_model_id if cur else None
+        out = []
+        for s, sid in _keyed(mgr):
+            try:
+                d = await _describe(s, sid, bool(cur) and s.source_app_user_model_id == cur_id and not any(o["current"] for o in out))
+            except Exception:
+                d = None
+            if d:
+                out.append(d)
+        out.sort(key=lambda d: (not d["current"], not d["playing"]))   # current first, then the ones that are playing
+        if out and not any(d["current"] for d in out):
+            out[0]["current"] = True
+        _seq["cur"] = next((d["sid"] for d in out if d["current"]), "")
+        return out
+    except Exception:
+        return []
 
 
 async def current():
-    """Dict for the phone (title, artist, progress...) or None when nothing is playing."""
-    if os.environ.get("DOCKLY_NO_MEDIA"):   # demos / screenshots: pretend nothing is playing
+    """The system's current player as a dict, or None when nothing is playing."""
+    if os.environ.get("DOCKLY_NO_MEDIA"):
         return None
     try:
         s = await _session()
         if s is None:
             return None
-        props = await s.try_get_media_properties_async()
-        info = s.get_playback_info()
-        tl = s.get_timeline_properties()
-        title = props.title or ""
-        if not title and not props.artist:
-            return None
-        track = f"{s.source_app_user_model_id}|{title}|{props.artist}|{props.album_title}"
-        if track != _art["track"]:
-            _art["track"] = track
-            _art["id"] += 1
-            await _load_art(props)
-
-        playing = int(info.playback_status) == PLAYING
-        start = tl.start_time.total_seconds()
-        duration = max(0.0, tl.end_time.total_seconds() - start)
-        position = max(0.0, tl.position.total_seconds() - start)
-        if playing and tl.last_updated_time:  # SMTC reports the position at "last_updated"; move it up to now
-            lu = tl.last_updated_time
-            if lu.tzinfo is None:
-                lu = lu.replace(tzinfo=timezone.utc)
-            position += max(0.0, (datetime.now(timezone.utc) - lu).total_seconds())
-        if duration:
-            position = min(position, duration)
-
-        c = info.controls
-        shuffle = info.is_shuffle_active  # None when the player has no shuffle
-        repeat = info.auto_repeat_mode    # None, or 0 off / 1 track / 2 list
-        return {
-            "shuffle": None if shuffle is None else bool(shuffle),
-            "repeat": None if repeat is None else int(repeat),
-            "title": title, "artist": props.artist or "", "album": props.album_title or "",
-            "app": (s.source_app_user_model_id or "").replace(".exe", ""),
-            "playing": playing, "position": round(position, 1), "duration": round(duration, 1),
-            "art": _art["id"] if _art["bytes"] else 0,  # changes per track; 0 = no cover
-            "can_next": bool(c.is_next_enabled), "can_prev": bool(c.is_previous_enabled), "can_seek": bool(c.is_playback_position_enabled),
-        }
+        mgr = await _manager()
+        sid = next((k for x, k in _keyed(mgr) if x.source_app_user_model_id == s.source_app_user_model_id), s.source_app_user_model_id or "app")
+        d = await _describe(s, sid, True)
+        if d:
+            _seq["cur"] = sid
+        return d
     except Exception:
         return None
 
 
-def art():
-    return _art["bytes"], _art["type"]
+def art(sid: str | None = None):
+    e = _arts.get(sid or _seq["cur"]) or {}
+    return e.get("bytes"), e.get("type", "image/jpeg")
 
 
-async def control(cmd: str, arg: float | None = None) -> bool:
-    """next | prev | playpause | seek(arg=seconds). False if the player refuses or there is no session
-    (the caller then falls back to a media key press)."""
+async def control(cmd: str, arg: float | None = None, sid: str | None = None) -> bool:
+    """next | prev | playpause | seek(arg=seconds) on the player `sid` (default: the current one). False if the player
+    refuses or there is no session (the caller then falls back to a media key press)."""
     try:
-        s = await _session()
+        s = await _session(sid)
         if s is None:
             return False
         c = s.get_playback_info().controls
