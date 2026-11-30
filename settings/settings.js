@@ -100,22 +100,56 @@
 
   // ---------- appearance ----------
   function applyThemeToUi() {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(cfg.theme.accent.slice(i, i + 2), 16));
-    document.documentElement.style.setProperty("--accent", cfg.theme.accent);
-    document.documentElement.style.setProperty("--accent-rgb", `${r}, ${g}, ${b}`);
+    // The control panel always keeps Dockly's own colours (blue to violet). The accent you pick here is for the PHONE,
+    // so it is only used in the live preview, never to colour this page's buttons.
     $("#accent").value = cfg.theme.accent;
     $$("#accentSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.accent.toLowerCase()));
     $$("#bgSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.background.toLowerCase()));
     $$("#cardSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.card));
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
-    $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#labelsOn").checked = cfg.ui.labels !== false;
+    loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#labelsOn").checked = cfg.ui.labels !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
   $("#radius").oninput = (e) => { cfg.theme.radius = +e.target.value; $("#radiusVal").textContent = e.target.value + "px"; changed(); };
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
+
+  // ---------- Claude Code on the phone (both switches are off until you turn them on) ----------
+  async function refreshHook() {
+    try {
+      const h = await (await fetch("/api/claude/hook")).json();
+      $("#ccHookState").textContent = !h.cli ? " The claude command was not found on this PC." : h.installed ? " Hook installed in Claude Code." : " Switching this on adds one hook to Claude Code.";
+      $("#ccHookRemove").hidden = !h.installed;
+      return h;
+    } catch { return {}; }
+  }
+  function loadClaude() {
+    const c = cfg.claude || (cfg.claude = { approve: false, launch: false, approve_timeout: 60 });
+    $("#ccApprove").checked = !!c.approve; $("#ccLaunch").checked = !!c.launch; $("#ccWait").value = String(c.approve_timeout || 60);
+    refreshHook();
+  }
+  $("#ccApprove").onchange = async (e) => {
+    const on = e.target.checked;
+    if (on) {
+      const h = await refreshHook();
+      if (!h.cli) { e.target.checked = false; return toast("Claude Code (the claude command) was not found on this PC", true); }
+      if (!h.installed) {
+        if (!confirm("Dockly will add ONE entry (a PermissionRequest hook) to your Claude Code settings file, ~/.claude/settings.json, so Claude can ask your phone. A backup is saved next to it, and you can remove it here any time.\n\nContinue?")) { e.target.checked = false; return; }
+        const r = await fetch("/api/claude/hook", { method: "POST" });
+        if (!r.ok) { e.target.checked = false; let m = ""; try { m = (await r.json()).detail; } catch {} return toast(m || "Could not edit the Claude Code settings", true); }
+        refreshHook();
+      }
+    }
+    cfg.claude.approve = on; changed(); toast(on ? "Click Save to turn approvals on" : "Click Save to turn approvals off");
+  };
+  $("#ccLaunch").onchange = (e) => { cfg.claude.launch = e.target.checked; changed(); };
+  $("#ccWait").onchange = (e) => { cfg.claude.approve_timeout = Number(e.target.value); changed(); };
+  $("#ccHookRemove").onclick = async () => {
+    if (!confirm("Remove Dockly's hook from your Claude Code settings? Phone approvals will stop working.")) return;
+    await fetch("/api/claude/hook", { method: "DELETE" }); cfg.claude.approve = false; $("#ccApprove").checked = false; changed(); refreshHook(); toast("Removed. Click Save.");
+  };
   $("#labelsOn").onchange = (e) => { cfg.ui.labels = e.target.checked; changed(); };
   function renderSwatches() {
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");

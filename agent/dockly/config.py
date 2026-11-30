@@ -20,6 +20,7 @@ DEFAULT_CONFIG = {
     "legacy_phone_token": False,  # old "token in the link" mode for the phone port. Off for new installs (pair with the QR / code instead)
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
+    "claude": {"approve": False, "approve_timeout": 60, "launch": False},   # phone control of Claude Code: both OFF until you switch them on
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
     # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
     # big clock + weather + focus timer + What's Playing + Lock / Sleep (12 x 6 grid, same skeleton as every template).
@@ -107,6 +108,13 @@ def validate_settings(body) -> dict:
     _need(isinstance(labels, bool), "ui.labels must be true/false")
     ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min"), "island": island, "labels": labels}
 
+    cl_in = body.get("claude", {})
+    _need(isinstance(cl_in, dict), "claude must be an object")
+    for k in ("approve", "launch"):
+        _need(isinstance(cl_in.get(k, False), bool), f"claude.{k} must be true/false")
+    claude = {"approve": cl_in.get("approve", False), "launch": cl_in.get("launch", False),
+              "approve_timeout": _int(cl_in.get("approve_timeout", 60), 10, 120, "claude.approve_timeout")}
+
     pages_in = body.get("pages")
     _need(isinstance(pages_in, list) and 1 <= len(pages_in) <= 20, "need 1-20 pages")
     pages = []
@@ -135,7 +143,7 @@ def validate_settings(body) -> dict:
                         "match": _str(a.get("match", ""), 100, "match")}
 
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
-            "ui": ui, "pages": pages, "actions": actions}
+            "ui": ui, "claude": claude, "pages": pages, "actions": actions}
 
 
 class Config:

@@ -43,7 +43,7 @@
   window.DOCKLY_AUTH = authHeaders;   // widgets that call the agent (weather) use it
 
   let layout = null, page = Math.max(0, parseInt(params.get("page"), 10) || 0), mounted = [], cleanups = [], ws = null;   // ?page=2 opens that page
-  const FULL_ROW = new Set(["calendar", "claude", "github", "sysmon", "pnl", "reminder", "nowplaying", "mediacontrol"]);   // portrait: these always take the whole row
+  const FULL_ROW = new Set(["calendar", "claude", "ccagents", "cclaunch", "github", "sysmon", "pnl", "reminder", "nowplaying", "mediacontrol"]);   // portrait: these always take the whole row
   const states = {}; // per-widget state that survives re-renders (e.g. a running timer)
 
   // ---------- theme ----------
