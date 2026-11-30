@@ -1,8 +1,15 @@
 """Start the Dockly agent:  python agent/run.py"""
 import asyncio
+import socket
 import sys
 import webbrowser
 from pathlib import Path
+
+# Started by pythonw / Windows startup: there is no console, so send output to a log file instead of crashing.
+if sys.stdout is None or sys.stderr is None:
+    _log = open(Path(__file__).resolve().parent / "dockly.log", "a", encoding="utf-8", buffering=1)
+    sys.stdout = sys.stdout or _log
+    sys.stderr = sys.stderr or _log
 
 import uvicorn
 
@@ -26,6 +33,12 @@ async def serve():
 
 if __name__ == "__main__":
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
+    with socket.socket() as _probe:   # already running (e.g. started at login)? don't start a second copy
+        if _probe.connect_ex(("127.0.0.1", admin_port)) == 0:
+            print(f"\n  Dockly is already running: http://127.0.0.1:{admin_port}/settings/\n")
+            if "--no-browser" not in sys.argv:
+                webbrowser.open(f"http://127.0.0.1:{admin_port}/settings/")
+            sys.exit(0)
     print("\n  Dockly agent running")
     print(f"  Settings : http://127.0.0.1:{admin_port}/settings/   (this PC only)")
     print(f"  Phone    : port {port}  |  Wi-Fi: {'ON' if cfg.data['lan_enabled'] else 'OFF (USB/localhost only)'}\n")

@@ -20,3 +20,4 @@ panel/logos.local/
 
 # private bridge extension (contains a secret key)
 private/
+agent/dockly.log

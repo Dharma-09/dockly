@@ -48,6 +48,17 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 
 ---
 
+### Start automatically when you log in (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 install   # on (hidden, no window)
+powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 status    # on? running?
+powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 stop      # stop the agent now
+powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 remove    # off
+```
+
+Log file: `agent/dockly.log`. Starting a second copy is harmless; it exits and says Dockly is already running.
+
 ## Step-by-step plan
 
 ### Phase 1 — Agent + panel in a browser (day 1) ✅ code included
