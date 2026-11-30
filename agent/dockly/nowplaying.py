@@ -26,6 +26,17 @@ _arts: dict = {}              # sid -> {"track", "id", "bytes", "type"}: one cov
 _seq = {"id": 0, "cur": ""}   # cover ids are unique across players (the phone caches by id); cur = sid of the system's current player
 
 
+def _friendly(app_id: str) -> str:
+    """A readable player name for the card: 'SpotifyAB.SpotifyMusic_xxx!Spotify' -> 'Spotify'."""
+    a = (app_id or "").replace(".exe", "")
+    low = a.lower()
+    for key, name in (("spotify", "Spotify"), ("brave", "Brave"), ("chrome", "Chrome"), ("msedge", "Edge"), ("firefox", "Firefox"), ("opera", "Opera"),
+                      ("vivaldi", "Vivaldi"), ("vlc", "VLC"), ("applemusic", "Apple Music"), ("itunes", "iTunes")):
+        if key in low:
+            return name
+    return a.split("!")[-1].split("_")[0] or a or "Player"
+
+
 async def _manager():
     global _mgr
     if _Manager is None:
@@ -112,7 +123,7 @@ async def _describe(s, sid: str, current: bool):
         "shuffle": None if shuffle is None else bool(shuffle),
         "repeat": None if repeat is None else int(repeat),
         "title": title, "artist": props.artist or "", "album": props.album_title or "",
-        "app": (s.source_app_user_model_id or "").replace(".exe", ""),
+        "app": (s.source_app_user_model_id or "").replace(".exe", ""), "label": _friendly(s.source_app_user_model_id or ""),
         "playing": playing, "position": round(position, 1), "duration": round(duration, 1),
         "art": entry["id"] if entry["bytes"] else 0,  # changes per track; 0 = no cover
         "can_next": bool(c.is_next_enabled), "can_prev": bool(c.is_previous_enabled), "can_seek": bool(c.is_playback_position_enabled),
