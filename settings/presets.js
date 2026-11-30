@@ -55,14 +55,14 @@
         "ent-ytm": A("YT Music", "ic:ytmusic", "url", "https://music.youtube.com"),
         "ent-spotify": A("Spotify", "ic:spotify", "app", "spotify:"),
         "ent-netflix": A("Netflix", "ic:netflix", "url", "https://www.netflix.com"),
-        "ent-twitch": A("Twitch", "ic:twitch", "url", "https://www.twitch.tv"),
+        "ent-appletv": A("Apple TV", "ic:appletv", "url", "https://tv.apple.com"),
         "ent-prime": A("Prime Video", "ic:prime", "url", "https://www.primevideo.com"),
       },
       pages: [{
         name: "Entertainment",
         widgets: [
           hero("mediacontrol"), side("clock", 0), side("weather", 2, city),
-          ...bottom(["ent-yt", "ent-ytm", "ent-spotify", "ent-netflix", "ent-twitch", "ent-prime"]),
+          ...bottom(["ent-yt", "ent-ytm", "ent-spotify", "ent-netflix", "ent-appletv", "ent-prime"]),
         ],
       }],
     },

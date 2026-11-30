@@ -469,26 +469,39 @@
       const st = ctx.state;
       if (st.left == null) st.left = total;
       let iv = null;
-      el.innerHTML = `<div class="label">Focus timer</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div></div></div>`;
-      const big = el.querySelector(".big"), go = el.querySelector(".go");
+      // Sand timer: the sand in the top bulb runs down into the bottom one as the time passes.
+      const GLASS = "M14 10H50C50 28 38 34 34 40C38 46 50 52 50 70H14C14 52 26 46 30 40C26 34 14 28 14 10Z";
+      const uid = "hg" + Math.random().toString(36).slice(2, 7);
+      el.innerHTML = `<div class="label">Focus timer</div><div class="gauge-row"><div class="hg"><svg viewBox="0 0 64 80">
+          <defs><clipPath id="${uid}"><path d="${GLASS}"/></clipPath></defs>
+          <path d="${GLASS}" class="hg-glass"/>
+          <g clip-path="url(#${uid})"><rect class="hg-top sand" x="0" width="64"/><rect class="hg-bot sand" x="0" width="64"/><line class="hg-fall" x1="32" x2="32" y1="38"/></g>
+          <rect class="hg-cap" x="9" y="4" width="46" height="5" rx="2.5"/><rect class="hg-cap" x="9" y="71" width="46" height="5" rx="2.5"/></svg></div>
+        <div class="gauge-info"><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div></div></div>`;
+      const big = el.querySelector(".big"), go = el.querySelector(".go"), hg = el.querySelector(".hg");
+      const sTop = el.querySelector(".hg-top"), sBot = el.querySelector(".hg-bot"), fall = el.querySelector(".hg-fall");
       const remaining = () => (st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left);
       const draw = () => {
         const s = remaining();
         big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-        setRing(el, (s / total) * 100, "var(--accent)", `<small style="font-size:1em;margin:0">${Math.round((s / total) * 100)}%</small>`);
-        el.style.setProperty("--ring", "var(--accent)");
+        const f = Math.min(1, Math.max(0, s / total));                      // fraction of the time still left
+        const topY = 38 - f * 28, botY = 70 - (1 - f) * 30;                   // sand levels (top bulb y 10..38, bottom 40..70)
+        sTop.setAttribute("y", topY); sTop.setAttribute("height", Math.max(0, 40 - topY));
+        sBot.setAttribute("y", botY); sBot.setAttribute("height", Math.max(0, 70 - botY));
+        fall.setAttribute("y2", botY); fall.style.display = st.endAt && f > 0 ? "" : "none";   // thin stream only while it runs
       };
+      const flip = () => { hg.classList.remove("flip"); void hg.offsetWidth; hg.classList.add("flip"); };
       const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; go.classList.add("go"); };
       const run = () => {
         go.textContent = "Pause";
         iv = setInterval(() => {
           draw();
-          if (remaining() <= 0) { stop(); st.left = total; draw(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
+          if (remaining() <= 0) { stop(); st.left = total; draw(); flip(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
         }, 500);
       };
       go.classList.add("go");
       go.onclick = () => { if (st.endAt) return stop(); st.endAt = Date.now() + st.left * 1000; run(); };
-      el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); };
+      el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); flip(); };
       if (st.endAt) run();
       draw();
       return () => clearInterval(iv);
