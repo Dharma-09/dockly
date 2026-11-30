@@ -98,17 +98,22 @@ class Metrics:
         self._disk_cache, self._disk_t = disks[:4], time.time()
         return self._disk_cache
 
-    def snapshot(self):
+    def snapshot(self, want=None):
+        """want: which optional groups to measure ("net", "gpu", "disks", "procs", "battery"); None = all. CPU and memory
+        are always measured. psutil's network counters alone cost ~18 ms on Windows, so a page without a network card
+        never pays for them."""
         now = time.time()
-        net = psutil.net_io_counters()
-        dt = max(now - self._t, 1e-3)
-        up = (net.bytes_sent - self._net.bytes_sent) / dt
-        down = (net.bytes_recv - self._net.bytes_recv) / dt
-        self._net, self._t = net, now
+        up = down = 0
+        if want is None or "net" in want:
+            net = psutil.net_io_counters()
+            dt = max(now - self._t, 1e-3)
+            up = (net.bytes_sent - self._net.bytes_sent) / dt
+            down = (net.bytes_recv - self._net.bytes_recv) / dt
+            self._net, self._t = net, now
 
         per_core = psutil.cpu_percent(percpu=True)
         mem = psutil.virtual_memory()
-        batt = psutil.sensors_battery() if hasattr(psutil, "sensors_battery") else None
+        batt = psutil.sensors_battery() if (want is None or "battery" in want) and hasattr(psutil, "sensors_battery") else None
         freq = psutil.cpu_freq()
 
         return {
@@ -121,10 +126,10 @@ class Metrics:
             "ram": {"percent": mem.percent, "used_gb": round(mem.used / 1e9, 1),
                     "total_gb": round(mem.total / 1e9, 1)},
             "net": {"up_bps": round(up), "down_bps": round(down)},
-            "disks": self._disks(),
-            "gpu": self._gpu(),
+            "disks": self._disks() if want is None or "disks" in want else [],
+            "gpu": self._gpu() if want is None or "gpu" in want else None,
             "battery": {"percent": batt.percent, "plugged": batt.power_plugged} if batt else None,
-            "processes": self._processes(),
-            "processes_mem": self._proc_mem,
+            "processes": self._processes() if want is None or "procs" in want else [],
+            "processes_mem": self._proc_mem if want is None or "procs" in want else [],
             "uptime_s": round(now - psutil.boot_time()),
         }

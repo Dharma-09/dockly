@@ -308,7 +308,7 @@
 
   // ---------- System dashboard: every metric on screen at once; tap a tile to open it full-card, tap again to go back ----------
   W.sysdash = {
-    title: "System dashboard", icon: "🖥️", size: { w: 12, h: 5 },
+    title: "System dashboard", icon: "🖥️", size: { w: 12, h: 5 }, portrait: { cols: 4, rows: 6 },
     mount(el, o, ctx) {
       el.classList.add("sd");
       const st = ctx.state;                                   // st.open = the expanded tile ("" = none); survives re-draws

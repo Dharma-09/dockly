@@ -1,5 +1,6 @@
 """Smoke + security tests for the Dockly agent.  Run:  pip install -r requirements-dev.txt  then  pytest"""
 import json
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -378,3 +379,43 @@ def test_only_one_player_plays_at_a_time(monkeypatch):
     paused.clear()
     asyncio.run(main._enforce_single_player([{"sid": "brave.exe", "playing": True}, {"sid": "Spotify.exe", "playing": False}]))
     assert paused == []
+
+
+def test_the_phone_only_gets_what_changed():
+    data = {"ts": 1, "cpu": {"percent": 5}, "market": {"big": [1, 2, 3]}, "media": None, "volume": None}
+    first, last = main._delta(data, {})
+    assert set(first) == {"cpu", "market", "media", "volume"}
+    again, last = main._delta({**data, "ts": 2, "cpu": {"percent": 6}}, last)
+    assert set(again) == {"cpu"}                                   # market did not change: not sent again
+    ticking = {"ts": 3, "cpu": {"percent": 6}, "market": {"big": [1, 2, 3], "age": 9}}
+    out, last = main._delta(ticking, last)
+    assert "market" not in out                                     # only an age counter moved
+    out, last = main._delta({**ticking, "market": {"big": [1, 2, 3], "age": 99}}, last, now=time.monotonic() + 31)
+    assert "market" in out                                         # but everything is refreshed every 30 s
+    gone, last = main._delta({"ts": 3, "cpu": {"percent": 6}}, last)
+    assert gone == {"market": None}                                # a removed key is cleared on the phone
+
+
+def test_media_is_resent_only_when_it_changed_or_every_ten_seconds():
+    m = {"title": "A", "artist": "x", "playing": True, "duration": 1, "art": 0, "can_next": True, "can_prev": True, "can_seek": True, "position": 3.0}
+    data = {"media": m, "volume": {"level": 5, "muted": False}}
+    _, last = main._delta(data, {})
+    out, _ = main._delta({"media": {**m, "position": 4.0}, "volume": data["volume"]}, last)
+    assert "media" not in out                                      # only the position moved: the phone extrapolates it
+    out, _ = main._delta({"media": {**m, "position": 4.0}, "volume": data["volume"]}, last, media_due=True)
+    assert "media" in out                                          # but it is re-synced now and then
+
+
+def test_measurements_a_page_does_not_need_are_skipped():
+    from dockly import metrics
+    snap = metrics.Metrics().snapshot(want=set())
+    assert snap["disks"] == [] and snap["gpu"] is None and snap["processes"] == [] and snap["battery"] is None
+    assert "percent" in snap["cpu"] and "percent" in snap["ram"]
+    full = metrics.Metrics().snapshot()
+    assert isinstance(full["net"]["up_bps"], int) and full["disks"] is not None
+
+
+def test_panel_files_are_compressed_on_the_wire(phone):
+    r = phone.get("/panel/panel.css", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
+    assert r.num_bytes_downloaded < 40_000 < len(r.content)       # about a third of the size goes over the wire

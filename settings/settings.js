@@ -109,7 +109,7 @@
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
     const tr = cfg.theme.transparency ?? 50; $("#trans").value = tr; $("#transVal").textContent = tr + "%";
-    loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#singlePlayer").checked = cfg.ui.single_player !== false; $("#labelsOn").checked = cfg.ui.labels !== false;
+    loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#singlePlayer").checked = cfg.ui.single_player !== false; $("#ecoOn").checked = !!cfg.ui.eco; $("#labelsOn").checked = cfg.ui.labels !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
@@ -118,6 +118,7 @@
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
   $("#singlePlayer").onchange = (e) => { cfg.ui.single_player = e.target.checked; changed(); };
+  $("#ecoOn").onchange = (e) => { cfg.ui.eco = e.target.checked; changed(); };
 
   // ---------- Claude Code on the phone (both switches are on by default) ----------
   async function refreshHook() {

@@ -27,6 +27,7 @@ from collections import deque
 
 import qrcode
 import qrcode.image.svg
+from starlette.middleware.gzip import GZipMiddleware
 from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -212,10 +213,10 @@ async def _enforce_single_player(plist: list) -> None:
 
 
 async def get_media_state():
-    """What's playing + master volume, refreshed at most every 0.2 s and shared by all clients.
+    """What's playing + master volume, refreshed at most every 0.45 s and shared by all clients.
     A slow or hung OS call must never freeze the stream, so each source has its own short timeout."""
     async with _media_lock:
-        if time.monotonic() - _media["t"] > 0.2:
+        if time.monotonic() - _media["t"] > 0.45:
             try:
                 plist = await asyncio.wait_for(nowplaying.players(), 2.5)
                 if len(plist) > 1 and cfg.data.get("ui", {}).get("single_player", True):
@@ -248,14 +249,70 @@ def _widget_types() -> set:
     return {w.get("type") for p in cfg.data.get("pages", []) for w in p.get("widgets", [])}
 
 
+# Which optional measurements each card needs. A phone page without a network / GPU / disk / process / battery card never
+# makes the PC measure them (the Settings editor's live preview, which can show a card before you save it, gets everything).
+_NEEDS = {"net": {"net", "sysmon", "sysdash"}, "gpu": {"gpu", "sysmon", "sysdash"}, "disks": {"disk", "sysmon", "sysdash"},
+          "procs": {"processes", "sysmon", "sysdash"}, "battery": {"battery", "sysdash"}}
+_full_clients = {"n": 0}      # connected editors: while one is open, measure everything
+
+
+def _want() -> set | None:
+    if _full_clients["n"] > 0:
+        return None
+    types = _widget_types()
+    return {g for g, cards in _NEEDS.items() if cards & types}
+
+
+def _media_needed() -> bool:
+    """A What's Playing card, or the island pill, is the only reason to ask Windows what is playing."""
+    if _full_clients["n"] > 0 or cfg.data.get("ui", {}).get("island", True):
+        return True
+    return bool(_widget_types() & {"nowplaying", "mediacontrol"})
+
+
+_VOLATILE = {"age", "resets_in", "uptime_s"}     # counters that tick every second: they alone never make a card worth re-sending
+
+
+def _strip(v):
+    if isinstance(v, dict):
+        return {k: _strip(x) for k, x in v.items() if k not in _VOLATILE}
+    if isinstance(v, list):
+        return [_strip(x) for x in v]
+    return v
+
+
+def _delta(data: dict, last: dict, media_due: bool = False, now: float | None = None):
+    """What changed since this phone's last message: (changed keys, new fingerprints). The phone keeps what it has and merges
+    the changes, so an 8 KB snapshot becomes ~0.3 KB per second when only the CPU/RAM numbers move. Ticking "age" counters
+    are ignored for the comparison (every 30 s everything is re-sent so "3 min ago" stays right). media is compared by its
+    signature (position moves every second and the phone extrapolates it) and is re-sent every 10 s to keep the clock honest."""
+    now = time.monotonic() if now is None else now
+    out, new = {}, {}
+    for k, v in data.items():
+        if k == "ts":
+            continue
+        fp = repr(_media_sig(v, data.get("volume")) if v else ("none",)) if k == "media" else json.dumps(_strip(v), separators=(",", ":"), sort_keys=True, default=str)
+        prev = last.get(k)
+        if prev is None or prev[0] != fp or now - prev[1] > 30 or (k == "media" and media_due and v and v.get("playing")):
+            out[k] = v
+            new[k] = (fp, now)
+        else:
+            new[k] = prev
+    for k in last:
+        if k not in new:
+            out[k] = None
+    return out, new
+
+
 async def get_snapshot():
     """One shared sample per second, whoever asks (phone, preview, /api/metrics).
     Each Metrics.snapshot() call moves the network-rate baseline, so calling it once per client
     gave wrong rates; it also does blocking work (psutil, nvidia-smi), so run it off the event loop."""
     async with _snap_lock:
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
-            data = await asyncio.to_thread(metrics.snapshot)
-            data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
+            want = _want()
+            data = await asyncio.to_thread(metrics.snapshot, want)
+            data["media"], data["volume"] = await get_media_state() if _media_needed() else (None, None)  # (None, None) when unavailable
             if "claude" in _widget_types():                                          # only scan Claude sessions if a page has that widget
                 data["claude"] = await asyncio.to_thread(claude_sessions.snapshot)
             if any(str(t).startswith("cc") for t in _widget_types()):                # Claude control cards
@@ -413,6 +470,18 @@ media_limiter = RateLimiter(limit=60, window=10)
 async def _transport(cmd: str, arg: float | None = None, sid: str | None = None) -> bool:
     """Ask a player directly (SMTC): the one named by `sid` (the phone's stacked media card), else the active one.
     If it can't (no session / player says no), try YouTube's own shortcut, then the media key (active player only)."""
+    global _playing_prev
+    if cmd == "playpause" and cfg.data.get("ui", {}).get("single_player", True):
+        # starting a player: pause the others in the same breath (not a poll later), so the switch is instant
+        plist = await nowplaying.players()
+        target = sid or next((p["sid"] for p in plist if p["current"]), None)
+        me = next((p for p in plist if p["sid"] == target), None)
+        if me and not me["playing"]:
+            others = [p["sid"] for p in plist if p["playing"] and p["sid"] != target]
+            started, *_ = await asyncio.gather(nowplaying.control(cmd, arg, target), *(nowplaying.pause(o) for o in others))
+            if started:
+                _playing_prev = {target}
+                return True
     if await nowplaying.control(cmd, arg, sid):
         return True
     if cmd in ("next", "prev"):   # YouTube in a browser has no "next track" for Windows: use YouTube's own shortcut
@@ -580,6 +649,10 @@ async def ws_metrics(ws: WebSocket):
     wake = asyncio.Event()
     _wakers.add(wake)
     last_full, last_sig, last_pos, last_pos_at = 0.0, None, 0.0, 0.0
+    last_sent, last_media_at, is_editor = {}, 0.0, ws.scope.get("app") is admin
+    if is_editor:
+        _full_clients["n"] += 1
+        _snap["t"] = 0.0                       # re-measure everything for the editor's preview right away
     try:
         while True:
             # Re-check every tick so "Rotate token" really disconnects phones that are already connected.
@@ -590,11 +663,16 @@ async def ws_metrics(ws: WebSocket):
             if now - last_full >= 1.0:
                 # v = layout version (phone re-fetches layout when it changes), build = panel code version (phone reloads)
                 data = await get_snapshot()
-                await ws.send_json({"type": "metrics", "data": data, "v": cfg.version, "build": build_id()})
+                first = not last_sent
+                changed, last_sent = _delta(data, last_sent, now - last_media_at > 10)
+                if changed.get("media") is not None or first:
+                    last_media_at = now
+                changed["ts"] = data.get("ts")
+                await ws.send_json({"type": "metrics", "data": changed, "delta": not first, "v": cfg.version, "build": build_id()})
                 m = data.get("media")
                 last_full, last_sig, last_pos, last_pos_at = now, _media_sig(m, data.get("volume")), (m or {}).get("position", 0.0), now
-            else:
-                # quick path (4 Hz): push only when the track, play state, volume... changed, or the position jumped
+            elif _media_needed():
+                # quick path (2 Hz): push only when the track, play state, volume... changed, or the position jumped
                 m, vol = await get_media_state()
                 sig = _media_sig(m, vol)
                 expected = last_pos + ((now - last_pos_at) if m and m.get("playing") else 0.0)
@@ -602,7 +680,7 @@ async def ws_metrics(ws: WebSocket):
                     await ws.send_json({"type": "media", "media": m, "volume": vol})
                     last_sig, last_pos, last_pos_at = sig, (m or {}).get("position", 0.0), now
             try:
-                await asyncio.wait_for(wake.wait(), 0.25)
+                await asyncio.wait_for(wake.wait(), 0.5 if _media_needed() else 1.0)   # no media card: nothing to poll between ticks
             except asyncio.TimeoutError:
                 pass
             wake.clear()
@@ -610,6 +688,8 @@ async def ws_metrics(ws: WebSocket):
         pass
     finally:
         _wakers.discard(wake)
+        if is_editor:
+            _full_clients["n"] = max(0, _full_clients["n"] - 1)
         if me in phones:
             phones.remove(me)
             presence["last"] = time.time()
@@ -622,6 +702,7 @@ async def ws_metrics(ws: WebSocket):
 
 # ---------- phone app: panel + token API, nothing else ----------
 phone = FastAPI(title="Dockly Phone API", version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
+phone.add_middleware(GZipMiddleware, minimum_size=700)   # the panel's files and JSON shrink to about a third on the wire
 phone.include_router(router)
 
 
@@ -728,6 +809,7 @@ async def admin_headers(request: Request, call_next):
     return _harden(await call_next(request), "SAMEORIGIN")   # the editor's own live preview frames /panel/ from the same origin
 
 
+admin.add_middleware(GZipMiddleware, minimum_size=700)
 admin.include_router(router)
 
 

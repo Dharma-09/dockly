@@ -21,11 +21,22 @@ AVAILABLE = comtypes is not None
 last_error = ""   # last failure, for debugging (shown by /api/status)
 
 
+_ep = {"v": None}
+
+
 @contextmanager
 def _endpoint():
+    """The speakers' volume interface. Opening the audio device costs ~40 ms of CPU, so it is opened once and reused (the
+    multithreaded COM apartment is kept alive by the main thread, so any worker thread may call it). If a call fails, e.g. the
+    default speakers changed, it is dropped and opened again next time."""
     comtypes.CoInitialize()
     try:
-        yield AudioUtilities.GetSpeakers().EndpointVolume
+        if _ep["v"] is None:
+            _ep["v"] = AudioUtilities.GetSpeakers().EndpointVolume
+        yield _ep["v"]
+    except Exception:
+        _ep["v"] = None
+        raise
     finally:
         comtypes.CoUninitialize()
 
