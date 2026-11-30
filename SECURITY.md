@@ -3,7 +3,7 @@
 Dockly runs on your own PC and network. This page explains how it protects you and how to report a problem.
 
 ## Model
-- **No cloud.** Nothing is sent to a Dockly server (there isn't one). The weather and GitHub widgets are fetched by your PC.
+- **No cloud.** Nothing is sent to a Dockly server (there isn't one). The weather widget is fetched by your PC from Open-Meteo; with "follow this PC's location" it also asks a public IP-location service (ipwho.is, ipapi.co) for your approximate city. Pick a city instead to avoid that. The GitHub widget uses your own `gh` login.
 - **Commands live on the PC.** A phone only sends an action id (for example `a2`); what that action does (open an app, run a command, press keys) is defined on the PC and never sent to the phone.
 - **Two ports.** The phone port (default 8765) serves the panel and a device-authenticated API. Settings and pairing are on `127.0.0.1:8766` only and also reject cross-site requests (Host / Origin / Sec-Fetch-Site checks).
 - **Pairing.** A one-time code (valid once, 10 minutes) turns into a long-lived device token stored as an HttpOnly cookie; the agent stores only a hash. Remove a phone or sign all phones out in Settings.

@@ -169,6 +169,16 @@ def test_url_and_system_actions_reject_unsafe_values():
         run_action({"kind": "system", "value": "format"})
 
 
+def test_restart_starts_a_new_copy_that_waits_for_the_ports(admin, monkeypatch):
+    calls = []
+    monkeypatch.setattr(main.subprocess, "Popen", lambda args, **kw: calls.append(args))
+    monkeypatch.setattr(main.threading, "Timer", lambda *a, **k: type("T", (), {"start": lambda self: None})())
+    assert admin.post("/api/restart").json()["ok"]
+    assert calls and "--restart" in calls[0] and calls[0][1].endswith("run.py")
+    st = admin.get("/api/status").json()
+    assert {"started", "running_lan", "running_port"} <= set(st)
+
+
 # ---------- config file safety ----------
 def test_damaged_config_is_kept_not_overwritten(tmp_path, monkeypatch):
     path = tmp_path / "config.json"

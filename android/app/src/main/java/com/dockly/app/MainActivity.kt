@@ -60,8 +60,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun askForUrl() {
         val input = EditText(this).apply {
-            hint = "http://127.0.0.1:8765/panel/?token=..."
-            setText(prefs.getString("url", "http://127.0.0.1:8765/panel/?token="))
+            hint = "http://192.168.1.20:8765/pair?code=..."
+            setText(prefs.getString("url", ""))
         }
         AlertDialog.Builder(this)
             .setTitle("Connect to your PC")

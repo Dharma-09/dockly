@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fix: the Weather card showed "WX is not defined" (its drawing code was deleted by mistake)
+- Fix: a damaged `config.json` was silently replaced by defaults; it is now kept as `config.broken-<time>.json`
+- New: Settings -> Connect phone has a **Save & restart Dockly** button and explains that Wi-Fi is off by default
+- Settings links opened from another page (chat, docs, mail) work again; the anti drive-by guard still blocks everything else cross-site
+- New installs no longer accept the old reusable "token in the link" on the phone port
+- Shows "Windows 11" instead of "Windows 10" on Windows 11
+- Tests (pairing, auth, admin guard, validation, config safety) and an undefined-name lint now run in CI
+
 ## 1.0.0 (first public release)
 
 Dockly turns an old phone into a desk dashboard and control deck for your PC.
