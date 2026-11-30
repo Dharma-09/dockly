@@ -294,3 +294,15 @@ h2 { font-size: 22px; letter-spacing: -.01em; }
 
 .mini b { flex-direction: column; gap: 3px; }
 .mini b .mi { font-size: 22px; line-height: 1; } .mini b em { font-style: normal; font-size: 10.5px; font-weight: 600; color: #cdd6e8; text-align: center; padding: 0 4px; line-height: 1.15; }
+
+/* Control Deck: compact cards (about 4 per row on a wide screen) */
+.action-list { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 9px; }
+.act { gap: 7px; padding: 9px 10px; border-radius: 12px; }
+.act .act-top { gap: 8px; }
+.act .a-iconbtn { width: 38px; height: 38px; padding: 5px; border-radius: 10px; }
+.act input, .act select { padding: 5px 9px; font-size: 13px; border-radius: 8px; }
+.act .act-name { font-size: 13.5px; }
+.act .btns { gap: 4px; } .act .btns button { padding: 4px 8px; font-size: 12px; border-radius: 8px; }
+.act .act-row { gap: 6px; } .act .act-row select[data-f=kind] { width: 118px; }
+.act .a-id { font-size: 10.5px; line-height: 1.2; }
+.toolbar .search { width: 240px; padding: 6px 11px; }
