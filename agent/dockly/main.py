@@ -32,7 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
+from . import claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -235,6 +235,8 @@ async def get_snapshot():
             data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
             if "claude" in _widget_types():                                          # only scan Claude sessions if a page has that widget
                 data["claude"] = await asyncio.to_thread(claude_sessions.snapshot)
+            if any(str(t).startswith("cc") for t in _widget_types()):                # Claude control cards
+                data["cc"] = await asyncio.to_thread(cc_state)
             for fn in snapshot_extras:
                 try:
                     await fn(data)
@@ -285,6 +287,88 @@ async def get_github(request: Request, repo: str = ""):
         raise HTTPException(400, "repo must look like owner/name")
     except Exception as e:
         raise HTTPException(502, f"gh failed: {e}")
+
+
+# ---------- Claude Code control (cards whose type starts with "cc") ----------
+_cc = {"t": 0.0, "extra": {}}
+cc_limiter = RateLimiter(limit=40, window=10)
+
+
+def cc_state() -> dict:
+    """Everything the Claude cards draw: sessions, usage, requests waiting for you, and what the phone may do."""
+    now = time.monotonic()
+    if now - _cc["t"] > 8:    # slower-changing facts: hook installed? which folders? (each touches the disk)
+        _cc["extra"] = {"hook": claude_control.hook_installed(), "folders": claude_control.known_folders(), "cli": bool(claude_control.claude_cli())}
+        _cc["t"] = now
+    c = cfg.data["claude"]
+    return {"sessions": claude_control.sessions(claude_control.pending_by_session()), "usage": claude_control.usage(),
+            "pending": claude_control.pending_public(), "approve": c["approve"] and _cc["extra"].get("hook", False), "launch": c["launch"],
+            "models": claude_control.MODELS, "efforts": claude_control.EFFORTS, "modes": claude_control.PERMISSION_MODES, **_cc["extra"]}
+
+
+def push_now():
+    """Send fresh state to every phone at once (a permission request arrived / was answered)."""
+    _snap["t"] = 0.0
+    for ev in list(_wakers):
+        ev.set()
+
+
+def _cc_gate(request: Request, flag: str | None = None):
+    require_token(request)
+    if flag and not cfg.data["claude"][flag]:
+        raise HTTPException(403, "this is switched off in Dockly Settings")
+    if not cc_limiter.allow():
+        raise HTTPException(429, "too many requests")
+
+
+@router.post("/api/claude/permission/{rid}/{decision}")
+async def cc_permission(rid: str, decision: str, request: Request):
+    """The phone answers a waiting Claude Code permission request: allow | deny | always (allow this kind of request for the rest of that session)."""
+    _cc_gate(request, "approve")
+    if not claude_control.decide(rid, decision):
+        raise HTTPException(404, "that request is gone (answered, or Claude stopped waiting)")
+    push_now()
+    return {"ok": True}
+
+
+@router.post("/api/claude/focus/{session_id}")
+async def cc_focus(session_id: str, request: Request):
+    _cc_gate(request)
+    did = await asyncio.to_thread(claude_control.focus_session, session_id)
+    if not did:
+        raise HTTPException(404, "could not find that session's window")
+    return {"ok": True, "did": did}
+
+
+@router.post("/api/claude/stop/{session_id}")
+async def cc_stop(session_id: str, request: Request):
+    _cc_gate(request, "launch")
+    if not await asyncio.to_thread(claude_control.stop_session, session_id):
+        raise HTTPException(400, "only background sessions can be stopped from the phone")
+    push_now()
+    return {"ok": True}
+
+
+@router.post("/api/claude/new")
+async def cc_new(request: Request):
+    """Start a background Claude Code session (or fork a running one) with a chosen model, effort and permission mode."""
+    _cc_gate(request, "launch")
+    try:
+        b = await request.json()
+        if not isinstance(b, dict):
+            raise ValueError
+    except ValueError:
+        raise HTTPException(400, "bad request")
+    try:
+        r = await asyncio.to_thread(lambda: claude_control.launch(
+            cwd=str(b.get("cwd", "")), model=str(b.get("model", "")), effort=str(b.get("effort", "")), mode=str(b.get("mode", "manual")),
+            prompt=str(b.get("prompt", "")), name=str(b.get("name", "")), resume=str(b.get("resume", "")), fork=bool(b.get("fork", True))))
+    except claude_control.LaunchError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:
+        raise HTTPException(500, f"could not start Claude: {e}")
+    push_now()
+    return r
 
 
 TRANSPORT = {"next", "prev", "playpause"}
@@ -607,6 +691,59 @@ async def put_settings(request: Request):
     except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
         raise HTTPException(400, f"invalid settings: {e}")
     return {"ok": True, "rev": cfg.version, "note": "restart the agent if you changed a port or lan_enabled"}
+
+
+# ---------- Claude Code approvals: the hook (claude_hook.py) asks here, the phone answers ----------
+@admin.post("/api/claude/hook/permission")
+async def cc_hook_permission(request: Request):
+    """Called by Claude Code's PermissionRequest hook on THIS PC. Waits for the phone's answer; "none" = let the terminal ask."""
+    try:
+        b = await request.json()
+        sid, tool = str(b.get("session_id", "")), str(b.get("tool_name", ""))
+    except (ValueError, AttributeError):
+        return {"decision": "none"}
+    c = cfg.data["claude"]
+    if not c["approve"] or not phones:        # off, or no phone connected to answer: don't make Claude wait
+        return {"decision": "none"}
+    item = claude_control.add_pending(sid, tool, b.get("tool_input") or {}, str(b.get("cwd", "")), b.get("suggestions"))
+    push_now()
+    try:
+        end = time.monotonic() + c["approve_timeout"]
+        while not item["decision"] and time.monotonic() < end:
+            if await request.is_disconnected():    # answered in the terminal meanwhile: Claude closed the connection
+                break
+            try:
+                await asyncio.wait_for(item["event"].wait(), 0.5)
+            except asyncio.TimeoutError:
+                pass
+    finally:
+        claude_control.pending.pop(item["id"], None)
+        push_now()
+    if item["decision"] == "always":
+        return {"decision": "allow", "rules": claude_control.session_rules(item)}
+    return {"decision": item["decision"] or "none"}
+
+
+@admin.get("/api/claude/hook")
+def cc_hook_status():
+    return {"installed": claude_control.hook_installed(), "cli": bool(claude_control.claude_cli())}
+
+
+@admin.post("/api/claude/hook")
+def cc_hook_install():
+    try:
+        claude_control.install_hook()
+    except claude_control.LaunchError as e:
+        raise HTTPException(500, str(e))
+    _cc["t"] = 0.0
+    return {"ok": True}
+
+
+@admin.delete("/api/claude/hook")
+def cc_hook_remove():
+    claude_control.remove_hook()
+    _cc["t"] = 0.0
+    return {"ok": True}
 
 
 # Your own versions of the templates: whatever you change on a page that came from a template is remembered here and

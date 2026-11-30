@@ -27,6 +27,9 @@
     "sys-lock": A("Lock PC", "ic:lock", "system", "lock"),
     "sys-sleep": A("Sleep", "ic:moon", "system", "sleep"),
     "app-terminal": A("Terminal", "ic:terminal", "command", "wt"),
+    "cod-vscode": A("VS Code", "ic:vscode", "app", "code"),
+    "cod-github": A("GitHub", "ic:github", "url", "https://github.com"),
+    "cod-claudeai": A("Claude.ai", "ic:claude", "url", "https://claude.ai"),
   };
   const use = (...ids) => Object.fromEntries(ids.map((id) => [id, shared[id]]));
   const sys = use("sys-lock", "sys-sleep");
@@ -70,15 +73,12 @@
       key: "coding", name: "Coding", icon: "💻", hue: 210,
       desc: "Live Claude Code sessions, GitHub PRs + commits of your active repo, VS Code, terminal, GitHub, Claude.ai; page 2: editor keys + music",
       actions: {
-        "cod-vscode": A("VS Code", "ic:vscode", "app", "code"),
-        "cod-github": A("GitHub", "ic:github", "url", "https://github.com"),
-        "cod-claudeai": A("Claude.ai", "ic:claude", "url", "https://claude.ai"),
         "cod-palette": A("Palette", "ic:search", "hotkey", "ctrl+shift+p"),
         "cod-termtoggle": A("Terminal ⇄", "ic:window", "hotkey", "ctrl+`"),
         "cod-save": A("Save", "ic:save", "hotkey", "ctrl+s"),
         "cod-run": A("Run / Debug", "ic:run", "hotkey", "f5"),
         "cod-side": A("Sidebar", "ic:sidebar", "hotkey", "ctrl+b"),
-        ...use("app-terminal", "sys-lock", "sys-sleep"),
+        ...use("cod-vscode", "cod-github", "cod-claudeai", "app-terminal", "sys-lock", "sys-sleep"),
       },
       pages: [
         {
@@ -94,6 +94,31 @@
           widgets: [
             hero("mediacontrol"), side("cpu", 0), side("ram", 2),
             ...bottom(["cod-palette", "cod-termtoggle", "cod-save", "cod-run", "cod-side", "sys-lock"]),
+          ],
+        },
+      ],
+    },
+    {
+      key: "claude", name: "Claude Code", icon: "🤖", hue: 20,
+      desc: "All your Claude Code agents at a glance: tap one to open it, answer permission requests from the phone, see usage per session, start or fork sessions with the model and effort you choose",
+      actions: { ...use("cod-vscode", "cod-claudeai", "cod-github", "app-terminal", "sys-lock", "sys-sleep") },
+      pages: [
+        {
+          name: "Agents",
+          widgets: [
+            hero("ccagents", { count: 4, snippets: true }),               // every running session; tap = open its window
+            side("ccapprove", 0),                                          // Allow / Allow for session / Deny
+            side("ccusage", 2),                                            // 5-hour and weekly tokens
+            ...bottom(["cod-vscode", "app-terminal", "cod-github", "cod-claudeai", "sys-lock", "sys-sleep"]),
+          ],
+        },
+        {
+          name: "New session",
+          widgets: [
+            hero("cclaunch"),                                              // folder, model, effort, permissions, first message
+            side("ccapprove", 0),
+            side("ccusage", 2),
+            ...bottom(["cod-vscode", "app-terminal", "cod-github", "cod-claudeai", "sys-lock", "sys-sleep"]),
           ],
         },
       ],

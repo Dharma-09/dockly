@@ -126,6 +126,20 @@
             <div class="city-hint" style="margin-top:6px">A small pill at the top of the phone showing the song playing on your PC. It only appears on pages without a What's Playing card.</div>
           </div>
         </div>
+        <div class="box">
+          <div class="box-title"><h3>Claude Code on the phone</h3></div>
+          <p class="muted small" style="margin-bottom:10px">For the Claude Code template. These let a paired phone act on your Claude Code sessions, so they are <b>off</b> until you switch them on. Only phones you paired with a code can do this.</p>
+          <div class="field"><label class="switch"><input type="checkbox" id="ccApprove" /><i></i> Answer Claude's permission requests from the phone</label>
+            <div class="city-hint" style="margin-top:6px">When Claude asks to run a command or edit a file, the request appears on the phone (Allow / Allow for this session / Deny). If nobody answers, Claude asks in the terminal as usual. <span id="ccHookState"></span></div>
+          </div>
+          <div class="field"><span class="flabel">Wait for the phone's answer</span>
+            <select id="ccWait"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option></select>
+          </div>
+          <div class="field"><label class="switch"><input type="checkbox" id="ccLaunch" /><i></i> Start, fork and stop sessions from the phone</label>
+            <div class="city-hint" style="margin-top:6px">Starts background Claude Code sessions in your own project folders with the model, effort and permission mode you pick (never "bypass permissions"). You can only stop background sessions, not the ones in your terminals.</div>
+          </div>
+          <button id="ccHookRemove" class="ghost" hidden>Remove Dockly's hook from Claude Code</button>
+        </div>
       </div>
     </div>
   </section>
@@ -218,6 +232,7 @@
   <script src="../panel/icons.js"></script>
   <script src="../panel/icons.local.js"></script>
   <script src="../panel/widgets.js"></script>
+  <script src="../panel/claude.js"></script>
   <script src="../panel/widgets.local.js"></script>
   <script src="presets.js"></script>
   <script src="presets.local.js"></script>

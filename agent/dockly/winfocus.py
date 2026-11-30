@@ -83,6 +83,36 @@ def find_windows(target: str) -> list[tuple[int, str, str]]:
     return out
 
 
+def find_windows_by_pid(pids) -> list[tuple[int, str, str]]:
+    """[(hwnd, title, process)] of app windows owned by any of these process ids (z-order, top first)."""
+    if not AVAILABLE or not pids:
+        return []
+    out = []
+
+    def cb(hwnd, _):
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in pids and _is_app_window(hwnd):
+            out.append((hwnd, _title(hwnd), _proc_name(hwnd)))
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(cb), 0)
+    return out
+
+
+def raise_window(hwnd) -> None:
+    """Restore + bring one window to the front."""
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    else:
+        user32.ShowWindow(hwnd, SW_SHOW)
+    # Windows only lets the foreground app take focus; a tap of ALT (the classic trick) lifts that restriction.
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+    user32.BringWindowToTop(hwnd)
+    user32.SetForegroundWindow(hwnd)
+
+
 def focus(target: str) -> bool:
     """Restore + raise the first window that matches. True if one was found."""
     wins = find_windows(target)

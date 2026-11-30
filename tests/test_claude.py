@@ -1,0 +1,240 @@
+"""Tests for the Claude Code control features (sessions, usage, approvals, hook install, launching)."""
+import io
+import json
+import os
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from dockly import claude_control, claude_hook, main
+
+PHONE_HOST = "http://127.0.0.1:8765"
+ADMIN_HOST = "http://127.0.0.1:8766"
+SID = "11111111-2222-3333-4444-555555555555"
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A throw-away ~/.claude with one running session (this very process) and a transcript."""
+    monkeypatch.setenv("DOCKLY_CLAUDE_HOME", str(tmp_path))
+    (tmp_path / "sessions").mkdir()
+    proj = tmp_path / "projects" / "demo"
+    proj.mkdir(parents=True)
+    now = time.time()
+    (tmp_path / "sessions" / f"{os.getpid()}.json").write_text(json.dumps(
+        {"pid": os.getpid(), "sessionId": SID, "cwd": str(tmp_path), "kind": "interactive", "name": "demo", "status": "busy",
+         "updatedAt": int(now * 1000), "startedAt": int(now * 1000)}), encoding="utf-8")
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now - 60))
+
+    def reply(mid, inp, cache_new, cache_read, out, sidechain=False):
+        return json.dumps({"type": "assistant", "timestamp": ts, "isSidechain": sidechain, "uuid": mid + "u",
+                           "message": {"id": mid, "model": "claude-sonnet-5-5", "content": [{"type": "text", "text": "ok"}],
+                                       "usage": {"input_tokens": inp, "cache_creation_input_tokens": cache_new,
+                                                 "cache_read_input_tokens": cache_read, "output_tokens": out}}})
+    lines = [reply("m1", 10, 1000, 0, 200), reply("m1", 10, 1000, 0, 200),            # the same reply written twice: counted once
+             reply("m2", 5, 500, 9000, 300), reply("m3", 1, 1, 1, 7, sidechain=True)]  # a sub-agent: counts as usage, not as context
+    (proj / f"{SID}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    claude_control._files.clear()
+    claude_control._scan["t"] = 0.0
+    yield tmp_path
+    claude_control._files.clear()
+    claude_control._scan["t"] = 0.0
+
+
+def test_usage_counts_each_reply_once(home):
+    row = claude_control.sessions()[0]
+    assert row["id"] == SID and row["name"] == "demo" and row["state"] == "working" and row["kind"] == "terminal"
+    assert row["model"] == "claude-sonnet-5-5"
+    assert row["tokens"] == (10 + 1000 + 200) + (5 + 500 + 300) + (1 + 1 + 7)
+    assert row["ctx"] == 5 + 500 + 9000 and row["ctx_max"] == 200_000                  # the last main-thread request, not the sub-agent
+    u = claude_control.usage()
+    assert u["five_hour"]["tokens"] == row["tokens"] and u["week"]["tokens"] == row["tokens"]
+    assert 0 < u["five_hour"]["resets_in"] <= 5 * 3600
+
+
+def test_big_context_means_the_1m_window():
+    assert claude_control.context_window("claude-opus-5-5", 250_000) == 1_000_000
+    assert claude_control.context_window("claude-opus-5-5", 10_000) == 200_000
+
+
+def test_a_waiting_request_marks_the_session_as_needing_you(home):
+    async def go():
+        item = claude_control.add_pending(SID, "Bash", {"command": "rm -rf build"}, str(home), [{"type": "addRules"}])
+        try:
+            return claude_control.sessions(claude_control.pending_by_session())[0], claude_control.pending_public()
+        finally:
+            claude_control.pending.pop(item["id"], None)
+    import asyncio
+    row, pend = asyncio.run(go())
+    assert row["state"] == "needs" and row["pending"] == 1
+    assert pend[0]["summary"] == "rm -rf build" and pend[0]["tool"] == "Bash" and pend[0]["always"] is True
+
+
+def test_installing_the_hook_keeps_your_other_hooks_and_is_reversible(home):
+    original = {"model": "sonnet", "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": "node x.js"}]}],
+                                              "PermissionRequest": [{"hooks": [{"type": "command", "command": "echo mine"}]}]}}
+    (home / "settings.json").write_text(json.dumps(original), encoding="utf-8")
+    assert not claude_control.hook_installed()
+    claude_control.install_hook()
+    claude_control.install_hook()                                                        # twice: still one entry
+    data = json.loads((home / "settings.json").read_text(encoding="utf-8"))
+    ours = [e for e in data["hooks"]["PermissionRequest"] if claude_control._is_ours(e)]
+    assert len(ours) == 1 and len(data["hooks"]["PermissionRequest"]) == 2 and data["hooks"]["SessionStart"] == original["hooks"]["SessionStart"]
+    assert data["model"] == "sonnet" and (home / "settings.json.dockly-backup").exists()
+    assert claude_control.hook_installed()
+    assert claude_control.remove_hook() and not claude_control.hook_installed()
+    assert json.loads((home / "settings.json").read_text(encoding="utf-8")) == original
+
+
+def test_a_broken_settings_file_is_never_overwritten(home):
+    (home / "settings.json").write_text("{ not json", encoding="utf-8")
+    with pytest.raises(claude_control.LaunchError):
+        claude_control.install_hook()
+    assert (home / "settings.json").read_text(encoding="utf-8") == "{ not json"
+
+
+# ---------- the hook script ----------
+def run_hook(monkeypatch, answer, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"session_id": SID, "tool_name": "Bash", "tool_input": {"command": "ls"},
+                                                              "permission_suggestions": [{"type": "addRules"}]})))
+
+    class Resp(io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    seen = {}
+
+    def fake(req, timeout=0):
+        seen["body"] = json.loads(req.data)
+        if isinstance(answer, Exception):
+            raise answer
+        return Resp(json.dumps(answer).encode())
+    monkeypatch.setattr(claude_hook.urllib.request, "urlopen", fake)
+    claude_hook.main()
+    return capsys.readouterr().out, seen["body"]
+
+
+def test_hook_script_outputs(monkeypatch, capsys):
+    out, body = run_hook(monkeypatch, {"decision": "allow", "rules": [{"type": "addRules", "destination": "session"}]}, capsys)
+    d = json.loads(out)["hookSpecificOutput"]
+    assert d["hookEventName"] == "PermissionRequest" and d["decision"]["behavior"] == "allow" and d["decision"]["updatedPermissions"]
+    assert body["suggestions"] == [{"type": "addRules"}]
+    out, _ = run_hook(monkeypatch, {"decision": "deny"}, capsys)
+    assert json.loads(out)["hookSpecificOutput"]["decision"]["behavior"] == "deny"
+    assert run_hook(monkeypatch, {"decision": "none"}, capsys)[0] == ""                 # no answer: Claude asks in the terminal
+    assert run_hook(monkeypatch, OSError("Dockly is not running"), capsys)[0] == ""
+
+
+# ---------- the agent's routes ----------
+@pytest.fixture
+def phone():
+    return TestClient(main.phone, base_url=PHONE_HOST)
+
+
+@pytest.fixture
+def admin():
+    return TestClient(main.admin, base_url=ADMIN_HOST, client=("127.0.0.1", 50000))
+
+
+@pytest.fixture
+def paired(phone, admin, monkeypatch):
+    main.claim_limiter.hits.clear()
+    code = admin.post("/api/pair/new").json()["code"]
+    assert phone.get(f"/pair?code={code}", follow_redirects=False).status_code == 200
+    main.cc_limiter.hits.clear()
+    yield phone
+    main.cfg.data["claude"].update(approve=False, launch=False)
+    main.phones.clear()
+
+
+def set_claude(**kw):
+    main.cfg.data["claude"].update(kw)
+
+
+HOOK_BODY = {"session_id": SID, "tool_name": "Bash", "tool_input": {"command": "npm test"}, "cwd": "/x", "suggestions": [{"type": "addRules", "rules": []}]}
+
+
+def test_the_hook_does_not_wait_when_approvals_are_off_or_no_phone(admin, paired):
+    set_claude(approve=False)
+    main.phones.append({"ip": "1.2.3.4"})
+    assert admin.post("/api/claude/hook/permission", json=HOOK_BODY).json() == {"decision": "none"}
+    set_claude(approve=True)
+    main.phones.clear()
+    assert admin.post("/api/claude/hook/permission", json=HOOK_BODY).json() == {"decision": "none"}
+
+
+@pytest.mark.parametrize("answer,expect", [("allow", "allow"), ("deny", "deny"), ("always", "allow")])
+def test_a_phone_can_answer_a_waiting_request(admin, paired, answer, expect):
+    set_claude(approve=True, approve_timeout=20)
+    main.phones.append({"ip": "1.2.3.4"})
+    result = {}
+    t = threading.Thread(target=lambda: result.update(admin.post("/api/claude/hook/permission", json=HOOK_BODY).json()))
+    t.start()
+    for _ in range(100):
+        if claude_control.pending:
+            break
+        time.sleep(0.05)
+    rid = next(iter(claude_control.pending))
+    r = paired.post(f"/api/claude/permission/{rid}/{answer}")
+    assert r.status_code == 200
+    t.join(10)
+    assert result["decision"] == expect
+    assert bool(result.get("rules")) == (answer == "always")
+    assert result.get("rules", [{"destination": "session"}])[0]["destination"] == "session"     # never written to disk
+    assert not claude_control.pending
+
+
+def test_answering_needs_a_paired_phone_and_the_setting(phone, paired):
+    set_claude(approve=False)
+    assert paired.post("/api/claude/permission/p1/allow").status_code == 403
+    set_claude(approve=True)
+    assert paired.post("/api/claude/permission/p1/allow").status_code == 404           # nothing waiting under that id
+    assert paired.post("/api/claude/permission/p1/maybe").status_code == 404
+    assert TestClient(main.phone, base_url=PHONE_HOST).post("/api/claude/permission/p1/allow").status_code == 401
+
+
+def test_starting_sessions_is_off_by_default_and_checked(paired, monkeypatch):
+    set_claude(launch=False)
+    assert paired.post("/api/claude/new", json={"cwd": "/x", "prompt": "hi"}).status_code == 403
+    assert paired.post("/api/claude/stop/" + SID).status_code == 403
+    set_claude(launch=True)
+    monkeypatch.setattr(claude_control, "claude_cli", lambda: "claude")
+    monkeypatch.setattr(claude_control, "known_folders", lambda limit=12: ["D:\\code\\mine"])
+    ran = []
+    monkeypatch.setattr(claude_control.subprocess, "run", lambda args, **kw: ran.append((args, kw)) or type("P", (), {"returncode": 0, "stdout": "backgrounded · ab12cd34 · x", "stderr": ""})())
+    bad = [{"cwd": "C:\\Windows", "prompt": "hi"},                                      # a folder the phone made up
+           {"cwd": "D:\\code\\mine", "prompt": "hi", "mode": "bypassPermissions"},      # never from the phone
+           {"cwd": "D:\\code\\mine", "prompt": "hi", "model": "x; rm -rf /"},
+           {"cwd": "D:\\code\\mine", "prompt": "hi", "effort": "insane"},
+           {"cwd": "D:\\code\\mine", "prompt": ""},
+           {"cwd": "D:\\code\\mine", "prompt": "hi", "resume": "../../etc"}]
+    for b in bad:
+        assert paired.post("/api/claude/new", json=b).status_code == 400, b
+    assert not ran
+    ok = paired.post("/api/claude/new", json={"cwd": "D:\\code\\mine", "prompt": "fix the bug", "model": "opus", "effort": "high", "mode": "plan", "name": "phone"})
+    assert ok.status_code == 200 and ok.json()["id"] == "ab12cd34"
+    args = ran[0][0]
+    assert args[:2] == ["claude", "--bg"] and "--model" in args and "opus" in args and "--effort" in args and "plan" in args and args[-1] == "fix the bug"
+    assert ran[0][1]["cwd"] == "D:\\code\\mine"
+
+
+def test_only_background_sessions_can_be_stopped(home, paired, monkeypatch):
+    set_claude(launch=True)
+    monkeypatch.setattr(claude_control, "claude_cli", lambda: "claude")
+    assert paired.post(f"/api/claude/stop/{SID}").status_code == 400                    # this one is a terminal session
+
+
+def test_claude_settings_are_validated_and_saved(admin):
+    s = admin.get("/api/settings").json()
+    s["claude"] = {"approve": True, "launch": True, "approve_timeout": 30}
+    assert admin.put("/api/settings", json=s).status_code == 200
+    got = admin.get("/api/settings").json()["claude"]
+    assert got == {"approve": True, "launch": True, "approve_timeout": 30}
+    for bad in ({"approve": "yes"}, {"approve_timeout": 5}, {"launch": 1}, []):
+        s = admin.get("/api/settings").json()
+        s["claude"] = bad
+        assert admin.put("/api/settings", json=s).status_code == 400, bad
+    s = admin.get("/api/settings").json()
+    s["claude"] = {"approve": False, "launch": False, "approve_timeout": 60}
+    assert admin.put("/api/settings", json=s).status_code == 200

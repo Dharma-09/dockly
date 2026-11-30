@@ -1,0 +1,55 @@
+/* Claude Code control cards (panel/claude.js). Same glass look as the rest of the panel; no animations (battery). */
+.cc { padding: 14px 16px; overflow: hidden; position: relative; display: flex; flex-direction: column; }
+.cc-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; flex: none; }
+.cc-title { font-weight: 700; font-size: 15px; } .cc-sum { font-size: 12px; opacity: .7; }
+.cc-list, .cc-ap, .cc-use, .cc-form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.cc-empty { margin: auto; text-align: center; font-size: 13px; line-height: 1.5; color: var(--muted); padding: 6px; }
+.cc-empty code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 6px; }
+
+/* agents */
+.cc-row { flex: 1 1 0; min-height: 0; max-height: 128px; display: flex; gap: 10px; align-items: center; padding: 9px 11px; border-radius: 12px; background: rgba(255,255,255,.05); cursor: pointer; }
+.cc-row:active { background: rgba(255,255,255,.1); }
+.cc-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--muted); }
+.cc-row.working .cc-dot { background: var(--accent); } .cc-row.done .cc-dot { background: var(--ok); }
+.cc-row.needs { background: rgba(255, 181, 71, .14); box-shadow: inset 0 0 0 1px rgba(255, 181, 71, .45); } .cc-row.needs .cc-dot { background: var(--warn); }
+.cc-main { flex: 1; min-width: 0; }
+.cc-top { display: flex; align-items: center; gap: 8px; font-size: 14px; white-space: nowrap; overflow: hidden; }
+.cc-top b { overflow: hidden; text-overflow: ellipsis; }
+.cc-state { font-size: 11px; opacity: .75; } .cc-age { margin-left: auto; font-size: 11px; opacity: .55; }
+.cc-tag { font-size: 10.5px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.09); color: var(--muted); white-space: nowrap; }
+.cc-tag.bg { background: rgba(var(--accent2-rgb), .22); color: #d9c8ff; }
+.cc-ctx { height: 6px; border-radius: 3px; background: rgba(255,255,255,.1); margin: 6px 0 3px; overflow: hidden; }
+.cc-ctx i { display: block; height: 100%; border-radius: 3px; background: var(--ok); }
+.cc-ctx i.warn { background: var(--warn); } .cc-ctx i.bad { background: var(--bad); }
+.cc-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.cc-snip { margin-top: 4px; font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cc-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.cc-acts button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.07); color: var(--text); font-size: 16px; }
+.cc-acts button:active { background: rgba(255,255,255,.18); }
+
+/* usage */
+.cc-u { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+.cc-u-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.cc-u-top b { font-size: 20px; } .cc-u-top small { font-size: 12px; opacity: .6; font-weight: 500; }
+
+/* approvals */
+.cc-req { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 12px; background: rgba(255, 181, 71, .12); box-shadow: inset 0 0 0 1px rgba(255, 181, 71, .4); }
+.cc-req.sent { opacity: .45; pointer-events: none; }
+.cc-req-top { font-size: 13px; } .cc-cmd { flex: 1; min-height: 0; font: 12px ui-monospace, Consolas, monospace; color: #f4e8cf; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; word-break: break-all; }
+.cc-btns { display: flex; gap: 6px; flex: none; }
+.cc-btns button { flex: 1; height: 36px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.08); color: var(--text); font-size: 13px; font-weight: 600; }
+.cc-btns button.ok { background: var(--ok); color: #06251a; border-color: transparent; } .cc-btns button.no { background: rgba(255, 93, 108, .25); color: #ffd3d8; }
+.cc-btns button:active { filter: brightness(1.25); }
+
+/* launcher + fork sheet */
+.cc label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); min-width: 0; }
+.cc select, .cc input[type=text] { height: 38px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.07); color: var(--text); font-size: 14px; padding: 0 10px; min-width: 0; width: 100%; user-select: text; -webkit-user-select: text; }
+.cc select option { color: #111; }
+.cc-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cc-sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: rgba(11, 15, 23, .96); }
+.cc-sheet-t { font-size: 14px; } .cc-sheet-b { display: flex; gap: 8px; margin-top: auto; }
+.cc-sheet-b button, .cc-form .go { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.08); color: var(--text); font-weight: 600; }
+.cc-sheet-b .go, .cc-form .go { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; }
+.cc-form .go { flex: none; margin-top: auto; }
+.cc-toast { position: absolute; left: 14px; right: 14px; bottom: 10px; z-index: 6; padding: 8px 12px; border-radius: 10px; font-size: 12px; background: rgba(61, 220, 151, .92); color: #06251a; opacity: 0; pointer-events: none; text-align: center; }
+.cc-toast.show { opacity: 1; } .cc-toast.bad { background: rgba(255, 93, 108, .95); color: #fff; }
