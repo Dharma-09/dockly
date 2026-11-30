@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+**Security and control**
+- The pairing link (`/pair?code=`) no longer spends the code when it is merely opened: link previews, prefetching and a second look can't burn it any more. The page claims the code itself, with a POST
+- Rate limits are per phone / per client IP instead of shared, and only failed pairing tries count, so one noisy device (or a stranger guessing codes) can't lock the others out
+- Each paired phone can be **Full control**, **Buttons only** (no commands or hotkeys, no Claude control) or **View only**, and can **forget itself after 7 / 30 / 90 idle days**
+- **Recent activity** in Settings -> Connect phone lists the last buttons pressed on your phones (the button's name, never the command)
+- Scripts and styles now declare UTF-8, so a label like "Terminal" with an arrow can never turn into mojibake
+
+**Reliability**
+- `dockly start` and auto-start now run the agent under a **watchdog**: it restarts a crashed agent, restarts one that stops answering, and shows a **tray icon** (open settings / restart / quit) when `pystray` is installed. Settings shows uptime and the last restart reason; new `/api/health`
+- CI now also runs on **Windows**, with smoke tests for window focus, media, volume, processes and system actions
+- The panel's files are requested as `file.js?v=<build>` and cached for good: reopening the page downloads nothing
+- Phones that report little memory switch to Battery saver by themselves
+- Claude agents thread: shows what each tool printed (short) and the size of Edit / Write changes
+- Settings: the Claude Code help text no longer says the phone powers are off by default
+- New **Settings walkthrough** section on the landing page
+
 **Faster and lighter (PC and phone)**
 - The panel's files and data are compressed on the way to the phone: 269 KB -> 76 KB for a first load
 - The live feed only sends what changed, and ignores ticking "x min ago" counters: about 8 KB/s -> about 1 KB/s per phone (roughly 28 MB/hour -> 4 MB/hour)
