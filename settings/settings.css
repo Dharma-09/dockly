@@ -1,7 +1,8 @@
 :root {
-  --accent: #4f9dff; --accent-rgb: 79, 157, 255; --accent2: #b98cff;
-  --bg: #0b0e15; --panel: #121722; --panel2: #171d2a; --line: #232c3f; --text: #e9eef8; --muted: #8592aa;
-  --ok: #3ddc97; --bad: #ff5d6c; --r: 14px;
+  --accent: #4f9dff; --accent-rgb: 79, 157, 255; --accent2: #9b6bff;
+  --bg: #0a0d16; --panel: #11162a; --panel2: #161c34; --line: #232c4a; --text: #e9eefb; --muted: #8f9bb8;
+  --ok: #3ddc97; --bad: #ff5d6c; --r: 16px;
+  --grad: linear-gradient(120deg, #4f9dff, #9b6bff);
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -306,3 +307,51 @@ h2 { font-size: 22px; letter-spacing: -.01em; }
 .act .act-row { gap: 6px; } .act .act-row select[data-f=kind] { width: 118px; }
 .act .a-id { font-size: 10.5px; line-height: 1.2; }
 .toolbar .search { width: 240px; padding: 6px 11px; }
+
+
+/* ======================= Dockly theme: same look as the website and the phone panel ======================= */
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background-image: radial-gradient(900px 500px at 12% -5%, rgba(79, 157, 255, .16), transparent 70%), radial-gradient(800px 480px at 100% 4%, rgba(155, 107, 255, .13), transparent 70%); }
+h2, h3 { letter-spacing: -.02em; }
+.eyebrow { color: var(--accent); font-weight: 700; font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 6px; }
+
+/* top bar like the website's */
+header { background: rgba(10, 13, 22, .82); border-bottom: 1px solid var(--line); padding: 9px 22px; gap: 22px; }
+.logo { font-weight: 800; font-size: 19px; letter-spacing: -.01em; }
+.logo-img { width: 32px; height: 32px; border-radius: 9px; box-shadow: 0 6px 18px rgba(79, 157, 255, .35); }
+nav { background: transparent; border: none; padding: 0; gap: 2px; }
+nav button { padding: 7px 14px; border-radius: 9px; font-size: 14.5px; }
+nav button:hover { background: var(--panel2); }
+nav button.on { background: var(--panel2); border-color: transparent; box-shadow: inset 0 -2px 0 var(--accent); color: var(--text); }
+
+/* buttons */
+.primary { background: var(--grad); border-radius: 12px; font-weight: 650; box-shadow: 0 10px 30px rgba(79, 157, 255, .35); }
+button, select, input, textarea { border-radius: 10px; }
+.ghost:hover { background: var(--panel2); }
+.save-ok { color: var(--ok); }
+
+/* cards and panels */
+.side, .box, .canvas-wrap, .modal-card, .tpl, .act { background: var(--panel); border-color: var(--line); }
+.side, .box { border-radius: var(--r); }
+.canvas-wrap { border-radius: 18px; }
+.tpl, .act { background: linear-gradient(180deg, rgba(255, 255, 255, .018), transparent), var(--panel); }
+.box { box-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset; }
+.chip.on, .kchip.on, .seg button.on { background: rgba(79, 157, 255, .2); border-color: var(--accent); }
+.tpl-btn { border-color: rgba(79, 157, 255, .45); background: linear-gradient(135deg, rgba(79, 157, 255, .18), rgba(155, 107, 255, .12)); }
+.step-n { background: var(--grad); }
+.pill { background: rgba(79, 157, 255, .18); color: var(--accent); }
+.onboard { background: linear-gradient(135deg, rgba(79, 157, 255, .14), rgba(155, 107, 255, .1)); border-color: rgba(79, 157, 255, .35); }
+
+/* page headings (Control Deck, Look, Connect) */
+.page-head h2 { font-size: 28px; }
+.page-head p { max-width: 720px; }
+
+/* phone mock-up and the preview: same bezel as the website */
+.phone { background: linear-gradient(160deg, #1d2440, #05070d 60%); border-color: #2f3a5a; }
+
+/* scrollbars in the same dark tone */
+* { scrollbar-width: thin; scrollbar-color: #2a3358 transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: #2a3358; border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+
+.foot { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; max-width: 1500px; margin: 0 auto; padding: 18px 22px 30px; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--line); }
+.foot a { color: var(--accent); text-decoration: none; } .foot a:hover { text-decoration: underline; }
