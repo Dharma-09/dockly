@@ -54,6 +54,13 @@ def _is_dockly(cmd: list[str]) -> bool:
 def _listener_pid(port: int):
     """The process that listens on `port`. macOS only lets root list every connection, so there it asks the Dockly processes itself."""
     import psutil
+    try:                                                         # the easy, portable way: ask the agent itself (works without root everywhere)
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=1.5) as r:
+            pid = json.load(r).get("pid")
+            if isinstance(pid, int):
+                return pid
+    except Exception:
+        pass
     try:
         return next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
     except (psutil.AccessDenied, PermissionError, OSError):
