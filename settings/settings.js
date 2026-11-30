@@ -108,10 +108,12 @@
     $$("#cardSeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.card));
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
+    const tr = cfg.theme.transparency ?? 50; $("#trans").value = tr; $("#transVal").textContent = tr + "%";
     loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#labelsOn").checked = cfg.ui.labels !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
+  $("#trans").oninput = (e) => { cfg.theme.transparency = +e.target.value; $("#transVal").textContent = e.target.value + "%"; changed(); };
   $("#radius").oninput = (e) => { cfg.theme.radius = +e.target.value; $("#radiusVal").textContent = e.target.value + "px"; changed(); };
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
