@@ -19,7 +19,7 @@ DEFAULT_CONFIG = {
     "devices": [],         # paired phones: {id, name, hash (sha256 of its token), created, last_seen}
     "legacy_phone_token": False,  # old "token in the link" mode for the phone port. Off for new installs (pair with the QR / code instead)
     "grid": {"cols": 12, "rows": 6},
-    "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
+    "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy", "transparency": 50},
     "claude": {"approve": True, "approve_timeout": 60, "launch": True},   # phone control of Claude Code: both ON by default (switch off in Settings)
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
     # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
@@ -55,7 +55,7 @@ def is_repeatable(action: dict) -> bool:
     return action.get("kind") == "media" and action.get("value") in REPEAT_MEDIA
 
 
-CARD_STYLES = {"glass", "solid", "outline"}
+CARD_STYLES = {"glass", "liquid", "solid", "outline"}
 DENSITIES = {"compact", "cozy", "roomy"}
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _ID = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -98,7 +98,8 @@ def validate_settings(body) -> dict:
     _need(card in CARD_STYLES, f"theme.card must be one of {sorted(CARD_STYLES)}")
     _need(density in DENSITIES, f"theme.density must be one of {sorted(DENSITIES)}")
     theme = {"accent": theme["accent"], "background": theme["background"], "card": card,
-             "radius": _int(theme.get("radius", 22), 0, 40, "theme.radius"), "density": density}
+             "radius": _int(theme.get("radius", 22), 0, 40, "theme.radius"), "density": density,
+             "transparency": _int(theme.get("transparency", 50), 10, 90, "theme.transparency")}   # how see-through glass cards are (%)
 
     ui_in = body.get("ui", {})
     _need(isinstance(ui_in, dict), "ui must be an object")

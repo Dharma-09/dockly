@@ -292,3 +292,28 @@ def test_every_admin_write_refuses_a_foreign_origin(admin):
         for method in r.methods & {"POST", "PUT", "DELETE"}:
             resp = admin.request(method, _concrete(r.path), json={}, headers={"Origin": "http://evil.example"})
             assert resp.status_code == 403, (method, r.path, resp.status_code)
+
+
+def test_liquid_glass_is_a_valid_card_style():
+    from dockly import config
+    body = {"grid": {"cols": 12, "rows": 6}, "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "liquid"},
+            "pages": [{"name": "Main", "widgets": []}], "actions": {}}
+    assert config.validate_settings(body)["theme"]["card"] == "liquid"
+    body["theme"]["card"] = "chrome"
+    import pytest
+    with pytest.raises(ValueError):
+        config.validate_settings(body)
+
+
+def test_glass_transparency_defaults_to_50_and_is_range_checked():
+    import pytest
+    from dockly import config
+    body = {"grid": {"cols": 12, "rows": 6}, "theme": {"accent": "#4f9dff", "background": "#0b0f17"},
+            "pages": [{"name": "Main", "widgets": []}], "actions": {}}
+    assert config.validate_settings(body)["theme"]["transparency"] == 50
+    body["theme"]["transparency"] = 35
+    assert config.validate_settings(body)["theme"]["transparency"] == 35
+    for bad in (5, 95, "60", True):
+        body["theme"]["transparency"] = bad
+        with pytest.raises(ValueError):
+            config.validate_settings(body)

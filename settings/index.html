@@ -104,7 +104,11 @@
         <div class="box">
           <div class="box-title"><h3>Cards</h3></div>
           <div class="field"><span class="flabel">Card style</span>
-            <div class="seg" id="cardSeg"><button data-v="glass">Glass</button><button data-v="solid">Solid</button><button data-v="outline">Outline</button></div>
+            <div class="seg" id="cardSeg"><button data-v="glass">Glass</button><button data-v="liquid">Liquid glass</button><button data-v="solid">Solid</button><button data-v="outline">Outline</button></div>
+          </div>
+          <div class="field"><span class="flabel">Glass transparency <b id="transVal"></b></span>
+            <input type="range" id="trans" min="10" max="90" step="5" />
+            <span class="muted small">Higher = more see-through. Applies to the Glass and Liquid glass styles.</span>
           </div>
           <div class="field"><span class="flabel">Spacing</span>
             <div class="seg" id="densitySeg"><button data-v="compact">Tight</button><button data-v="cozy">Cozy</button><button data-v="roomy">Roomy</button></div>

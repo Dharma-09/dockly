@@ -56,13 +56,13 @@ Open a terminal in the Dockly folder and type these (in PowerShell type `.\dockl
 | | |
 |---|---|
 | **Dashboard** | A flip clock (or classic digits), weather for where you are (a live sky: clouds drift by, rain and snow fall, a moon and stars at night), a month calendar like the iPhone one, a sand-timer focus timer and checklists |
-| **System monitor** | One card you tap to switch between CPU (every core), Memory, GPU, Disks and your busiest apps, plus battery and network speed |
+| **System monitor** | The **System** template shows everything at once: a CPU graph with every core, your busiest apps, Memory, GPU, Network, Disks and battery. Tap a tile for a full-screen view, tap again to go back |
 | **What's Playing** | Spotify, YouTube, VLC and more: drag the progress bar, skip, shuffle, repeat, and slide the volume up and down. Next/previous work for YouTube videos in your browser too |
 | **App buttons** | Tap an app or website: if it's already open Dockly jumps straight to it, otherwise it opens. **Long-press** to open a new window or tab. Also hotkeys, media keys, lock and sleep |
 | **Claude Code sessions** | See which Claude Code sessions are working, which need you, and what Claude said last |
 | **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to open its window, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **on by default** for phones you paired (switch either off in Settings -> Look); Dockly adds its one hook entry to Claude Code when it starts, with a backup |
 | **GitHub** | Open pull requests (with review and CI status) and the latest commits of the repo you are working on |
-| **Your own layout** | Drag and resize cards, add pages (swipe left / right or up / down to change; the page name shows above the dots), change colours, undo and redo, live preview |
+| **Your own layout** | Drag and resize cards, add pages (swipe left / right or up / down to change; the page name shows above the dots), change colours, pick **Liquid glass** cards (Apple-style frosted glass over a moving colour backdrop, with a transparency slider), undo and redo, live preview |
 | **Gentle on batteries** | No cloud and light on both the PC and the phone; optional dimming when idle |
 
 ## Connect your phone

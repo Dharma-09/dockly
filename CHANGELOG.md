@@ -3,6 +3,9 @@
 ## Unreleased
 
 **Look and feel**
+- New card style **Liquid glass** (Settings -> Look): Apple-style frosted, refractive cards with a soft highlight over a colourful, slowly moving backdrop. A **Glass transparency** slider (default 50 %) sets how see-through the glass cards are
+- Redesigned **System** template: one dashboard with every metric on screen at once (CPU graph and per-core bars, busiest apps, Memory, GPU, Network, Disks, this PC) and the six buttons in a slim strip. Tap a tile for a full-card view, tap again to go back
+- Swipe up / down now also works when your finger starts in the middle of a card, not only at the screen edges
 - The demo video on the landing page and in the README is now about 1 MB instead of 14 MB (same video, 720p), and the first 8 seconds are cut (now 23 seconds), so it starts playing straight away
 - Weather card: an animated sky. Clouds drift across, rain and snow fall, storms flash, and after dark it turns to night with a crescent moon, darker clouds and twinkling stars. Day or night comes from your location's sunrise and sunset. Untick **Animated sky** in the card's options to keep it still
 - Swipe up or down (as well as left or right) to change page; up / down is left to scrolling when the page or the list under your finger scrolls

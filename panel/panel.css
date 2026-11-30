@@ -5,7 +5,7 @@
   --accent2: #b98cff; --accent2-rgb: 185, 140, 255;
   --bg: #0b0f17;
   --text: #eef2fa; --muted: #8d9ab3; --ok: #3ddc97; --warn: #ffb547; --bad: #ff5d6c;
-  --glass: rgba(255, 255, 255, .055); --glass-line: rgba(255, 255, 255, .09);
+  --glass: rgba(255, 255, 255, calc(.055 * var(--gk, 1))); --glass-line: rgba(255, 255, 255, .09);
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
@@ -710,6 +710,32 @@ body.portrait .sd-grid.no-gpu .sd-mem { grid-column: 1 / 3; } body.portrait .sd-
 body.portrait .sd-net { grid-column: 1 / 3; grid-row: 4; } body.portrait .sd-disk { grid-column: 1; grid-row: 5; } body.portrait .sd-batt { grid-column: 2; grid-row: 5; }
 /* a button on a short, wide card: icon beside the name */
 .card.btn.btn-row { flex-direction: row; gap: 9px; padding: 4px 8px; } .btn.btn-row .icon { flex: none; width: auto; height: 78%; max-height: none; max-width: none; aspect-ratio: 1 / 1; } .btn.btn-row .name { margin-top: 0; text-align: left; font-size: clamp(10.5px, calc(var(--vh, 1vh) * 3), 14px); }
+
+/* ---------- Liquid glass (Settings -> Look -> Card style): Apple-style frosted, refractive cards over a living colour backdrop ---------- */
+body[data-card="liquid"]::before { inset: -25%; animation-duration: 24s;
+  background:
+    radial-gradient(38% 40% at 10% 12%, rgba(var(--accent2-rgb), .75), transparent 68%),
+    radial-gradient(36% 38% at 90% 86%, rgba(91, 108, 255, .7), transparent 68%),
+    radial-gradient(32% 34% at 80% 10%, rgba(255, 122, 184, .55), transparent 68%),
+    radial-gradient(34% 36% at 16% 92%, rgba(59, 214, 198, .5), transparent 68%),
+    radial-gradient(30% 30% at 50% 48%, rgba(var(--accent-rgb), .22), transparent 70%); }
+body[data-card="liquid"]::after { content: ""; position: fixed; z-index: 0; pointer-events: none; width: 46vmax; height: 46vmax; left: 38%; top: -12%; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255, 190, 120, .5), rgba(255, 120, 160, .18) 55%, transparent 72%); filter: blur(8px); animation: orbFloat 30s ease-in-out infinite alternate; }
+@keyframes orbFloat { from { transform: translate3d(-12%, 4%, 0) scale(1); } to { transform: translate3d(10%, 28%, 0) scale(1.15); } }
+body[data-card="liquid"] .card { background: linear-gradient(140deg, rgba(255, 255, 255, calc(.2 * var(--gk, 1))), rgba(255, 255, 255, calc(.06 * var(--gk, 1))) 46%, rgba(255, 255, 255, calc(.11 * var(--gk, 1))));
+  border: 1px solid rgba(255, 255, 255, .24);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8) brightness(1.06); backdrop-filter: blur(24px) saturate(1.8) brightness(1.06);
+  box-shadow: 0 12px 36px rgba(0, 0, 20, .3), inset 0 1.5px 0 rgba(255, 255, 255, .6), inset 1px 0 0 rgba(255, 255, 255, .2), inset 0 -1px 0 rgba(255, 255, 255, .1), inset 0 0 26px rgba(255, 255, 255, .05); }
+/* the specular sheen: a soft light across the top-left of every card, like light catching the glass */
+body[data-card="liquid"] .card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 5;
+  background: radial-gradient(120% 62% at 18% -12%, rgba(255, 255, 255, .34), rgba(255, 255, 255, 0) 56%), linear-gradient(115deg, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .09) 72%, rgba(255, 255, 255, 0) 86%); }
+body[data-card="liquid"] .btn { background: linear-gradient(150deg, rgba(255, 255, 255, calc(.26 * var(--gk, 1))), rgba(255, 255, 255, calc(.08 * var(--gk, 1))) 60%, rgba(255, 255, 255, calc(.14 * var(--gk, 1)))); }
+body[data-card="liquid"] .app-ic svg { filter: drop-shadow(0 6px 10px rgba(0, 0, 30, .4)) saturate(1.12) brightness(1.04); }
+body[data-card="liquid"] .btn:active { transform: scale(.95); background: linear-gradient(150deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, .14)); }
+body[data-card="liquid"] .sd-t, body[data-card="liquid"] .sd-pr, body[data-card="liquid"] .sd-dcores div { background-color: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .16); }
+body[data-card="liquid"] .sd-detail { background: rgba(14, 18, 40, .55); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
+body[data-card="liquid"] .pager { background: rgba(255, 255, 255, .16); box-shadow: 0 8px 24px rgba(0, 0, 20, .35), inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1px rgba(255, 255, 255, .2); }
+@media (prefers-reduced-motion: reduce) { body[data-card="liquid"]::before, body[data-card="liquid"]::after { animation: none; } }
 
 /* ---------- battery saver: no endless animation, no blur (the phone can idle, the PC GPU stays quiet) ---------- */
 body::before { animation: none; }                                  /* the drifting background gradient */
