@@ -148,4 +148,4 @@ Phones are identified by the `dockly_device` cookie set by `/pair?code=` (one-ti
 - **Lost phone / leaked code?** Settings → Connect phone → remove the phone, or *Sign out ALL phones*. Pairing codes work once and expire after 10 minutes.
 - **Run it:** `.venv\Scripts\python agent\run.py` (or double-click `start-dockly.bat`, or run `./start-dockly.sh` in Git Bash).
 
-MIT License.
+MIT License, see [LICENSE](LICENSE).
