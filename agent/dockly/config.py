@@ -29,7 +29,7 @@ DEFAULT_CONFIG = {
             "widgets": [
                 {"id": "w1", "type": "clock", "x": 0, "y": 0, "w": 8, "h": 4, "opts": {"seconds": True}},
                 {"id": "w2", "type": "weather", "x": 8, "y": 0, "w": 4, "h": 2,
-                 "opts": {"lat": 51.51, "lon": -0.13, "city": "London"}},
+                 "opts": {"auto": True}},   # follows this PC's location
                 {"id": "w3", "type": "timer", "x": 8, "y": 2, "w": 4, "h": 2, "opts": {"minutes": 25}},
                 {"id": "w4", "type": "nowplaying", "x": 0, "y": 4, "w": 8, "h": 2, "opts": {}},
                 {"id": "w5", "type": "button", "x": 8, "y": 4, "w": 2, "h": 2, "opts": {"action": "sys-lock"}},
