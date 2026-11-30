@@ -466,23 +466,26 @@
 
   // ---------- Weather: big temperature, "Rainy - City", H/L, and a soft 3D-style cloud in the corner ----------
   let svgSeq = 0;
-  function weatherArt(kind) { // inline SVG illustration, drawn with gradients (no image files)
+  function weatherArt(kind, night) { // inline SVG illustration, drawn with gradients (no image files); night = moon + darker clouds
     const id = "wx" + ++svgSeq;
     const dark = kind === "rain" || kind === "storm";
-    const c = dark ? ["#dfe4ef", "#98a0b3", "#525a6b", "#2d323e"] : ["#ffffff", "#e3e7ef", "#a2a9b9", "#626a7b"];
+    const c = dark ? ["#dfe4ef", "#98a0b3", "#525a6b", "#2d323e"] : night ? ["#d3d9ee", "#9aa3c4", "#59628a", "#2d3250"] : ["#ffffff", "#e3e7ef", "#a2a9b9", "#626a7b"];
     const defs = `<defs>
       <radialGradient id="${id}c" cx="32%" cy="20%" r="88%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".42" stop-color="${c[1]}"/><stop offset=".78" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[3]}"/></radialGradient>
       <radialGradient id="${id}u" cx="40%" cy="38%" r="70%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#ff8f1f"/></radialGradient>
       <filter id="${id}s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".4"/></filter>
       <filter id="${id}b"><feGaussianBlur stdDeviation="7"/></filter>
+      <radialGradient id="${id}o" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="#fffef4"/><stop offset=".6" stop-color="#dfe5f7"/><stop offset="1" stop-color="#aab4d6"/></radialGradient>
       <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>`;
     const blobs = [[58, 104, 36], [104, 78, 50], [152, 100, 40], [92, 114, 44], [138, 122, 34], [30, 122, 26], [180, 124, 24]];
     const cloud = (tf = "") => `<g transform="${tf}" filter="url(#${id}s)">${blobs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}c)"/>`).join("")}
       ${blobs.map(([x, y, r]) => `<circle cx="${x - r * .3}" cy="${y - r * .34}" r="${r * .55}" fill="#fff" opacity="${dark ? ".16" : ".32"}" filter="url(#${id}b)"/>`).join("")}</g>`;
     const sun = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r * 1.7}" fill="#ffb02e" opacity=".35" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}u)"/>`;
+    const moon = (cx, cy, r) => `<mask id="${id}m"><rect width="210" height="200" fill="#fff"/><circle cx="${cx + r * .55}" cy="${cy - r * .22}" r="${r * .86}" fill="#000"/></mask><circle cx="${cx}" cy="${cy}" r="${r * 1.6}" fill="#cfd9ff" opacity=".22" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}o)" mask="url(#${id}m)"/>`;
+    const lamp = night ? moon : sun;   // the sky body: sun by day, crescent moon at night
     let body = "";
-    if (kind === "clear") body = sun(135, 90, 52);
-    else if (kind === "partly") body = sun(78, 66, 38) + cloud("translate(22 22) scale(.86)");
+    if (kind === "clear") body = lamp(135, 90, 52);
+    else if (kind === "partly") body = lamp(78, 66, 38) + cloud("translate(22 22) scale(.86)");
     else if (kind === "fog") body = [0, 1, 2, 3].map((i) => `<rect x="${24 + (i % 2) * 22}" y="${62 + i * 28}" width="${150 - (i % 2) * 18}" height="14" rx="7" fill="url(#${id}c)" opacity="${.95 - i * .15}"/>`).join("");
     else {
       body = cloud();
@@ -491,6 +494,18 @@
       if (kind === "snow") body += [[70, 158], [100, 172], [130, 156], [158, 170], [86, 186], [120, 190]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" opacity=".9"/>`).join("");
     }
     return `<svg viewBox="0 0 210 200" xmlns="http://www.w3.org/2000/svg">${defs}${body}</svg>`;
+  }
+  // The animated sky behind the weather card: clouds drift across, rain / snow fall, stars twinkle at night. Pure CSS transforms (cheap).
+  function weatherSky(kind, night) {
+    const cl = { clear: 1, partly: 3, cloud: 5, fog: 4, rain: 5, storm: 5, snow: 4 }[kind] || 3;
+    const dk = kind === "rain" || kind === "storm" || kind === "cloud" || kind === "fog";
+    let h = "";
+    if (night && (kind === "clear" || kind === "partly")) for (let i = 0; i < 16; i++) h += `<i class="wx-star" style="left:${(i * 37 + 11) % 96}%;top:${(i * 53 + 7) % 62}%;animation-delay:${-(i % 7) * 0.6}s;animation-duration:${2.4 + (i % 4) * 0.7}s"></i>`;
+    for (let i = 0; i < cl; i++) h += `<i class="wx-cl${dk ? " dk" : ""}" style="top:${[6, 26, 46, 14, 36][i % 5]}%;--d:${34 + i * 9}s;--dl:${-i * 13}s;transform-origin:left;scale:${0.8 + (i % 3) * 0.25}"></i>`;
+    if (kind === "rain" || kind === "storm") for (let i = 0; i < 18; i++) h += `<i class="wx-drop" style="left:${(i * 29 + 5) % 100}%;animation-delay:${-(i * 0.17) % 1.2}s;animation-duration:${0.7 + (i % 4) * 0.12}s"></i>`;
+    if (kind === "snow") for (let i = 0; i < 16; i++) h += `<i class="wx-flake" style="left:${(i * 31 + 9) % 100}%;animation-delay:${-i * 0.9}s;animation-duration:${5 + (i % 5)}s"></i>`;
+    if (kind === "storm") h += `<i class="wx-flash"></i>`;
+    return h;
   }
   const WX = { // open-meteo weather_code -> illustration + text
     0: ["clear", "Clear"], 1: ["clear", "Mostly clear"], 2: ["partly", "Partly cloudy"], 3: ["cloud", "Cloudy"], 45: ["fog", "Foggy"], 48: ["fog", "Foggy"],
@@ -502,22 +517,30 @@
 
   W.weather = {
     title: "Weather", icon: "⛅", size: { w: 4, h: 2 },
-    defaults: { auto: true, city: "", lat: 51.51, lon: -0.13 },
+    defaults: { auto: true, city: "", lat: 51.51, lon: -0.13, anim: true },
     fields: [{ key: "auto", label: "Use this PC's location (automatic)", type: "bool" },
              { key: "city", label: "City (when automatic is off)", type: "city" },
-             { key: "fahrenheit", label: "Use °F", type: "bool" }],
+             { key: "fahrenheit", label: "Use °F", type: "bool" },
+             { key: "anim", label: "Animated sky (moving clouds, day / night)", type: "bool" }],
     mount(el, o) {
       el.classList.add("weather");
       const unitTxt = o.fahrenheit ? "F" : "C";
-      el.innerHTML = `<div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${unitTxt}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
+      el.innerHTML = `<div class="wx-sky"></div><div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${unitTxt}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
       const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
       let lastKind = "", got = false, dead = false;
+      const anim = o.anim !== false;   // option "Animated sky"
       const show = (w, place) => {
         const [kind, txt] = WX[w.code] || ["cloud", "Weather"];
         el.querySelector(".wx-temp").textContent = `${Math.round(w.temp)}° ${unitTxt}`;
         el.querySelector(".wx-cond").textContent = place ? `${txt} - ${place}` : txt;
         el.querySelector(".wx-hl").textContent = `H:${Math.round(w.high)}° L:${Math.round(w.low)}°`;
-        if (kind !== lastKind) { lastKind = kind; el.querySelector(".wx-art").innerHTML = weatherArt(kind); }
+        const night = w.day != null ? !w.day : (() => { const hr = new Date().getHours(); return hr < 6 || hr >= 19; })();   // the PC says; else guess from the hour
+        const sig = kind + (night ? "n" : "d");
+        if (sig !== lastKind) {
+          lastKind = sig; el.querySelector(".wx-art").innerHTML = weatherArt(kind, night);
+          el.classList.toggle("wx-night", night); el.classList.toggle("wx-day", !night); el.classList.toggle("wx-anim", anim); el.dataset.wx = kind;
+          el.querySelector(".wx-sky").innerHTML = weatherSky(kind, night);
+        }
         got = true;
       };
       const viaAgent = async () => {   // the PC fetches it: works even if the phone has no internet of its own
@@ -529,9 +552,9 @@
         show(j, o.auto ? j.city : o.city);
       };
       const direct = async () => {     // fallback: the phone asks Open-Meteo itself (needs a manual lat/lon)
-        const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
         const j = await r.json();
-        show({ temp: j.current.temperature_2m, code: j.current.weather_code, high: j.daily.temperature_2m_max[0], low: j.daily.temperature_2m_min[0] }, o.city);
+        show({ temp: j.current.temperature_2m, code: j.current.weather_code, high: j.daily.temperature_2m_max[0], low: j.daily.temperature_2m_min[0], day: j.current.is_day }, o.city);
       };
       const load = async () => {
         if (window.DOCKLY_DEMO) {   // ?demo=1: fixed sample weather (documentation screenshots, no network)
