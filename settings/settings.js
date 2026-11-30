@@ -492,7 +492,7 @@
   async function loadPreview() {
     const p = await (await fetch("/api/pair")).json();
     token = p.admin_token;
-    $("#preview").src = "/panel/?token=" + encodeURIComponent(token) + "&t=" + Date.now();
+    $("#preview").src = "/panel/?token=" + encodeURIComponent(token) + "&t=" + Date.now() + (new URLSearchParams(location.search).get("demo") ? "&demo=1" : "");
   }
 
   // ---------- phone status chip + first-run onboarding ----------
@@ -529,6 +529,11 @@
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
     snapshot(); pollStatus();
+    // deep links (also used to take the documentation screenshots): ?tab=actions  ?templates=1  ?demo=1
+    const qp = new URLSearchParams(location.search);
+    if (qp.get("demo")) $("#onboard").hidden = true;
+    if (qp.get("tab")) { const b = $(`#tabs [data-tab="${qp.get("tab")}"]`); if (b) b.click(); }
+    if (qp.get("templates")) $("#openTemplates").click();
     await loadPreview();
   })();
 })();
