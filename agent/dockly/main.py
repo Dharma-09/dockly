@@ -556,6 +556,13 @@ phone = FastAPI(title="Dockly Phone API", version=__version__, docs_url=None, re
 phone.include_router(router)
 
 
+def _harden(response, framing: str):
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = framing
+    return response
+
+
 def _revalidate(response, path: str):
     """Static panel/settings files must be revalidated on every load. Without this, Chrome/WebView may
     serve a cached old index.html next to a freshly updated .js file and the app breaks after an update."""
@@ -566,7 +573,7 @@ def _revalidate(response, path: str):
 
 @phone.middleware("http")
 async def phone_cache(request: Request, call_next):
-    return _revalidate(await call_next(request), request.url.path)
+    return _harden(_revalidate(await call_next(request), request.url.path), "DENY")
 phone.mount("/panel", StaticFiles(directory=ROOT / "panel", html=True), name="panel")
 
 
@@ -646,6 +653,12 @@ async def admin_guard(request: Request, call_next):
     return _revalidate(await call_next(request), request.url.path)
 
 
+# registered AFTER admin_guard so it is the outer layer: refusals get the headers too
+@admin.middleware("http")
+async def admin_headers(request: Request, call_next):
+    return _harden(await call_next(request), "SAMEORIGIN")   # the editor's own live preview frames /panel/ from the same origin
+
+
 admin.include_router(router)
 
 
@@ -706,6 +719,8 @@ async def cc_hook_permission(request: Request):
     if not c["approve"] or not phones:        # off, or no phone connected to answer: don't make Claude wait
         return {"decision": "none"}
     item = claude_control.add_pending(sid, tool, b.get("tool_input") or {}, str(b.get("cwd", "")), b.get("suggestions"))
+    if item is None:                           # too many waiting already: let the terminal ask
+        return {"decision": "none"}
     push_now()
     try:
         end = time.monotonic() + c["approve_timeout"]

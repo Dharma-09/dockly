@@ -19,7 +19,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dockly.main import admin, cfg, phone, start_background  # noqa: E402
 
 
+def _quiet_disconnects(loop, context):
+    """A phone that drops off Wi-Fi mid-request makes Windows' asyncio print a long, harmless traceback: skip those."""
+    if isinstance(context.get("exception"), (ConnectionResetError, ConnectionAbortedError)):
+        return
+    loop.default_exception_handler(context)
+
+
 async def serve():
+    asyncio.get_running_loop().set_exception_handler(_quiet_disconnects)
     start_background()   # e.g. the live P&L poller runs from the start, not only after the first phone connects
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
     lan = cfg.data["lan_enabled"]

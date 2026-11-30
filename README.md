@@ -58,6 +58,7 @@ Open a terminal in the Dockly folder and type these (in PowerShell type `.\dockl
 | **What's Playing** | Spotify, YouTube, VLC and more: drag the progress bar, skip, shuffle, repeat, and slide the volume up and down. Next/previous work for YouTube videos in your browser too |
 | **App buttons** | Tap an app or website: if it's already open Dockly jumps straight to it, otherwise it opens. **Long-press** to open a new window or tab. Also hotkeys, media keys, lock and sleep |
 | **Claude Code sessions** | See which Claude Code sessions are working, which need you, and what Claude said last |
+| **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to open its window, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **off** until you switch them on in Settings (Look tab) |
 | **GitHub** | Open pull requests (with review and CI status) and the latest commits of the repo you are working on |
 | **Your own layout** | Drag and resize cards, add pages (swipe to change), change colours, undo and redo, live preview |
 | **Gentle on batteries** | No cloud and light on both the PC and the phone; optional dimming when idle |

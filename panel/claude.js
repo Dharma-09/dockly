@@ -84,12 +84,12 @@
         return `<div class="cc-row ${esc(s.state)}" data-id="${esc(s.id)}">
           <span class="cc-dot"></span>
           <div class="cc-main">
-            <div class="cc-top"><b>${esc(s.name)}</b><span class="cc-state">${esc(STATE[s.state] || s.state)}</span><span class="cc-tag">${esc(modelName(s.model))}</span>${bg ? `<span class="cc-tag bg">background</span>` : ""}<span class="cc-age">${esc(ago(s.age))}</span></div>
+            <div class="cc-top"><b>${esc(s.name)}</b><span class="cc-state">${esc(STATE[s.state] || s.state)}</span>${s.model ? `<span class="cc-tag">${esc(modelName(s.model))}</span>` : ""}${bg ? `<span class="cc-tag bg">background</span>` : ""}<span class="cc-age">${esc(ago(s.age))}</span></div>
             <div class="cc-ctx" title="context ${fmt(s.ctx)} of ${fmt(s.ctx_max)}"><i class="${level(pct)}" style="width:${pct}%"></i></div>
             <div class="cc-meta"><span>context ${pct}% (${fmt(s.ctx)})</span><span>${fmt(s.tokens)} tokens used</span></div>
             ${o.snippets !== false && (s.claude || s.you) ? `<div class="cc-snip">${esc(s.claude || s.you)}</div>` : ""}
           </div>
-          ${c.launch ? `<div class="cc-acts"><button data-act="fork" title="Fork this conversation with another model / effort">⑂</button>${bg ? `<button data-act="stop" title="Stop this background session">■</button>` : ""}</div>` : ""}
+          ${c.launch ? `<div class="cc-acts"><button data-act="fork" title="Continue this conversation in a new background session with another model / effort">Fork</button>${bg ? `<button data-act="stop" title="Stop this background session">Stop</button>` : ""}</div>` : ""}
         </div>`;
       }).join("") || off("No Claude Code session is running.<br>Start one with <code>claude</code> in any project.");
       if (el._html !== html) { el._html = html; list.innerHTML = html; }   // untouched rows keep their DOM, so a tap is never lost to a redraw
@@ -144,7 +144,7 @@
           <div class="cc-meta"><span>${esc(extra)}</span><span>${fmt(u.output)} written by Claude</span></div></div>`;
       };
       const u = c.usage || { five_hour: { tokens: 0, output: 0, resets_in: 0 }, week: { tokens: 0, output: 0 } };
-      el.querySelector(".cc-sum").textContent = "from your PC's transcripts";
+      el.querySelector(".cc-sum").textContent = u.counting ? "counting..." : "from your PC's transcripts";
       const html = bar("Last 5 hours", u.five_hour, o.five_budget, u.five_hour.resets_in ? "oldest part ages out in " + hm(u.five_hour.resets_in) : "nothing in the window") + bar("Last 7 days", u.week, o.week_budget, "all sessions together");
       if (el._html !== html) { el._html = html; box.innerHTML = html; }
     },

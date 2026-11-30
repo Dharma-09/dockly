@@ -201,3 +201,94 @@ def test_fresh_config_is_created_with_a_token(tmp_path, monkeypatch):
     monkeypatch.setattr(config_mod, "CONFIG_PATH", tmp_path / "config.json")
     cfg = config_mod.Config()
     assert len(cfg.data["token"]) >= 24 and (tmp_path / "config.json").exists()
+
+
+# ---------- web hardening ----------
+@pytest.mark.parametrize("path", [
+    "/panel/../agent/config.json", "/panel/%2e%2e/agent/config.json", "/panel/..%2fagent%2fconfig.json", "/panel/%2e%2e%2f%2e%2e%2fREADME.md",
+    "/panel/....//agent/config.json", "/panel//agent/config.json", "/panel/..%5Cagent%5Cconfig.json", "/panel/%5c..%5cagent%5cconfig.json",
+    "/settings/../agent/config.json", "/agent/config.json", "/.git/config", "/panel/%00",
+])
+def test_static_files_cannot_escape_their_folder(phone, admin, path):
+    for client in (phone, admin):
+        r = client.get(path, follow_redirects=False)
+        body = r.text if r.status_code == 200 else ""
+        assert main.cfg.data["token"] not in body and "legacy_phone_token" not in body and "[core]" not in body, (path, r.status_code)
+
+
+def test_responses_forbid_framing_and_sniffing(phone, admin):
+    r = phone.get("/panel/")
+    assert r.headers["x-frame-options"] == "DENY" and r.headers["x-content-type-options"] == "nosniff" and r.headers["referrer-policy"] == "no-referrer"
+    r = admin.get("/settings/")
+    assert r.headers["x-frame-options"] == "SAMEORIGIN" and r.headers["x-content-type-options"] == "nosniff"
+    refused = admin.get("/api/pair", headers={"Host": "evil.example:8766"})                  # even refusals carry the headers
+    assert refused.status_code == 403 and refused.headers.get("x-content-type-options") == "nosniff"
+
+
+def test_oversized_and_malformed_bodies_are_refused(admin):
+    json_type = {"Content-Type": "application/json"}
+    assert admin.put("/api/settings", content=b"x" * (300 * 1024), headers=json_type).status_code == 413
+    assert admin.put("/api/settings", content=b"{not json", headers=json_type).status_code == 400
+    assert admin.put("/api/settings", content=bytes([255, 254, 0]), headers=json_type).status_code == 400
+    assert admin.put("/api/templates/user", json=[1, 2]).status_code == 400
+
+
+def test_query_values_cannot_inject_into_weather_media_or_github(phone, admin):
+    code = admin.post("/api/pair/new").json()["code"]
+    phone.get(f"/pair?code={code}", follow_redirects=False)
+    assert phone.get("/api/weather?lat=abc&lon=1").status_code == 422
+    assert phone.get("/api/github?repo=-x/../../etc;rm").status_code in (400, 503)      # bad repo name (or no gh installed): never run
+    assert phone.post("/api/media/rm -rf").status_code == 400
+    assert phone.post("/api/volume").status_code == 400
+
+
+# ---------- every route, so a future route cannot silently skip authentication ----------
+PUBLIC_ON_PHONE = {"/", "/pair", "/api/pair/claim"}          # the panel entry point and the two one-time-code claims
+
+
+def _concrete(path: str) -> str:
+    return path.replace("{action_id}", "x").replace("{cmd}", "next").replace("{rid}", "p1").replace("{decision}", "allow") \
+               .replace("{session_id}", "11111111-2222-3333-4444-555555555555").replace("{device_id}", "x").replace("{id}", "x")
+
+
+def api_routes(app):
+    """Every API route an app serves, including the shared ones it includes (recent FastAPI hides those inside a wrapper)."""
+    from fastapi.routing import APIRoute
+    return [r for r in list(app.routes) + list(main.router.routes) if isinstance(r, APIRoute)]
+
+
+def test_every_phone_route_demands_a_device_token(phone):
+    checked = 0
+    for r in api_routes(main.phone):
+        if r.path in PUBLIC_ON_PHONE:
+            continue
+        for method in r.methods - {"HEAD", "OPTIONS"}:
+            resp = phone.request(method, _concrete(r.path), json={})
+            assert resp.status_code in (401, 405), (method, r.path, resp.status_code)
+            checked += 1
+    assert checked >= 10
+
+
+def test_every_websocket_demands_a_device_token(phone):
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with phone.websocket_connect("/ws") as ws:
+            ws.receive_json()
+
+
+def test_every_admin_route_refuses_other_computers():
+    outsider = TestClient(main.admin, base_url=ADMIN_HOST, client=("192.168.1.50", 50000))
+    checked = 0
+    for r in api_routes(main.admin):
+        for method in r.methods - {"HEAD", "OPTIONS"}:
+            resp = outsider.request(method, _concrete(r.path), json={})
+            assert resp.status_code == 403, (method, r.path, resp.status_code)
+            checked += 1
+    assert checked >= 25
+
+
+def test_every_admin_write_refuses_a_foreign_origin(admin):
+    for r in api_routes(main.admin):
+        for method in r.methods & {"POST", "PUT", "DELETE"}:
+            resp = admin.request(method, _concrete(r.path), json={}, headers={"Origin": "http://evil.example"})
+            assert resp.status_code == 403, (method, r.path, resp.status_code)
