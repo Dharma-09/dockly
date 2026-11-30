@@ -20,10 +20,10 @@ MAX_TABS = 40
 # What the tab title looks like for sites whose name is not simply part of the address.
 HINTS = {
     "x.com": r"(/ x$|\bon x:|^x$|\(\d+\) x$)", "twitter.com": r"(/ x$|\bon x:|twitter)",
-    "mail.google.com": r"gmail|inbox", "calendar.google.com": r"calendar", "drive.google.com": r"google drive|my drive",
-    "docs.google.com": r"google docs|docs", "meet.google.com": r"meet",
+    "mail.google.com": r"gmail", "calendar.google.com": r"google calendar", "drive.google.com": r"google drive|my drive",
+    "docs.google.com": r"google docs|google sheets|google slides", "meet.google.com": r"google meet|^meet",
     "youtube.com": r"youtube", "music.youtube.com": r"youtube music",
-    "teams.microsoft.com": r"teams", "outlook.office.com": r"outlook", "outlook.live.com": r"outlook",
+    "teams.microsoft.com": r"microsoft teams|teams", "outlook.office.com": r"outlook", "outlook.live.com": r"outlook",
     "finance.yahoo.com": r"yahoo finance|yahoo", "news.yahoo.com": r"yahoo",
     "tv.apple.com": r"apple tv", "primevideo.com": r"prime video", "netflix.com": r"netflix",
     "claude.ai": r"claude", "github.com": r"github", "web.whatsapp.com": r"whatsapp", "discord.com": r"discord",
