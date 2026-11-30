@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+**Claude Code template (new)**
+- Agents card: every running session with model, context fill and tokens used; tap one to open its window
+- Usage card: tokens in the last 5 hours / 7 days (optional budgets), read from your own transcripts
+- Approvals card: Claude's permission requests appear on the phone (Allow / Allow for this session / Deny) through Claude Code's PermissionRequest hook; if nobody answers, Claude asks in the terminal as before
+- New session card and Fork button: start or fork a background session with a chosen model, effort and permission mode (never "bypass permissions"); stop background sessions from the phone
+- Both phone powers are off by default; Settings -> Look asks before adding one hook entry to `~/.claude/settings.json` (backed up, removable)
+
+**Hardening found by the new test pass**
+- A model name starting with `-` could have been read as a command-line option; the launcher now refuses it
+- Settings backups keep the first copy; a flood of fake requests is capped
+- Every response now forbids framing and content sniffing; a test checks that every route demands a token and every admin route refuses other computers
+- No more long harmless tracebacks in the log when a phone drops off Wi-Fi
+
 - Fix: the Weather card showed "WX is not defined" (its drawing code was deleted by mistake)
 - Fix: a damaged `config.json` was silently replaced by defaults; it is now kept as `config.broken-<time>.json`
 - New: Settings -> Connect phone has a **Save & restart Dockly** button and explains that Wi-Fi is off by default

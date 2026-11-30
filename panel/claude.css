@@ -24,7 +24,7 @@
 .cc-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; }
 .cc-snip { margin-top: 4px; font-size: 12px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .cc-acts { display: flex; flex-direction: column; gap: 6px; flex: none; }
-.cc-acts button { width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.07); color: var(--text); font-size: 16px; }
+.cc-acts button { min-width: 56px; height: 32px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.07); color: var(--text); font-size: 12px; font-weight: 600; }
 .cc-acts button:active { background: rgba(255,255,255,.18); }
 
 /* usage */
@@ -50,6 +50,48 @@
 .cc-sheet-t { font-size: 14px; } .cc-sheet-b { display: flex; gap: 8px; margin-top: auto; }
 .cc-sheet-b button, .cc-form .go { flex: 1; height: 40px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.08); color: var(--text); font-weight: 600; }
 .cc-sheet-b .go, .cc-form .go { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: #fff; }
-.cc-form .go { flex: none; margin-top: auto; }
+.cc-form .go { flex: none; margin-top: auto; width: 100%; }
 .cc-toast { position: absolute; left: 14px; right: 14px; bottom: 10px; z-index: 6; padding: 8px 12px; border-radius: 10px; font-size: 12px; background: rgba(61, 220, 151, .92); color: #06251a; opacity: 0; pointer-events: none; text-align: center; }
 .cc-toast.show { opacity: 1; } .cc-toast.bad { background: rgba(255, 93, 108, .95); color: #fff; }
+
+
+/* ---------- responsive fit (panel/claude-fit.js sets cc-l1..l3 = denser, cc-narrow / cc-xnarrow = narrower) ---------- */
+.cc-head { gap: 8px; min-width: 0; } .cc-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; } .cc-sum { white-space: nowrap; flex: none; }
+.cc-row { overflow: hidden; } .cc-main { overflow: hidden; }
+.cc-row { flex: 1 1 0; max-height: none; }
+.cc-top b { flex: 0 1 auto; min-width: 0; }
+.cc-meta span { overflow: hidden; text-overflow: ellipsis; }
+/* agents: less detail when the row is short */
+.cc-l1 .cc-snip { display: none; }
+.cc-l2 .cc-snip, .cc-l2 .cc-meta { display: none; } .cc-l2 .cc-ctx { margin: 5px 0 0; height: 5px; }
+.cc-l3 .cc-snip, .cc-l3 .cc-meta, .cc-l3 .cc-ctx { display: none; } .cc-l3 .cc-row { padding: 4px 10px; }
+.cc-l2 .cc-row, .cc-l1 .cc-row { padding: 6px 10px; }
+.cc-l2 .cc-acts button, .cc-l3 .cc-acts button { min-width: 44px; width: auto; height: 28px; padding: 0 8px; font-size: 11px; } .cc-l3 .cc-acts { flex-direction: row; }
+/* narrow phones: drop the model name, then every tag, then the state word */
+.cc-narrow .cc-tag:not(.bg) { display: none; }
+.cc-xnarrow .cc-tag, .cc-xnarrow .cc-state { display: none; } .cc-xnarrow .cc-row { gap: 7px; padding-left: 8px; padding-right: 8px; }
+.cc-narrow .cc-acts button { min-width: 46px; width: auto; height: 30px; padding: 0 8px; font-size: 11.5px; }
+/* approvals */
+.cc-l1 .cc-cmd { -webkit-line-clamp: 1; } .cc-l2 .cc-cmd, .cc-l3 .cc-cmd { display: none; }
+.cc-l2 .cc-req, .cc-l3 .cc-req { padding: 6px 8px; gap: 5px; } .cc-l1 .cc-req { padding: 7px 9px; gap: 5px; }
+.cc-l1 .cc-btns button, .cc-l2 .cc-btns button, .cc-l3 .cc-btns button { height: 30px; font-size: 12.5px; }
+.cc-l3 .cc-btns button { height: 26px; font-size: 12px; } .cc-l3 .cc-req-top { font-size: 12px; }
+.cc-req-top { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-btns button { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.cc-narrow .cc-btns button { font-size: 12px; }
+/* usage */
+.cc-l1 .cc-u .cc-meta { display: none; } .cc-l2 .cc-u .cc-meta, .cc-l2 .cc-u .cc-ctx { display: none; } .cc-l3 .cc-u .cc-meta, .cc-l3 .cc-u .cc-ctx { display: none; }
+.cc-l3 .cc-u-top b { font-size: 15px; } .cc-l2 .cc-u-top b { font-size: 17px; }
+.cc-u-top span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-narrow .cc-u-top { font-size: 12px; }
+.cc-short .cc-sum, .cc-xnarrow .cc-sum { display: none; }
+.cc-short { padding: 9px 12px; } .cc-short .cc-head { margin-bottom: 5px; }
+@media (max-height: 460px) { .cc { padding: 9px 12px; } .cc-title { font-size: 13.5px; } }
+/* second pass: buttons never stack past the row, short labels on tiny cards */
+.cc-l1 .cc-acts, .cc-l2 .cc-acts, .cc-l3 .cc-acts { flex-direction: row; gap: 5px; }
+.cc-req-top { flex: none; line-height: 1.3; }
+.cc-btns button[data-d=always] { flex: 1.8; }
+.cc-xnarrow .cc-btns button { font-size: 0; }
+.cc-xnarrow .cc-btns button::after { font-size: 16px; font-weight: 700; }
+.cc-xnarrow .cc-btns button[data-d=allow]::after { content: "✓"; } .cc-xnarrow .cc-btns button[data-d=always]::after { content: "✓✓"; font-size: 15px; } .cc-xnarrow .cc-btns button[data-d=deny]::after { content: "✕"; }
+.cc-xnarrow .cc-req-top .cc-tag { display: none; }

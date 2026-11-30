@@ -44,6 +44,7 @@ def home(tmp_path, monkeypatch):
 
 
 def test_usage_counts_each_reply_once(home):
+    claude_control.refresh(0, wait=True)
     row = claude_control.sessions()[0]
     assert row["id"] == SID and row["name"] == "demo" and row["state"] == "working" and row["kind"] == "terminal"
     assert row["model"] == "claude-sonnet-5-5"
@@ -60,6 +61,8 @@ def test_big_context_means_the_1m_window():
 
 
 def test_a_waiting_request_marks_the_session_as_needing_you(home):
+    claude_control.refresh(0, wait=True)
+
     async def go():
         item = claude_control.add_pending(SID, "Bash", {"command": "rm -rf build"}, str(home), [{"type": "addRules"}])
         try:
@@ -86,6 +89,23 @@ def test_installing_the_hook_keeps_your_other_hooks_and_is_reversible(home):
     assert claude_control.hook_installed()
     assert claude_control.remove_hook() and not claude_control.hook_installed()
     assert json.loads((home / "settings.json").read_text(encoding="utf-8")) == original
+
+
+def test_the_first_backup_of_settings_survives_a_reinstall(home):
+    (home / "settings.json").write_text(json.dumps({"model": "sonnet"}), encoding="utf-8")
+    claude_control.install_hook()
+    first = (home / "settings.json.dockly-backup").read_text(encoding="utf-8")
+    claude_control.remove_hook()
+    claude_control.install_hook()
+    assert json.loads(first) == {"model": "sonnet"}
+    assert json.loads((home / "settings.json.dockly-backup").read_text(encoding="utf-8")) == {"model": "sonnet"}
+
+
+def test_a_flood_of_requests_is_capped():
+    claude_control.pending.clear()
+    items = [claude_control.add_pending("s", "Bash", {"command": str(i)}, "") for i in range(claude_control.MAX_PENDING + 5)]
+    assert items.count(None) == 5 and len(claude_control.pending) == claude_control.MAX_PENDING
+    claude_control.pending.clear()
 
 
 def test_a_broken_settings_file_is_never_overwritten(home):

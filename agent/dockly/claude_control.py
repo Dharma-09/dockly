@@ -33,7 +33,7 @@ HOOK_TIMEOUT = 135                                       # seconds Claude Code w
 MODELS = ["opus", "sonnet", "haiku", "opusplan"]         # aliases the launcher offers (any full model name also works)
 EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 PERMISSION_MODES = ["manual", "acceptEdits", "plan"]     # what a phone may start sessions with: never "bypass" / "auto"
-_MODEL_RE = re.compile(r"^[A-Za-z0-9._\-\[\]]{1,60}$")
+_MODEL_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._\-\[\]]{0,59}$")
 _ID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -50,7 +50,6 @@ def claude_cli() -> str | None:
 # ---------------------------------------------------------------------------------------------------------------------
 WEEK = 7 * 24 * 3600
 FIVE_H = 5 * 3600
-_lock = threading.Lock()
 _files: dict[Path, dict] = {}          # transcript -> {pos, model, ctx, msgs{id: (ts, tokens, out)}}
 _index = {"t": 0.0, "paths": {}}        # session id -> transcript path
 _scan = {"t": 0.0, "running": False}
@@ -100,12 +99,22 @@ def _read_new(path: Path, st: dict) -> None:
             st["ctx"] = fresh + int(u.get("cache_read_input_tokens") or 0)
 
 
-def refresh(max_age: float = 4.0) -> None:
-    """Bring the usage numbers up to date (cheap after the first call)."""
+def refresh(max_age: float = 4.0, wait: bool = False) -> None:
+    """Bring the usage numbers up to date. The very first scan reads up to a week of transcripts, so it runs in the
+    background (the cards say "counting..." meanwhile) instead of holding up the live stream; later calls are cheap."""
     now = time.time()
     if now - _scan["t"] < max_age or _scan["running"]:
         return
+    if _scan["t"] == 0.0 and not wait:
+        _scan["running"] = True
+        threading.Thread(target=lambda: _do_refresh(), name="dockly-claude-scan", daemon=True).start()
+        return
     _scan["running"] = True
+    _do_refresh()
+
+
+def _do_refresh() -> None:
+    now = time.time()
     try:
         root = claude_home() / "projects"
         paths = {}
@@ -115,11 +124,10 @@ def refresh(max_age: float = 4.0) -> None:
                     paths[p.stem] = p
             except OSError:
                 pass
-        with _lock:
-            _index["paths"] = paths
-            for p in paths.values():
-                st = _files.setdefault(p, {"pos": 0, "model": "", "ctx": 0, "msgs": {}})
-                _read_new(p, st)
+        _index["paths"] = paths
+        for p in list(paths.values()):            # the only writer; readers copy with list(...) (atomic), so nothing waits on a long scan
+            st = _files.setdefault(p, {"pos": 0, "model": "", "ctx": 0, "msgs": {}})
+            _read_new(p, st)
         _scan["t"] = time.time()
     finally:
         _scan["running"] = False
@@ -130,13 +138,12 @@ def _window(seconds: float) -> dict:
     cut = time.time() - seconds
     total = out = 0
     oldest = None
-    with _lock:
-        for st in _files.values():
-            for ts, tok, o in st["msgs"].values():
-                if ts >= cut:
-                    total += tok
-                    out += o
-                    oldest = ts if oldest is None else min(oldest, ts)
+    for st in list(_files.values()):
+        for ts, tok, o in list(st["msgs"].values()):
+            if ts >= cut:
+                total += tok
+                out += o
+                oldest = ts if oldest is None else min(oldest, ts)
     return {"tokens": total, "output": out, "resets_in": int(oldest + seconds - time.time()) if oldest else 0}
 
 
@@ -196,7 +203,7 @@ def sessions(pending_by_session: dict | None = None) -> list[dict]:
         model = (st or {}).get("model", "")
         ctx = (st or {}).get("ctx", 0)
         win = context_window(model, ctx)
-        total = sum(t for _ts_, t, _o in (st or {"msgs": {}})["msgs"].values())
+        total = sum(t for _ts_, t, _o in list((st or {"msgs": {}})["msgs"].values()))
         status = d.get("status") or "idle"
         state = "needs" if sid in pending_by_session else "working" if status == "busy" else "idle"
         if state == "idle" and snippet.get("state") == "done":
@@ -215,7 +222,7 @@ def sessions(pending_by_session: dict | None = None) -> list[dict]:
 
 def usage() -> dict:
     refresh()
-    return {"five_hour": _window(FIVE_H), "week": _window(WEEK)}
+    return {"five_hour": _window(FIVE_H), "week": _window(WEEK), "counting": _scan["t"] == 0.0}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -340,7 +347,12 @@ def summarize(tool: str, tool_input: dict) -> str:
     return " ".join(json.dumps(ti, ensure_ascii=False).split())[:240]
 
 
-def add_pending(session: str, tool: str, tool_input: dict, cwd: str, suggestions=None) -> dict:
+MAX_PENDING = 20
+
+
+def add_pending(session: str, tool: str, tool_input: dict, cwd: str, suggestions=None) -> dict | None:
+    if len([i for i in pending.values() if not i["decision"]]) >= MAX_PENDING:
+        return None
     _seq["n"] += 1
     rid = f"p{_seq['n']}"
     item = {"id": rid, "session": session, "tool": str(tool)[:60], "summary": summarize(tool, tool_input), "cwd": cwd or "",
@@ -422,8 +434,11 @@ def install_hook() -> None:
         raise LaunchError(f"could not read {p.name}: {e}")
     if not isinstance(data, dict):
         raise LaunchError("settings.json is not a JSON object")
-    if p.exists():
-        shutil.copy2(p, p.with_name(f"{p.name}.dockly-backup"))
+    if p.exists() and not hook_installed():                  # a second install must not overwrite the original backup
+        backup = p.with_name(f"{p.name}.dockly-backup")
+        if backup.exists():
+            backup = p.with_name(f"{p.name}.dockly-backup-{time.strftime('%Y%m%d-%H%M%S')}")
+        shutil.copy2(p, backup)
     hooks = data.setdefault("hooks", {})
     entries = [e for e in (hooks.get("PermissionRequest") or []) if not (isinstance(e, dict) and _is_ours(e))]
     entries.append({"hooks": [{"type": "command", "command": hook_command(), "timeout": HOOK_TIMEOUT}]})
