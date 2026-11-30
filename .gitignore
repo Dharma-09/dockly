@@ -24,3 +24,4 @@ agent/dockly.log
 
 # personal to-do / idea list
 idea.md
+agent/action-log.jsonl

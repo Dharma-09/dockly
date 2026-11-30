@@ -161,7 +161,7 @@ def admin():
 def paired(phone, admin, monkeypatch):
     main.claim_limiter.hits.clear()
     code = admin.post("/api/pair/new").json()["code"]
-    assert phone.get(f"/pair?code={code}", follow_redirects=False).status_code == 200
+    assert phone.post("/api/pair/claim", json={"code": code}).status_code == 200
     main.cc_limiter.hits.clear()
     yield phone
     main.cfg.data["claude"].update(approve=False, launch=False)
