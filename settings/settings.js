@@ -342,24 +342,55 @@
   }
 
   // ---------- templates ----------
-  function miniHtml(pre) {
+  const tplPage = {};   // which page of each template is shown in its preview
+  function miniHtml(pre, pi) {
     const { cols, rows } = cfg.grid;
-    return pre.pages[0].widgets.map((w) => {
+    return (pre.pages[pi] || pre.pages[0]).widgets.map((w) => {
       const a = w.type === "button" ? pre.actions[w.opts.action] : null;
       const icon = a ? a.icon : (W[w.type] || {}).icon || "";
-      const inner = a ? window.DOCKLY_ICON(icon) : esc(icon);
+      const big = !a && w.w * w.h >= 6;     // a large card gets its name written on it
+      const inner = a ? window.DOCKLY_ICON(icon) : (big ? `<span class="mi">${esc(icon)}</span><em>${esc(((W[w.type] || {}).title || w.type).replace(/ \(.*\)/, ""))}</em>` : esc(icon));
       return `<b style="--h:${w.type === "button" ? hueOf(w.opts.action) : hueOf(w.type)};left:${(w.x / cols) * 100}%;top:${(w.y / rows) * 100}%;width:calc(${(w.w / cols) * 100}% - 3px);height:calc(${(w.h / rows) * 100}% - 3px);margin:1.5px">${inner}</b>`;
     }).join("");
   }
+  // "What's inside": the cards (clock, weather...) and how many buttons, in plain words
+  function insideChips(pre) {
+    const names = [], seen = new Set(); let buttons = 0;
+    for (const pg of pre.pages) for (const w of pg.widgets) {
+      if (w.type === "button") { buttons++; continue; }
+      if (seen.has(w.type)) continue; seen.add(w.type);
+      names.push(((W[w.type] || {}).title || w.type).replace(/ \(.*\)/, ""));
+    }
+    return names.slice(0, 5).map((n) => `<i>${esc(n)}</i>`).join("") + (names.length > 5 ? `<i>+${names.length - 5} more</i>` : "") + (buttons ? `<i class="btnchip">${buttons} buttons</i>` : "");
+  }
   function renderTemplates() {
-    $("#tplGrid").innerHTML = PRESETS.map((p) => `
-      <div class="tpl" style="--h:${p.hue}">
-        <div class="mini">${miniHtml(p)}</div>
-        <h3>${esc(p.icon)} ${esc(p.name)}</h3><p>${esc(p.desc)}</p>
-        <div class="row"><button data-add="${p.key}" class="primary">Add</button><button data-replace="${p.key}">Replace</button></div>
-      </div>`).join("");
+    $("#tplGrid").innerHTML = PRESETS.map((p) => {
+      const pi = Math.min(tplPage[p.key] || 0, p.pages.length - 1), n = p.pages.length;
+      return `
+      <div class="tpl" style="--h:${p.hue}" data-key="${p.key}">
+        <div class="mini">${miniHtml(p, pi)}</div>
+        <div class="tpl-dots">${n > 1 ? p.pages.map((pg, i) => `<button data-page="${i}" class="${i === pi ? "on" : ""}" title="${esc(pg.name)}">${esc(pg.name)}</button>`).join("") : `<span class="muted small">1 page</span>`}</div>
+        <h3>${esc(p.icon)} ${esc(p.name)} ${p._mine ? '<span class="tpl-mine" title="Saved from your own edits">✎ your version</span>' : ""}</h3>
+        <p>${esc(p.desc)}</p>
+        <div class="tpl-in">${insideChips(p)}</div>
+        <div class="row"><button data-add="${p.key}" class="primary" title="Keeps your current pages and adds this one">＋ Add to my pages</button><button data-replace="${p.key}" title="Replaces ALL your pages and buttons with this template">Replace all</button></div>
+        ${p._mine ? `<button class="tpl-reset ghost" data-reset="${p.key}">↺ Back to the original</button>` : ""}
+      </div>`;
+    }).join("");
     $$("#tplGrid [data-add]").forEach((b) => b.onclick = () => applyPreset(b.dataset.add, false));
     $$("#tplGrid [data-replace]").forEach((b) => b.onclick = () => applyPreset(b.dataset.replace, true));
+    $$("#tplGrid .tpl-dots [data-page]").forEach((b) => b.onclick = () => { tplPage[b.closest(".tpl").dataset.key] = +b.dataset.page; renderTemplates(); });
+    $$("#tplGrid [data-reset]").forEach((b) => b.onclick = () => resetTemplate(b.dataset.reset));
+  }
+  async function resetTemplate(key) {
+    const orig = BUILTIN.find((p) => p.key === key), cur = PRESETS.find((p) => p.key === key);
+    if (!orig || !cur || !confirm(`Go back to the original ${cur.name} template? Your saved edits to it are forgotten (your current pages stay as they are).`)) return;
+    try {
+      const mine = await (await fetch("/api/templates/user")).json(); delete mine[key];
+      await fetch("/api/templates/user", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(mine) });
+    } catch {}
+    Object.assign(cur, JSON.parse(JSON.stringify(orig)), { _mine: false });
+    renderTemplates(); toast(`${cur.name} is back to the original`);
   }
   // ---------- your own template defaults ----------
   // Pages that came from a template (same page name) are remembered whenever you Save, and the Templates gallery then
@@ -373,6 +404,7 @@
         const byName = new Map(m.pages.map((pg) => [pg.name, pg]));
         p.pages = p.pages.map((pg) => (byName.has(pg.name) ? { name: pg.name, widgets: byName.get(pg.name).widgets } : pg));
         Object.assign(p.actions, m.actions || {});
+        p._mine = true;
       }
     } catch {}
   }
