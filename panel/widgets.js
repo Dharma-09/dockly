@@ -755,26 +755,32 @@
     mount(el, o, ctx) {
       el.classList.add("np", "mc", "idle", "paused");
       el.dataset.player = "1";
-      el.innerHTML = `<div class="mc-in">
+      el.innerHTML = `<div class="mc-in"><div class="mc-main">
         <div class="mc-top"><div class="np-art">♪</div>
           <div class="np-main"><div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
             <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div></div></div>
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
         <div class="mc-ctl">${controls('<button data-c="shuffle" class="sm" aria-label="Shuffle">' + IC.shuffle + "</button>")}
-          <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button></div>
-        <div class="mc-vol"><button class="mute" aria-label="Mute">${IC.volHigh}</button><input type="range" min="0" max="100" value="50" aria-label="Volume" data-noswipe /><span class="pct">50</span></div>
+          <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button></div></div>
+        <div class="mc-vol"><span class="pct">50</span><div class="vtrack" data-noswipe role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div>
       </div>`;
       const q = (s) => el.querySelector(s);
       const p = bindPlayer(el, ctx, ".mc-ctl");
       el._player = p;
-      // volume: drag the slider (sent ~10x/s), tap the speaker to mute
-      const slider = q(".mc-vol input"), pct = q(".mc-vol .pct");
-      let dragging = false, lastSend = 0, hold = null;
-      slider.addEventListener("input", () => {
-        dragging = true; pct.textContent = slider.value; slider.style.setProperty("--fill", slider.value + "%");
-        const t = performance.now(); if (t - lastSend > 90) { lastSend = t; ctx.volume({ level: +slider.value }); }
-        clearTimeout(hold); hold = setTimeout(() => { dragging = false; ctx.volume({ level: +slider.value }); }, 350);
-      });
+      // volume: a VERTICAL slider - drag (or tap) up = louder, down = quieter (sent ~10x/s); tap the speaker to mute
+      const vt = q(".mc-vol .vtrack"), pct = q(".mc-vol .pct");
+      let dragging = false, active = false, lastSend = 0, hold = null, level = 50;
+      const slider = { get value() { return level; }, set value(v) { level = Math.round(+v); vt.style.setProperty("--fill", level + "%"); }, style: vt.style };
+      const fromY = (e) => { const r = vt.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(100, (1 - (e.clientY - r.top) / r.height) * 100))); };
+      const move = (e, final) => {
+        slider.value = fromY(e); pct.textContent = level; dragging = true;
+        const t = performance.now(); if (final || t - lastSend > 90) { lastSend = t; ctx.volume({ level }); }
+        clearTimeout(hold); hold = setTimeout(() => { dragging = false; }, 450);
+      };
+      vt.addEventListener("pointerdown", (e) => { active = true; try { vt.setPointerCapture(e.pointerId); } catch {} move(e); });
+      vt.addEventListener("pointermove", (e) => { if (active) move(e); });
+      vt.addEventListener("pointerup", (e) => { if (!active) return; active = false; move(e, true); });
+      vt.addEventListener("pointercancel", () => { active = false; });
       q(".mute").addEventListener("click", (e) => {
         if (navigator.vibrate) navigator.vibrate(10);
         const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");

@@ -71,7 +71,7 @@ body[data-card="outline"] .card { background: rgba(0, 0, 0, .18); border: 1.5px 
   filter: drop-shadow(0 0 5px var(--ring, var(--accent))); }
 .ring .num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: clamp(15px, calc(var(--vh, 1vh) * 4.6), 30px); font-weight: 750; font-variant-numeric: tabular-nums; }
-.ring .num small { font-size: .5em; color: var(--muted); margin-left: 1px; font-weight: 600; }
+.ring .num small { font-size: max(.5em, 10px); color: var(--muted); margin-left: 1px; font-weight: 600; }
 .gauge-info { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: center; }
 .gauge-info canvas { flex: 1; min-height: 18px; margin-top: 8px; }
 
@@ -204,7 +204,7 @@ body.portrait .weather .wx-art { width: 86%; right: -16%; }
 .cal .cal-nav { display: flex; gap: 4px; flex: none; }
 .cal .cal-nav button { width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .1); color: var(--text); font-size: 20px; line-height: 1; padding: 0 0 2px; cursor: pointer; }
 .cal .cal-nav button:active { transform: scale(.9); background: rgba(255, 255, 255, .2); }
-.cal .cal-dow, .cal .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.cal .cal-dow, .cal .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
 .cal .cal-dow { margin-top: 6px; padding-bottom: 3px; border-bottom: 1px solid rgba(255, 255, 255, .1); font-size: clamp(9px, calc(var(--vh, 1vh) * 2.8), 14px); font-weight: 600; color: var(--muted); }
 .cal .cal-grid { flex: 1; min-height: 0; }
 .cal .cal-grid span { display: flex; align-items: center; justify-content: center; font-size: clamp(11px, calc(var(--vh, 1vh) * 3.7), 20px); font-variant-numeric: tabular-nums; }
@@ -304,7 +304,8 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 
 /* ---------- media control (all-in-one) ---------- */
 .mc { padding: 0; }
-.mc .mc-in { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; padding: 10px 14px 9px; }
+.mc .mc-in { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 10px 14px 9px; }
+.mc .mc-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
 .mc .mc-top { display: flex; align-items: center; gap: 12px; min-height: 0; flex: 1; }
 .mc .np-art { height: 100%; max-height: 84px; }
 .mc .mc-ctl { display: flex; align-items: center; justify-content: center; gap: 18px; }
@@ -318,8 +319,15 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 .mc .mc-ctl .pp { width: 42px; height: 42px; border-radius: 50%; background: #fff; color: #000; } .mc .mc-ctl .pp svg { fill: #000; width: 22px; height: 22px; }
 .mc .mc-ctl .i-pause { display: block; } .mc .mc-ctl .i-play { display: none; }
 .mc.paused .mc-ctl .i-pause { display: none; } .mc.paused .mc-ctl .i-play { display: block; }
-.mc .mc-vol { padding-top: 1px; } .mc .mc-vol .mute { color: var(--text); }
-@media (max-height: 440px) and (orientation: landscape) { .mc .mc-in { padding: 6px 10px 5px; gap: 2px; } .mc .mc-ctl button { height: 26px; } .mc .mc-ctl .pp { width: 34px; height: 34px; } .mc .np-art { max-height: 56px; } .mc .mc-vol .mute { height: 22px; } .mc input[type=range] { height: 20px; } }
+/* vertical volume: a tall pill on the right, drag up / down */
+.mc .mc-vol { flex: none; width: 46px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.mc .mc-vol .vtrack { position: relative; flex: 1; min-height: 56px; width: 34px; border-radius: 17px; overflow: hidden; background: rgba(255, 255, 255, .13); touch-action: none; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+.mc .mc-vol .vtrack i { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fill, 50%); background: linear-gradient(180deg, var(--accent), rgba(var(--accent-rgb), .55)); border-radius: 0 0 17px 17px; transition: height .12s linear; }
+.mc .mc-vol .vtrack i::after { content: ""; position: absolute; left: 7px; right: 7px; top: 0; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .9); }
+.mc .mc-vol .pct { width: auto; text-align: center; font-size: 12px; font-weight: 700; color: var(--text); }
+.mc .mc-vol .mute { color: var(--text); }
+.mc.vmuted .mc-vol .vtrack i { background: rgba(255, 93, 108, .55); }
+@media (max-height: 440px) and (orientation: landscape) { .mc .mc-in { padding: 6px 10px 5px; gap: 8px; } .mc .mc-main { gap: 2px; } .mc .mc-vol { width: 38px; gap: 3px; } .mc .mc-vol .vtrack { width: 28px; min-height: 40px; border-radius: 14px; } .mc .mc-vol .vtrack i { border-radius: 0 0 14px 14px; } .mc .mc-vol .pct { font-size: 10.5px; } .mc .mc-ctl button { height: 26px; } .mc .mc-ctl .pp { width: 34px; height: 34px; } .mc .np-art { max-height: 56px; } .mc .mc-vol .mute { height: 22px; } .mc input[type=range] { height: 20px; } }
 
 /* ---------- now playing widget ---------- */
 .np { padding: 0; }
@@ -361,12 +369,10 @@ body.portrait .island { top: max(8px, env(safe-area-inset-top)); }
 /* ---------- notch / home-indicator safe areas (iPhone landscape: notch on the side) ---------- */
 /* Edge to edge: outer margin is small, and the notch / home-indicator insets are only partly kept
    (cards have their own inner padding, so text still clears the notch). */
-.grid { padding-top: max(5px, calc(env(safe-area-inset-top) - 16px)); padding-bottom: max(5px, calc(env(safe-area-inset-bottom) - 14px));
-  padding-left: max(6px, calc(env(safe-area-inset-left) - 44px)); padding-right: max(6px, calc(env(safe-area-inset-right) - 44px)); }
-/* The cards now reach almost to the screen edge (no wasted strip beside the notch); only the cards that touch an edge
-   push their own contents in far enough to stay clear of the notch / Dynamic Island / rounded corner. */
-body:not(.portrait) .card.edge-l { padding-left: max(14px, calc(env(safe-area-inset-left) - 20px)); }
-body:not(.portrait) .card.edge-r { padding-right: max(14px, calc(env(safe-area-inset-right) - 20px)); }
+/* Keep every card fully on the screen: at least 10px from each edge (a phone's rounded corners would clip a card closer than
+   that), and clear of the notch / Dynamic Island / home bar. The cards' own padding covers the last few pixels. */
+.grid { padding-top: max(10px, calc(env(safe-area-inset-top) - 6px)); padding-bottom: max(10px, calc(env(safe-area-inset-bottom) - 8px));
+  padding-left: max(10px, calc(env(safe-area-inset-left) - 6px)); padding-right: max(10px, calc(env(safe-area-inset-right) - 6px)); }
 .pager { bottom: max(12px, calc(env(safe-area-inset-bottom) + 4px)); }
 .status { top: max(8px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
 
@@ -576,5 +582,5 @@ body.demo .status, body.demo .island { display: none !important; }   /* ?demo=1 
 .sm-stat { display: flex; justify-content: space-between; font-size: 13px; } .sm-stat b { font-weight: 700; }
 .sm-procs { flex: 1; min-height: 0; margin-top: 0; font-size: 13.5px; cursor: pointer; }
 .sm-procs div { padding: 5px 8px; margin-bottom: 3px; }
-@media (max-height: 460px) { .sm { padding: 7px 9px; gap: 6px; } .sm-tabs button { padding: 3px 2px; font-size: 11px; border-radius: 9px; } .sm-body { gap: 10px; } .sm-procs { font-size: 11px; } .sm-procs div { padding: 2px 6px; margin-bottom: 1px; } .sm-sub { font-size: 10.5px; } .sm-stat { font-size: 11px; } .sm-core b { font-size: 7.5px; } }
+@media (max-height: 460px) { .sm { padding: 7px 9px; gap: 6px; } .sm-tabs button { padding: 3px 2px; font-size: 11px; border-radius: 9px; } .sm-body { gap: 10px; } .sm-procs { font-size: 11px; } .sm-procs div { padding: 2px 6px; margin-bottom: 1px; } .sm-sub { font-size: 10.5px; } .sm-stat { font-size: 11px; } .sm-core b { font-size: 9px; } }
 body.portrait .sm-body { grid-template-columns: 1fr; } body.portrait .sm-left { flex-direction: row; } body.portrait .sm-ring .ring { max-height: 96px; }

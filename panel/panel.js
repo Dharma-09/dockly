@@ -43,6 +43,7 @@
   window.DOCKLY_AUTH = authHeaders;   // widgets that call the agent (weather) use it
 
   let layout = null, page = Math.max(0, parseInt(params.get("page"), 10) || 0), mounted = [], cleanups = [], ws = null;   // ?page=2 opens that page
+  const FULL_ROW = new Set(["calendar", "claude", "github", "sysmon", "pnl", "reminder", "nowplaying", "mediacontrol"]);   // portrait: these always take the whole row
   const states = {}; // per-widget state that survives re-renders (e.g. a running timer)
 
   // ---------- theme ----------
@@ -163,8 +164,8 @@
       el.className = "card";
       el.style.setProperty("--i", i);
       if (portrait) { // buttons stay 1 column, normal cards take half the width, wide ones the full width
-        el.style.gridColumn = `span ${w.w <= 2 ? 1 : w.w <= 6 ? 2 : 4}`;
-        el.style.gridRow = `span ${Math.max(1, Math.ceil(w.h / 2))}`;
+        el.style.gridColumn = `span ${w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type)) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
+        el.style.gridRow = `span ${FULL_ROW.has(w.type) && w.h >= 4 ? 3 : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
       } else {
         el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
         el.style.gridRow = `${w.y + 1} / span ${w.h}`;
