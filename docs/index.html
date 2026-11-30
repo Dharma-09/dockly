@@ -22,7 +22,7 @@
   <button class="menu-btn" aria-label="Menu">☰</button>
   <nav>
     <a href="#quickstart">Download</a><a href="#pairing">Pair a phone</a><a href="#templates">Templates</a>
-    <a href="#deck">Control Deck</a><a href="#security">Security</a>
+    <a href="#deck">Control Deck</a>
     <a href="https://github.com/Dharma-09/dockly" rel="noopener">GitHub ↗</a>
   </nav>
 </div></header>
@@ -63,8 +63,8 @@
     <aside class="toc">
       <b>On this page</b>
       <a href="#what">What is Dockly</a><a href="#quickstart">Download &amp; install</a><a href="#pairing">Pair your phone</a>
-      <a href="#templates">Templates</a><a href="#widgets">Widgets</a><a href="#deck">Control Deck</a><a href="#music">Music &amp; volume</a>
-      <a href="#customize">Customize</a><a href="#security">Security</a><a href="#stars">Star history</a>
+      <a href="#templates">Templates</a><a href="#widgets">Widgets</a><a href="#deck">Control Deck</a>
+      <a href="#customize">Customize</a><a href="#stars">Star history</a>
     </aside>
 
     <div>
@@ -192,17 +192,7 @@
         <p class="muted small" style="margin-top:12px">Holding a volume button keeps stepping. 37 built-in logos (YouTube, Spotify, VS Code, Gmail, Notion and more) are included, and you can use any emoji.</p>
       </section>
 
-      <!-- ======================= MUSIC ======================= -->
-      <section id="music">
-        <div class="eyebrow">Media</div>
-        <h2>Music, volume and gestures</h2>
-        <div class="grid g3">
-          <div class="card"><h3>What's Playing</h3><p>Reads the Windows media session, so it works with Spotify, YouTube in the browser, VLC, Apple Music and more. Tap or drag the progress bar to fast-forward. If a player has no previous/next (a single YouTube video), the buttons become <b>−15 s / +15 s</b>.</p></div>
-          <div class="card"><h3>The dynamic island</h3><p>A small pill at the top of the phone shows the current song with a play button. Tap to expand: progress, controls and volume. It hides itself on pages that already have a What's Playing card, and shrinks when idle.</p></div>
-          <div class="card"><h3>Three-finger mute</h3><p>Touch the screen with <b>three fingers</b> anywhere to mute or unmute the PC, with a shock-wave animation. Never presses a button underneath.</p></div>
-        </div>
-        <div class="note ok"><b>Responsive on purpose:</b> the agent checks the player four times a second and pushes changes straight away, so play/pause and skips show up on the phone in a fraction of a second.</div>
-      </section>
+      
 
       <!-- ======================= CUSTOMIZE ======================= -->
       <section id="customize">
@@ -215,19 +205,7 @@
         </div>
         </section>
 
-      <!-- ======================= SECURITY ======================= -->
-      <section id="security">
-        <div class="eyebrow">Trust</div>
-        <h2>Security</h2>
-        <p class="lead">Dockly can press keys and run commands on your PC, so it is built to be strict about who can ask.</p>
-        <div class="grid g2">
-          <div class="card"><h3>Two doors</h3><p>The phone port only serves the panel and the token-protected API. The settings editor lives on a <b>separate port that only accepts this PC</b>, with Host, Origin and cross-site checks, so a website you visit cannot rewrite your actions.</p></div>
-          <div class="card"><h3>One-time pairing</h3><p>A QR or code works once and expires in 10 minutes. The phone then gets its own device key, stored only as a <b>hash</b> on the PC. Remove one phone, or sign all out, any time.</p></div>
-          <div class="card"><h3>Commands never reach the phone</h3><p>The phone sends an action ID. Commands, paths and keys stay on the PC. Settings are validated and everything shown on screen is escaped.</p></div>
-          <div class="card"><h3>Rate limits and cookies</h3><p>Actions, pairing attempts and media commands are rate limited. Cookie-authenticated writes must be same-origin, which blocks cross-site tricks.</p></div>
-        </div>
-        <div class="note warn"><b>Plain HTTP on your LAN.</b> Dockly serves over HTTP on your local network, so only pair on networks you trust. Over <b>Tailscale</b> the traffic is end-to-end encrypted by Tailscale itself, which makes it the safest way to connect.</div>
-      </section>
+      
 
       
 
