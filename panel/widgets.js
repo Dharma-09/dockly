@@ -941,7 +941,7 @@
   // The list is set per card in Settings ("Name | link", one per line). The phone only sends the link; the PC opens it, and only
   // allow-listed Spotify / YouTube playlist links are ever opened (see /api/playlist).
   const PL_FIELD = { key: "playlists", label: "Playlists (one per line: Name | Spotify or YouTube link)", type: "lines" };
-  function playlistUi(el, o) {
+  function playlistUi(el, o, inlineHost) {
     const items = (Array.isArray(o.playlists) ? o.playlists : []).map((line) => {
       const s = String(line), i = s.lastIndexOf("|"), url = (i >= 0 ? s.slice(i + 1) : s).trim();
       if (!/^(https:\/\/|spotify:)/.test(url)) return null;
@@ -950,30 +950,37 @@
     }).filter(Boolean).slice(0, 30);
     if (!items.length) return;
     el.classList.add("has-pl");
-    const btn = document.createElement("button");
-    btn.className = "pl-btn"; btn.setAttribute("aria-label", "Playlists"); btn.dataset.noswipe = "";
-    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M19 9v8.5a2.5 2.5 0 1 1-1.4-2.2V9z" fill="currentColor" stroke="none"/></svg>';
-    const sheet = document.createElement("div");
-    sheet.className = "pl-sheet"; sheet.hidden = true; sheet.dataset.noswipe = "";
-    sheet.innerHTML = `<div class="pl-head"><b>Playlists</b><span class="pl-msg"></span><button class="pl-x" aria-label="Close">✕</button></div>
-      <div class="pl-list">${items.map((p, i) => `<button class="pl-row ${p.svc}" data-i="${i}"><i></i><span>${esc(p.name)}</span><em>${p.svc === "spotify" ? "Spotify" : "YouTube"}</em></button>`).join("")}</div>`;
-    el.appendChild(btn); el.appendChild(sheet);
-    const msg = sheet.querySelector(".pl-msg");
-    const set = (open) => { sheet.hidden = !open; msg.textContent = ""; };
-    btn.addEventListener("click", (e) => { e.stopPropagation(); if (navigator.vibrate) navigator.vibrate(8); set(sheet.hidden); });
-    sheet.querySelector(".pl-x").addEventListener("click", (e) => { e.stopPropagation(); set(false); });
-    sheet.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const row = e.target.closest(".pl-row"); if (!row) return;
+    const rows = items.map((p, i) => `<button class="pl-row ${p.svc}" data-i="${i}"><i></i><span>${esc(p.name)}</span><em>${p.svc === "spotify" ? "Spotify" : "YouTube"}</em></button>`).join("");
+    // tap a playlist: the PC opens it (the same handler serves the sheet and the inline list)
+    const play = async (row, msg, done) => {
       const p = items[+row.dataset.i]; if (navigator.vibrate) navigator.vibrate(12);
       row.classList.add("busy"); msg.textContent = "";
       try {
         const r = await fetch("/api/playlist", { method: "POST", headers: { "Content-Type": "application/json", ...((window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {}) }, body: JSON.stringify({ url: p.url }) });
         if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch {} throw new Error(m || r.status); }
-        set(false);
+        if (done) done();
       } catch (err) { msg.textContent = String(err.message || err).slice(0, 60); }
       row.classList.remove("busy");
-    });
+    };
+    if (inlineHost) {        // the big card: a scrollable list always on screen, on the opposite side from the volume bar
+      const box = document.createElement("div");
+      box.className = "mc-pl"; box.dataset.noswipe = "";
+      box.innerHTML = `<div class="pl-head"><b>Playlists</b><span class="pl-msg"></span></div><div class="pl-list">${rows}</div>`;
+      inlineHost.appendChild(box);
+      box.addEventListener("click", (e) => { const row = e.target.closest(".pl-row"); if (row) { e.stopPropagation(); play(row, box.querySelector(".pl-msg")); } });
+    }
+    const btn = document.createElement("button");
+    btn.className = "pl-btn"; btn.setAttribute("aria-label", "Playlists"); btn.dataset.noswipe = "";
+    btn.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M19 9v8.5a2.5 2.5 0 1 1-1.4-2.2V9z" fill="currentColor" stroke="none"/></svg>';
+    const sheet = document.createElement("div");
+    sheet.className = "pl-sheet"; sheet.hidden = true; sheet.dataset.noswipe = "";
+    sheet.innerHTML = `<div class="pl-head"><b>Playlists</b><span class="pl-msg"></span><button class="pl-x" aria-label="Close">✕</button></div><div class="pl-list">${rows}</div>`;
+    el.appendChild(btn); el.appendChild(sheet);
+    const msg = sheet.querySelector(".pl-msg");
+    const set = (open) => { sheet.hidden = !open; msg.textContent = ""; };
+    btn.addEventListener("click", (e) => { e.stopPropagation(); if (navigator.vibrate) navigator.vibrate(8); set(sheet.hidden); });
+    sheet.querySelector(".pl-x").addEventListener("click", (e) => { e.stopPropagation(); set(false); });
+    sheet.addEventListener("click", (e) => { e.stopPropagation(); const row = e.target.closest(".pl-row"); if (row) play(row, msg, () => set(false)); });
   }
 
   // ----- What's Playing: the compact card (title, progress, every control, mute) -----
@@ -1012,18 +1019,17 @@
     mount(el, o, ctx) {
       el.classList.add("np", "mc", "idle", "paused");
       el.dataset.player = "1";
-      el.innerHTML = `<div class="mc-in"><div class="mc-main">
+      el.innerHTML = `<div class="mc-in"><div class="mc-vol" data-noswipe><span class="pct">50</span><div class="vtrack" role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div><div class="mc-main">
         <div class="mc-top"><div class="np-art">♪</div>
           <div class="np-main"><div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
             <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div></div></div>
         <div class="np-bar"><span class="cur">0:00</span><div class="np-track" data-noswipe><i></i></div><span class="dur">0:00</span></div>
         <div class="mc-ctl">${controls('<button data-c="shuffle" class="sm" aria-label="Shuffle">' + IC.shuffle + "</button>")}
           <button data-c="repeat" class="sm" aria-label="Repeat">${IC.repeat}<b class="one">1</b></button></div></div>
-        <div class="mc-vol" data-noswipe><span class="pct">50</span><div class="vtrack" role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div>
       </div>`;
       const q = (s) => el.querySelector(s);
       const p = bindPlayer(el, ctx, ".mc-ctl");
-      el._player = p; playlistUi(el, o);
+      el._player = p; playlistUi(el, o, el.querySelector(".mc-in"));
       // volume: a VERTICAL slider - drag (or tap) up = louder, down = quieter (sent ~10x/s); tap the speaker to mute
       const vt = q(".mc-vol .vtrack"), pct = q(".mc-vol .pct");
       let dragging = false, active = false, lastSend = 0, hold = null, level = 50;

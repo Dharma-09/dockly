@@ -340,6 +340,18 @@ async def cc_focus(session_id: str, request: Request):
     return {"ok": True, "did": did}
 
 
+@router.get("/api/claude/thread/{session_id}")
+async def cc_thread(session_id: str, request: Request):
+    """The recent conversation of one Claude Code session (the Claude agents card's thread view)."""
+    _cc_gate(request)
+    try:
+        return await asyncio.to_thread(claude_control.thread, session_id)
+    except claude_control.LaunchError as e:
+        raise HTTPException(400, str(e))
+    except (FileNotFoundError, OSError):
+        raise HTTPException(404, "no conversation found for that session yet")
+
+
 @router.post("/api/claude/stop/{session_id}")
 async def cc_stop(session_id: str, request: Request):
     _cc_gate(request, "launch")

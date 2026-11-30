@@ -95,3 +95,26 @@
 .cc-xnarrow .cc-btns button::after { font-size: 16px; font-weight: 700; }
 .cc-xnarrow .cc-btns button[data-d=allow]::after { content: "✓"; } .cc-xnarrow .cc-btns button[data-d=always]::after { content: "✓✓"; font-size: 15px; } .cc-xnarrow .cc-btns button[data-d=deny]::after { content: "✕"; }
 .cc-xnarrow .cc-req-top .cc-tag { display: none; }
+
+
+/* ---------- thread view (tap an agent) ---------- */
+.cc-thread { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: rgba(9, 12, 20, .97); border-radius: inherit; animation: sdIn .2s cubic-bezier(.2, .8, .2, 1); }
+body[data-card="liquid"] .cc-thread { background: rgba(14, 18, 40, .9); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
+.cc-th-head { display: flex; align-items: center; gap: 8px; flex: none; }
+.cc-th-back { width: 30px; height: 30px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .1); color: var(--text); font-size: 20px; line-height: 1; padding: 0 0 3px; }
+.cc-th-name { font-size: 15px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-th-state { margin-left: auto; font-size: 11px; font-weight: 650; padding: 2px 9px; border-radius: 99px; background: rgba(255, 255, 255, .1); color: var(--muted); }
+.cc-th-state.working { color: var(--accent); } .cc-th-state.needs { color: var(--warn); } .cc-th-state.done { color: var(--ok); }
+.cc-th-meta { flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-th-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; touch-action: pan-y; scrollbar-width: none; padding: 2px 0; }
+.cc-msg { max-width: 92%; display: flex; flex-direction: column; gap: 3px; }
+.cc-msg.you { align-self: flex-end; align-items: flex-end; } .cc-msg.claude { align-self: flex-start; }
+.cc-who { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.cc-txt { padding: 7px 11px; border-radius: 14px; font-size: 13px; line-height: 1.38; white-space: pre-wrap; word-break: break-word; background: rgba(255, 255, 255, .08); }
+.cc-msg.you .cc-txt { background: rgba(var(--accent-rgb), .3); border-bottom-right-radius: 5px; } .cc-msg.claude .cc-txt { border-bottom-left-radius: 5px; }
+.cc-tool { display: flex; gap: 7px; align-items: baseline; font-size: 11.5px; padding: 3px 9px; border-radius: 9px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .07); max-width: 100%; }
+.cc-tool b { flex: none; color: var(--accent); font-weight: 650; } .cc-tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.cc-th-foot { flex: none; display: flex; gap: 8px; }
+.cc-th-foot button { flex: 1; height: 34px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255, 255, 255, .08); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; }
+.cc-th-foot button[data-do="open"] { background: linear-gradient(135deg, var(--accent), var(--accent2)); border-color: transparent; color: var(--on-accent, #fff); }
+.cc-th-foot .danger { color: var(--bad); }

@@ -321,6 +321,59 @@ def launch(cwd: str = "", model: str = "", effort: str = "", mode: str = "manual
     return {"ok": True, "id": m.group(1) if m else ""}
 
 
+_SID = re.compile(r"^[0-9A-Fa-f-]{8,40}$")
+THREAD_TAIL = 700 * 1024
+
+
+def thread(session_id: str, limit: int = 16) -> dict:
+    """The recent conversation of one session for the phone's thread view: [{role, text, tools:[{name, desc}], ts}].
+    Read-only, from the transcript the session itself writes (the last ~700 KB of it)."""
+    if not _SID.match(session_id or ""):
+        raise LaunchError("bad session id")
+    refresh()
+    path = _index["paths"].get(session_id)
+    if not path:
+        raise FileNotFoundError("no transcript for that session yet")
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        size = f.tell()
+        f.seek(max(0, size - THREAD_TAIL))
+        lines = f.read().decode("utf-8", "replace").splitlines()
+    if size > THREAD_TAIL:
+        lines = lines[1:]                                   # the first line is probably cut in half
+    turns, branch = [], ""
+    for line in lines:
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        t = d.get("type")
+        if t not in ("user", "assistant") or d.get("isSidechain") or d.get("isMeta"):
+            continue
+        branch = d.get("gitBranch") or branch
+        content = (d.get("message") or {}).get("content")
+        ts = _ts(d.get("timestamp"))
+        if t == "user":
+            text = claude_sessions._text(content).strip()
+            if text and not text.startswith("<"):           # tool results and injected system reminders are not "you"
+                turns.append({"role": "you", "text": text[:700], "tools": [], "ts": ts})
+            continue
+        blocks = content if isinstance(content, list) else [{"type": "text", "text": content}] if isinstance(content, str) else []
+        text = " ".join(b.get("text", "") for b in blocks if isinstance(b, dict) and b.get("type") == "text").strip()
+        tools = [{"name": str(b.get("name", ""))[:40], "desc": summarize(b.get("name", ""), b.get("input"))[:160]}
+                 for b in blocks if isinstance(b, dict) and b.get("type") == "tool_use"]
+        if not text and not tools:
+            continue
+        if turns and turns[-1]["role"] == "claude":         # one reply is written as several lines: keep it as one turn
+            last = turns[-1]
+            last["text"] = (last["text"] + ("\n\n" if last["text"] and text else "") + text)[:900]
+            last["tools"] = (last["tools"] + tools)[-6:]
+            last["ts"] = ts or last["ts"]
+        else:
+            turns.append({"role": "claude", "text": text[:900], "tools": tools[-6:], "ts": ts})
+    return {"id": session_id, "branch": branch, "turns": turns[-max(1, min(30, limit)):]}
+
+
 def stop_session(session_id: str) -> bool:
     """Stop a BACKGROUND session (the conversation is kept). Sessions you started in a terminal are never stopped from here."""
     d = next((x for x in _live_files() if x["sessionId"] == session_id), None)
