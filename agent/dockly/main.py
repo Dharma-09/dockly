@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying, tailscale, volume, webmedia
+from . import claude_sessions, nowplaying, tailscale, volume, weather, webmedia
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -223,6 +223,7 @@ async def get_snapshot():
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
             data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
+            data["claude"] = await asyncio.to_thread(claude_sessions.snapshot)    # live Claude Code sessions (Claude widget)
             for fn in snapshot_extras:
                 try:
                     await fn(data)
@@ -236,6 +237,22 @@ async def get_snapshot():
 async def get_metrics(request: Request):
     require_token(request)
     return await get_snapshot()
+
+
+@router.get("/api/weather")
+async def get_weather(request: Request, lat: float | None = None, lon: float | None = None, f: int = 0, auto: int = 0):
+    """Weather fetched by the PC. auto=1 (or no lat/lon) uses the PC's own location."""
+    require_token(request)
+    city = ""
+    if auto or lat is None or lon is None:
+        here = await asyncio.to_thread(weather.locate)
+        if not here:
+            raise HTTPException(503, "could not find this PC's location")
+        lat, lon, city = here["lat"], here["lon"], here["city"]
+    wx = await asyncio.to_thread(weather.forecast, lat, lon, bool(f))
+    if not wx:
+        raise HTTPException(503, "weather service unreachable")
+    return {**wx, "city": city, "lat": lat, "lon": lon}
 
 
 TRANSPORT = {"next", "prev", "playpause"}
@@ -506,6 +523,24 @@ async def admin_guard(request: Request, call_next):
 
 
 admin.include_router(router)
+
+
+@admin.get("/api/geo")
+async def admin_geo():
+    """Settings: 'Use my location' (city from this PC's public IP)."""
+    here = await asyncio.to_thread(weather.locate)
+    if not here:
+        raise HTTPException(503, "could not find this PC's location")
+    return here
+
+
+@admin.get("/api/geocode")
+async def admin_geocode(q: str = ""):
+    """Settings: city name -> lat/lon, looked up by the PC."""
+    hit = await asyncio.to_thread(weather.geocode, q)
+    if not hit:
+        raise HTTPException(404, "city not found")
+    return hit
 
 
 @admin.get("/api/settings")

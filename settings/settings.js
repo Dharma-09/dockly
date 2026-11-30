@@ -296,10 +296,12 @@
     if (find) find.onclick = async () => {
       const q = box.querySelector('[data-opt="city"]').value.trim(); if (!q) return;
       try {
-        const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1`);
-        const hit = (await r.json()).results?.[0]; if (!hit) return toast("City not found", true);
-        Object.assign(w.opts, { city: hit.name, lat: +hit.latitude.toFixed(3), lon: +hit.longitude.toFixed(3) });
-        renderProps(); changed(); toast(`${hit.name}${hit.country ? ", " + hit.country : ""} ✓`);
+        const r = await fetch(`/api/geocode?q=${encodeURIComponent(q)}`);   // the PC looks it up
+        if (r.status === 404) return toast("City not found", true);
+        if (!r.ok) throw new Error(r.status);
+        const hit = await r.json();
+        Object.assign(w.opts, { auto: false, city: hit.city, lat: hit.lat, lon: hit.lon });
+        renderProps(); changed(); toast(`${hit.city}${hit.country ? ", " + hit.country : ""} ✓`);
       } catch { toast("Lookup failed (offline?)", true); }
     };
     const pa = $("#pAction");

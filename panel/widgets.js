@@ -193,6 +193,34 @@
     },
   };
 
+  // ---------- Claude sessions: live Claude Code sessions on the PC (read from ~/.claude/projects) ----------
+  W.claude = {
+    title: "Claude sessions", icon: "✳️", size: { w: 8, h: 4 },
+    defaults: { count: 3, snippets: true },
+    fields: [{ key: "count", label: "Sessions to show", type: "number" },
+             { key: "snippets", label: "Show what Claude last said", type: "bool" }],
+    mount(el, o) {
+      el.classList.add("cl"); el._cl = o;
+      el.innerHTML = `<div class="cl-head"><span class="cl-title">✳️ Claude Code</span><span class="cl-sum"></span></div><div class="cl-list"></div>`;
+      if (window.DOCKLY_DEMO) W.claude.update({ claude: [   // ?demo=1: sample sessions for screenshots/docs
+        { name: "dockly", state: "working", age: 2, claude: "Wiring the weather widget to ask the PC instead of the phone…" },
+        { name: "api-server", state: "waiting", age: 70, claude: "Want me to run the migration against the staging database?" },
+        { name: "website", state: "done", age: 840, claude: "Done. The landing page builds clean and all 14 tests pass." }] }, el);
+    },
+    update(m, el) {
+      const o = el._cl || {}, n = Math.max(1, Math.min(6, Number(o.count) || 3));
+      const list = (m.claude || []).slice(0, n), st = { working: "Working", waiting: "Needs you", done: "Done", idle: "Idle" };
+      const ago = (s) => (s < 60 ? "now" : s < 3600 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago");
+      const busy = list.filter((s) => s.state === "working").length, need = list.filter((s) => s.state === "waiting").length;
+      el.querySelector(".cl-sum").textContent = need ? `${need} need${need > 1 ? "" : "s"} you` : busy ? `${busy} working` : list.length ? "all quiet" : "";
+      el.querySelector(".cl-list").innerHTML = list.map((s) => `<div class="cl-row ${esc(s.state)}">
+        <span class="cl-dot"></span>
+        <div class="cl-main"><div class="cl-top"><b>${esc(s.name)}</b><span class="cl-state">${esc(st[s.state] || s.state)}</span><span class="cl-age">${esc(ago(s.age))}</span></div>
+        ${o.snippets !== false ? `<div class="cl-snip">${esc(s.claude || s.you || "")}</div>` : ""}</div></div>`).join("")
+        || `<div class="cl-empty">No Claude Code session in the last few hours.<br>Start one with <code>claude</code> in any project.</div>`;
+    },
+  };
+
   W.battery = {
     title: "PC battery", icon: "🔋", size: { w: 3, h: 2 },
     mount(el) { el.innerHTML = `<div class="label">Battery</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">no battery</div></div></div>`; },
@@ -281,32 +309,52 @@
 
   W.weather = {
     title: "Weather", icon: "⛅", size: { w: 4, h: 2 },
-    defaults: { city: "London", lat: 51.51, lon: -0.13 },
-    fields: [{ key: "city", label: "City", type: "city" },
+    defaults: { auto: true, city: "", lat: 51.51, lon: -0.13 },
+    fields: [{ key: "auto", label: "Use this PC's location (automatic)", type: "bool" },
+             { key: "city", label: "City (when automatic is off)", type: "city" },
              { key: "fahrenheit", label: "Use °F", type: "bool" }],
     mount(el, o) {
       el.classList.add("weather");
-      el.innerHTML = `<div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${o.fahrenheit ? "F" : "C"}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
+      const unitTxt = o.fahrenheit ? "F" : "C";
+      el.innerHTML = `<div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${unitTxt}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
       const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
-      let lastKind = "";
+      let lastKind = "", got = false, dead = false;
+      const show = (w, place) => {
+        const [kind, txt] = WX[w.code] || ["cloud", "Weather"];
+        el.querySelector(".wx-temp").textContent = `${Math.round(w.temp)}° ${unitTxt}`;
+        el.querySelector(".wx-cond").textContent = place ? `${txt} - ${place}` : txt;
+        el.querySelector(".wx-hl").textContent = `H:${Math.round(w.high)}° L:${Math.round(w.low)}°`;
+        if (kind !== lastKind) { lastKind = kind; el.querySelector(".wx-art").innerHTML = weatherArt(kind); }
+        got = true;
+      };
+      const viaAgent = async () => {   // the PC fetches it: works even if the phone has no internet of its own
+        const q = new URLSearchParams({ f: o.fahrenheit ? "1" : "0" });
+        if (o.auto) q.set("auto", "1"); else { q.set("lat", o.lat); q.set("lon", o.lon); }
+        const r = await fetch("/api/weather?" + q, { headers: (window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {}, cache: "no-store" });
+        if (!r.ok) throw new Error(r.status);
+        const j = await r.json();
+        show(j, o.auto ? j.city : o.city);
+      };
+      const direct = async () => {     // fallback: the phone asks Open-Meteo itself (needs a manual lat/lon)
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
+        const j = await r.json();
+        show({ temp: j.current.temperature_2m, code: j.current.weather_code, high: j.daily.temperature_2m_max[0], low: j.daily.temperature_2m_min[0] }, o.city);
+      };
       const load = async () => {
         if (window.DOCKLY_DEMO) {   // ?demo=1: fixed sample weather (documentation screenshots, no network)
           el.querySelector(".wx-temp").textContent = "7° C"; el.querySelector(".wx-cond").textContent = o.city ? `Cloudy - ${o.city}` : "Cloudy";
           el.querySelector(".wx-hl").textContent = "H:9° L:2°"; el.querySelector(".wx-art").innerHTML = weatherArt("cloud"); return;
         }
-        try {
-          const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
-          const j = await r.json();
-          const [kind, txt] = WX[j.current.weather_code] || ["cloud", "Weather"];
-          el.querySelector(".wx-temp").textContent = `${Math.round(j.current.temperature_2m)}° ${o.fahrenheit ? "F" : "C"}`;
-          el.querySelector(".wx-cond").textContent = o.city ? `${txt} - ${o.city}` : txt;
-          el.querySelector(".wx-hl").textContent = `H:${Math.round(j.daily.temperature_2m_max[0])}° L:${Math.round(j.daily.temperature_2m_min[0])}°`;
-          if (kind !== lastKind) { lastKind = kind; el.querySelector(".wx-art").innerHTML = weatherArt(kind); }
-        } catch { el.querySelector(".wx-cond").textContent = "Weather unavailable"; }
+        try { await viaAgent(); }
+        catch {
+          if (o.auto) { if (!got && !dead) el.querySelector(".wx-cond").textContent = "Weather unavailable"; return; }
+          try { await direct(); } catch { if (!got) el.querySelector(".wx-cond").textContent = "Weather unavailable"; }
+        }
       };
       load();
+      const retry = setTimeout(() => { if (!got) load(); }, 20000);   // first try can fail while the PC is still waking its network
       const iv = setInterval(load, 15 * 60 * 1000);
-      return () => clearInterval(iv);
+      return () => { dead = true; clearInterval(iv); clearTimeout(retry); };
     },
   };
 

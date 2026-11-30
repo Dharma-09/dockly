@@ -15,6 +15,8 @@ import platform
 import re
 import shlex
 import subprocess
+import threading
+import time
 import webbrowser
 from urllib.parse import urlparse
 
@@ -105,6 +107,49 @@ def _open_url(url: str, new: bool):
         (webbrowser.open_new_tab if new else webbrowser.open)(url)
 
 
+# ---- Sleep ---------------------------------------------------------------------------------------------------------
+# Putting the PC to sleep from a phone tap has two traps:
+#   1. The tap's own HTTP request is still open when Windows suspends, and the phone re-sends it when it reconnects, so
+#      the PC would fall asleep AGAIN right after you wake it. We answer first, sleep 1.5 s later, and ignore any further
+#      sleep request for 45 s (the clock keeps counting while the PC sleeps, so this also covers the wake-up).
+#   2. forceCritical=True makes Windows suspend without letting apps prepare, which looks like a crash. We ask politely.
+_sleep_lock = threading.Lock()
+_sleep_at = 0.0
+
+
+def _suspend_now():
+    global _sleep_at
+    time.sleep(1.5)                                         # let the reply reach the phone, keys settle
+    try:
+        if OS == "Windows":
+            import ctypes
+            from ctypes import wintypes
+            dll = ctypes.WinDLL("powrprof", use_last_error=True)
+            dll.SetSuspendState.argtypes = [wintypes.BOOLEAN, wintypes.BOOLEAN, wintypes.BOOLEAN]
+            dll.SetSuspendState.restype = wintypes.BOOLEAN
+            # hibernate=False (sleep, not hibernate), forceCritical=False, disableWakeEvent=False
+            if not dll.SetSuspendState(False, False, False):
+                print("sleep failed, Windows error", ctypes.get_last_error(), flush=True)
+        elif OS == "Darwin":
+            subprocess.run(["pmset", "sleepnow"], check=False)
+        else:
+            subprocess.run(["systemctl", "suspend"], check=False)
+    except Exception as e:
+        print("sleep failed:", e, flush=True)
+    finally:
+        _sleep_at = time.time()                             # restart the 45 s window from the moment we wake up
+
+
+def _sleep_pc():
+    global _sleep_at
+    with _sleep_lock:
+        now = time.time()
+        if now - _sleep_at < 45:
+            return                                          # double tap, or a request replayed after waking: ignore
+        _sleep_at = now
+    threading.Thread(target=_suspend_now, name="dockly-sleep", daemon=True).start()
+
+
 def _system(value):
     if value == "lock":
         if OS == "Windows":
@@ -118,15 +163,7 @@ def _system(value):
         else:
             subprocess.Popen(["loginctl", "lock-session"])
     elif value == "sleep":
-        if OS == "Windows":
-            import ctypes
-            # SetSuspendState(hibernate=False, forceCritical=True, disableWakeEvent=False)
-            if not ctypes.windll.powrprof.SetSuspendState(False, True, False):
-                raise RuntimeError(f"SetSuspendState failed (error {ctypes.GetLastError()})")
-        elif OS == "Darwin":
-            subprocess.Popen(["pmset", "sleepnow"])
-        else:
-            subprocess.Popen(["systemctl", "suspend"])
+        _sleep_pc()
     else:
         raise ValueError(f"unknown system action: {value}")
 

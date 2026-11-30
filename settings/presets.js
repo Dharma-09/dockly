@@ -20,11 +20,16 @@
   const bottom = (ids) => ids.map((id, i) => btn(id, i * 2, 4));      // the app-icon row (y = 4)
   const hero = (type, opts = {}) => ({ type, x: 0, y: 0, w: 8, h: 4, opts });
   const side = (type, y, opts = {}) => ({ type, x: 8, y, w: 4, h: 2, opts });
-  const city = { city: "London", lat: 51.51, lon: -0.13 };
-  const sys = {
+  const city = { auto: true };   // weather follows this PC's location; change it in the widget settings
+  // ONE definition per app/feature that appears in more than one template. Templates pick from here with use(...),
+  // so changing an app (or its action) here changes it in every template. Weather's options are `city` above.
+  const shared = {
     "sys-lock": A("Lock PC", "ic:lock", "system", "lock"),
     "sys-sleep": A("Sleep", "ic:moon", "system", "sleep"),
+    "app-terminal": A("Terminal", "ic:terminal", "command", "wt"),
   };
+  const use = (...ids) => Object.fromEntries(ids.map((id) => [id, shared[id]]));
+  const sys = use("sys-lock", "sys-sleep");
 
   window.DOCKLY_PRESETS = [
     {
@@ -63,29 +68,26 @@
     },
     {
       key: "coding", name: "Coding", icon: "💻", hue: 210,
-      desc: "Today's tasks + CPU/RAM, focus timer, VS Code, Claude Code, terminal, GitHub; page 2: editor keys + music",
+      desc: "Live Claude Code sessions, clock, focus timer, VS Code, Claude Code, terminal, GitHub; page 2: editor keys + music",
       actions: {
         "cod-vscode": A("VS Code", "ic:vscode", "app", "code"),
         "cod-claude": A("Claude Code", "ic:claude", "command", "wt claude"),
-        "cod-term": A("Terminal", "ic:terminal", "command", "wt"),
         "cod-github": A("GitHub", "ic:github", "url", "https://github.com"),
         "cod-claudeai": A("Claude.ai", "ic:claude", "url", "https://claude.ai"),
-        "cod-local": A("localhost", "ic:globe", "url", "http://localhost:3000"),
         "cod-palette": A("Palette", "ic:search", "hotkey", "ctrl+shift+p"),
         "cod-termtoggle": A("Terminal ⇄", "ic:window", "hotkey", "ctrl+`"),
         "cod-save": A("Save", "ic:save", "hotkey", "ctrl+s"),
         "cod-run": A("Run / Debug", "ic:run", "hotkey", "f5"),
         "cod-side": A("Sidebar", "ic:sidebar", "hotkey", "ctrl+b"),
-        ...sys,
+        ...use("app-terminal", "sys-lock"),
       },
       pages: [
         {
           name: "Coding",
           widgets: [
-            { type: "reminder", x: 0, y: 0, w: 5, h: 4, opts: { title: "Today", icon: "✏️", items: ["Review pull requests", "Fix the failing test", "Ship the feature", "Write the changelog"] } },
-            { type: "cpu", x: 5, y: 0, w: 3, h: 2, opts: {} }, { type: "ram", x: 5, y: 2, w: 3, h: 2, opts: {} },
+            hero("claude", { count: 3, snippets: true }),
             side("clock", 0), side("timer", 2, { minutes: 25 }),
-            ...bottom(["cod-vscode", "cod-claude", "cod-term", "cod-github", "cod-claudeai", "cod-local"]),
+            ...bottom(["cod-vscode", "cod-claude", "app-terminal", "cod-github", "cod-claudeai"]),
           ],
         },
         {
@@ -131,8 +133,7 @@
         "os-taskmgr": A("Task Manager", "ic:chart", "command", "taskmgr"),
         "os-settings": A("Settings", "ic:gear", "app", "ms-settings:"),
         "os-files": A("Files", "ic:folder", "command", "explorer"),
-        "os-term": A("Terminal", "ic:terminal", "command", "wt"),
-        ...sys,
+        ...use("app-terminal", "sys-lock", "sys-sleep"),
       },
       pages: [{
         name: "System",
@@ -140,7 +141,7 @@
           { type: "cpu", x: 0, y: 0, w: 4, h: 2, opts: {} }, { type: "ram", x: 4, y: 0, w: 4, h: 2, opts: {} },
           { type: "gpu", x: 0, y: 2, w: 4, h: 2, opts: {} }, { type: "net", x: 4, y: 2, w: 4, h: 2, opts: {} },
           side("disk", 0), side("processes", 2),
-          ...bottom(["os-taskmgr", "os-settings", "os-files", "os-term", "sys-lock", "sys-sleep"]),
+          ...bottom(["os-taskmgr", "os-settings", "os-files", "app-terminal", "sys-lock", "sys-sleep"]),
         ],
       }],
     },
