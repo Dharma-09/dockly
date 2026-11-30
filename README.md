@@ -48,14 +48,18 @@ Security rule: **commands only live on the PC.** The phone just says "run action
 
 ---
 
-### Start automatically when you log in (Windows)
+### Run it with one command (Windows)
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 install   # on (hidden, no window)
-powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 status    # on? running?
-powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 stop      # stop the agent now
-powershell -ExecutionPolicy Bypass -File scriptsutostart.ps1 remove    # off
 ```
+dockly              run in this window (Ctrl+C stops it); first run sets up Python + packages
+dockly start        run hidden in the background
+dockly stop         stop it
+dockly status       running? auto-start on?
+dockly autostart    start hidden at every Windows login
+dockly noautostart  turn that off
+```
+
+(In PowerShell type `.\dockly`.) These wrap `scripts/autostart.ps1`.
 
 Log file: `agent/dockly.log`. Starting a second copy is harmless; it exits and says Dockly is already running.
 
@@ -146,6 +150,6 @@ Phones are identified by the `dockly_device` cookie set by `/pair?code=` (one-ti
 - **Media/hotkey buttons do nothing:** `pip install pynput`. On macOS, give your terminal *Accessibility* permission.
 - **GPU widget empty:** only NVIDIA (`nvidia-smi`) for now.
 - **Lost phone / leaked code?** Settings → Connect phone → remove the phone, or *Sign out ALL phones*. Pairing codes work once and expire after 10 minutes.
-- **Run it:** `.venv\Scripts\python agent\run.py` (or double-click `start-dockly.bat`, or run `./start-dockly.sh` in Git Bash).
+- **Run it:** `dockly` in a terminal at the project folder (or double-click `dockly.bat`; `./dockly.sh` in Git Bash). `dockly start` runs it hidden, `dockly stop` stops it, `dockly status` shows state.
 
 MIT License, see [LICENSE](LICENSE).

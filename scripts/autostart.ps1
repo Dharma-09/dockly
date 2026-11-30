@@ -20,7 +20,7 @@ function Get-Agent { Get-CimInstance Win32_Process | Where-Object { $_.CommandLi
 
 switch ($Action) {
   "install" {
-    if (-not (Test-Path $py)) { Write-Error "Python environment not found. Run start-dockly.bat once first (it creates .venv)."; exit 1 }
+    if (-not (Test-Path $py)) { Write-Error "Python environment not found. Run dockly.bat once first (it creates .venv)."; exit 1 }
     $s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
     $s.TargetPath = $py; $s.Arguments = "`"$run`" --no-browser"; $s.WorkingDirectory = $root
     $s.WindowStyle = 7; $s.Description = "Dockly agent (phone dashboard)"; $s.Save()
@@ -32,7 +32,7 @@ switch ($Action) {
   }
   "start" {
     if (Get-Agent) { Write-Host "Dockly is already running." }
-    elseif (-not (Test-Path $py)) { Write-Error "Run start-dockly.bat once first (creates .venv)." }
+    elseif (-not (Test-Path $py)) { Write-Error "Run dockly.bat once first (creates .venv)." }
     else { Start-Process -FilePath $py -ArgumentList "`"$run`"", "--no-browser" -WorkingDirectory $root -WindowStyle Hidden; Write-Host "Dockly started (hidden). Settings: http://127.0.0.1:8766/settings/" }
   }
   "stop" {
