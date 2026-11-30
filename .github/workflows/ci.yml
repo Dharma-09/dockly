@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: {branches: [main]}
+  push: {branches: [main, dev]}
   pull_request:
 jobs:
   checks:
@@ -11,8 +11,8 @@ jobs:
         with: {python-version: "3.11"}
       - uses: actions/setup-node@v4
         with: {node-version: "20"}
-      - name: Install agent requirements
-        run: pip install -r agent/requirements.txt
+      - name: Install requirements
+        run: pip install -r requirements-dev.txt
       - name: Python compiles and the app imports
         run: |
           python -m compileall -q agent
@@ -20,6 +20,10 @@ jobs:
       - name: JavaScript syntax
         run: |
           for f in panel/*.js settings/*.js; do case "$f" in *.local.js) continue;; esac; node --check "$f" || exit 1; done
+      - name: Undefined names in the panel and settings JavaScript
+        run: npx --yes eslint@9 -c tests/eslint.config.mjs panel/haptics.js panel/icons.js panel/island.js panel/panel.js panel/widgets.js settings/presets.js settings/settings.js docs/assets/site.js
+      - name: Agent tests (pairing, auth, admin guard, settings validation, config safety)
+        run: pytest -q
       - name: No private files tracked
         run: |
           if git ls-files | grep -E '(\.local\.|^private/|agent/config\.json|\.log$)'; then echo "private file is tracked"; exit 1; fi
