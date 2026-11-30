@@ -115,12 +115,59 @@
 
   const W = {};
 
+  // ---------- Flip clock (the default clock style): two big split-flap cards, like a desk flip clock ----------
+  function flipClock(el, o) {
+    el.classList.add("clock", "flipclock");
+    const mk = (cls) => {
+      const c = document.createElement("div"); c.className = "fc " + (cls || "");
+      c.innerHTML = '<div class="fc-top"><b>00</b></div><div class="fc-bot"><b>00</b></div><div class="fc-ft"><b>00</b></div><div class="fc-fb"><b>00</b></div>';
+      c._v = null;
+      c.set = (v) => {
+        if (v === c._v) return;
+        const q = (s) => c.querySelector(s + " b"), old = c._v;
+        c._v = v;
+        if (old == null) { ["fc-top", "fc-bot", "fc-ft", "fc-fb"].forEach((k) => (q("." + k).textContent = v)); return; }
+        q(".fc-top").textContent = v; q(".fc-bot").textContent = old; q(".fc-ft").textContent = old; q(".fc-fb").textContent = v;
+        c.classList.remove("go" + (c._n || 1)); c._n = c._n === 1 ? 2 : 1; c.classList.add("go" + c._n);   // alternate two animation names: restarts the flip without forcing a layout
+        clearTimeout(c._t); c._t = setTimeout(() => { q(".fc-bot").textContent = v; }, 520);
+      };
+      return c;
+    };
+    const hh = mk(), mm = mk(), ss = o.seconds ? mk("s") : null;
+    el.innerHTML = '<div class="fcs"></div><div class="sub"></div>';
+    const row = el.querySelector(".fcs"), sub = el.querySelector(".sub");
+    const ap = document.createElement("small"); ap.className = "fc-ampm";
+    row.append(hh, mm); if (ss) row.append(ss); if (o.hour12) hh.append(ap);
+    const p2 = (n) => String(n).padStart(2, "0");
+    const tick = () => {
+      const d = new Date(); let h = d.getHours();
+      if (o.hour12) { ap.textContent = h >= 12 ? "PM" : "AM"; h = h % 12 || 12; }
+      hh.set(p2(h)); mm.set(p2(d.getMinutes())); if (ss) ss.set(p2(d.getSeconds()));
+      sub.textContent = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+    };
+    tick();
+    const fit = () => {
+      const w = el.clientWidth - 28, h = el.clientHeight - 24; if (w < 20 || h < 20) return;
+      const em = ss ? 4.2 : 3.2, dateH = Math.min(30, h * 0.16);
+      const f = Math.max(18, Math.min(w / em, (h - dateH) / 1.3));
+      row.style.fontSize = f + "px"; sub.style.fontSize = Math.max(11, Math.min(f * 0.17, 22)) + "px";
+    };
+    const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(el); fit();
+    let timer = null;   // tick exactly on the second, so the seconds card flips on time instead of drifting
+    const loop = () => { tick(); timer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5); };
+    timer = setTimeout(loop, 1000 - (Date.now() % 1000) + 5);
+    return () => { clearTimeout(timer); clearTimeout(hh._t); clearTimeout(mm._t); if (ss) clearTimeout(ss._t); if (ro) ro.disconnect(); };
+  }
+
   W.clock = {
     title: "Clock", icon: "🕒", size: { w: 4, h: 2 },
-    fields: [{ key: "label", label: "Label", type: "text", placeholder: "Time" },
+    defaults: { style: "flip" },
+    fields: [{ key: "style", label: "Style", type: "select", options: [["flip", "Flip clock"], ["classic", "Classic digits"]] },
+             { key: "label", label: "Label", type: "text", placeholder: "Time" },
              { key: "hour12", label: "12-hour clock", type: "bool" },
              { key: "seconds", label: "Show seconds", type: "bool" }],
     mount(el, o) {
+      if ((o.style || "flip") === "flip") return flipClock(el, o);
       el.classList.add("clock");
       el.innerHTML = `<div class="label">${esc(o.label || "Time")}</div><div class="big"></div><div class="sub"></div>`;
       const big = el.querySelector(".big"), sub = el.querySelector(".sub");
@@ -455,8 +502,10 @@
           el.querySelector(".wx-hl").textContent = "H:9° L:2°"; el.querySelector(".wx-art").innerHTML = weatherArt("cloud"); return;
         }
         try { await viaAgent(); }
-        catch {
-          if (o.auto) { if (!got && !dead) el.querySelector(".wx-cond").textContent = "Weather unavailable"; return; }
+        catch (e) {
+          // show WHY (so "unavailable" can be diagnosed): 401 = pair this phone again, 503 = the PC has no internet / location
+          const why = /^\d+$/.test(String(e.message)) ? ` (${e.message})` : e.message && e.message !== "Failed to fetch" ? ` (${String(e.message).slice(0, 28)})` : "";
+          if (o.auto) { if (!got && !dead) el.querySelector(".wx-cond").textContent = "Weather unavailable" + why; return; }
           try { await direct(); } catch { if (!got) el.querySelector(".wx-cond").textContent = "Weather unavailable"; }
         }
       };

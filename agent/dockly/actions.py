@@ -20,7 +20,7 @@ import time
 import webbrowser
 from urllib.parse import urlparse
 
-from . import winfocus
+from . import browsertabs, winfocus
 
 OS = platform.system()  # "Windows", "Darwin", "Linux"
 
@@ -209,7 +209,11 @@ def run_action(action: dict, new: bool = False) -> str:
     """Run one action. Plain press: if the app/site is already open, bring ITS window forward instead of launching another
     (returns "focused"). new=True (long-press): always open a new window/tab. Returns what happened."""
     kind, value = action.get("kind"), action.get("value", "")
-    if kind in ("app", "url", "command") and not new and winfocus.AVAILABLE:
+    if kind == "url" and not new and winfocus.AVAILABLE:
+        # a website: switch to the tab that already has it open (any browser window), else fall through and open a new tab
+        if browsertabs.focus_site(value, action.get("match", "")):
+            return "focused"
+    elif kind in ("app", "command") and not new and winfocus.AVAILABLE:
         target = focus_target(action)
         if target and winfocus.focus(target):
             return "focused"
