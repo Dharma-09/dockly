@@ -586,3 +586,15 @@ body.demo .status, body.demo .island { display: none !important; }   /* ?demo=1 
 body.portrait .sm-body { grid-template-columns: 1fr; } body.portrait .sm-left { flex-direction: row; } body.portrait .sm-ring .ring { max-height: 96px; }
 
 .gh-ic { font-style: normal; flex: none; width: 20px; height: 20px; display: inline-flex; } .gh-ic svg { width: 100%; height: 100%; }
+
+/* ---------- small phones (narrow portrait, short landscape) ---------- */
+@media (max-width: 420px) {
+  body.portrait .weather .wx-temp { font-size: clamp(26px, 9vw, 44px); }
+  body.portrait .weather .wx-cond { font-size: 12px; } body.portrait .weather .wx-hl { font-size: 11px; }
+  body.portrait .timer .gauge-row { gap: 8px; } body.portrait .hg { max-height: 46px; }
+  body.portrait .timer .big { font-size: 20px; } body.portrait .timer .row { gap: 4px; flex-wrap: wrap; }
+  body.portrait .timer button { padding: 4px 4px; font-size: 10.5px; min-width: 0; }
+  body.portrait .mc .mc-ctl .sm { display: none; }          /* shuffle / repeat do not fit next to the volume bar */
+  body.portrait .mc .mc-ctl { gap: 10px; }
+  body.portrait .mc .mc-in { padding: 8px 10px; gap: 8px; }
+}

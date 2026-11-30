@@ -165,7 +165,7 @@
       el.style.setProperty("--i", i);
       if (portrait) { // buttons stay 1 column, normal cards take half the width, wide ones the full width
         el.style.gridColumn = `span ${w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type)) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
-        el.style.gridRow = `span ${FULL_ROW.has(w.type) && w.h >= 4 ? 3 : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
+        el.style.gridRow = `span ${FULL_ROW.has(w.type) && w.h >= 4 ? 3 : (w.type === "nowplaying" || w.type === "reminder") ? Math.max(2, Math.ceil(w.h / 2)) : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
       } else {
         el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
         el.style.gridRow = `${w.y + 1} / span ${w.h}`;
