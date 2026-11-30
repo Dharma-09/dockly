@@ -184,12 +184,13 @@
     drawPager();
   }
 
-  // Page indicator: a tiny overlay pill (just dots, no names) that appears when you change page or swipe, then slides away.
+  // Page indicator: a tiny overlay pill (page name above the dots) that appears when you change page or swipe, then slides away.
   // It takes no layout space at all, so the dashboard uses the whole screen.
   let pagerTimer = null;
   function drawPager() {
+    const nm = (layout.pages[page] && layout.pages[page].name || "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");   // which template / page this is
     pager.innerHTML = layout.pages.length > 1
-      ? `<span class="pg-dots">${layout.pages.map((_, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}"></span>`).join("")}</span>`
+      ? `<span class="pg-name">${nm}</span><span class="pg-dots">${layout.pages.map((_, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}"></span>`).join("")}</span>`
       : "";
   }
   function showPager(ms = 1700) {

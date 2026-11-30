@@ -154,13 +154,13 @@ body.portrait .hg { max-height: 76px; }
 
 /* Page indicator = overlay pill (page name + dots). Hidden by default, springs up when you change page or swipe,
    then slides away. It takes no layout space: the dashboard always uses the whole screen. */
-.pager { position: fixed; bottom: 10px; left: 50%; z-index: 20; display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 14px;
+.pager { position: fixed; bottom: 10px; left: 50%; z-index: 20; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 14px 8px; border-radius: 14px;
   background: rgba(10, 12, 18, .72); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 8px 24px rgba(0, 0, 0, .5), 0 0 0 1px rgba(255, 255, 255, .08);
   opacity: 0; transform: translate(-50%, 26px) scale(.86); pointer-events: none;
   transition: opacity .28s ease, transform .45s cubic-bezier(.2, 1.2, .3, 1); }
 .pager.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
 .pager:empty { display: none; }
-.pager .pg-name { font-size: 12px; font-weight: 650; max-width: 38vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pager .pg-name { font-size: 10.5px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: rgba(255, 255, 255, .82); max-width: 60vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pager .pg-dots { display: flex; align-items: center; gap: 6px; }
 .pager .pg-dots span { width: 7px; height: 7px; border-radius: 4px; background: rgba(255, 255, 255, .3); transition: width .3s cubic-bezier(.2, 1.2, .3, 1), background .25s; }
 .pager .pg-dots span.on { width: 20px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
