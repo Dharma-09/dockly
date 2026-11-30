@@ -306,6 +306,112 @@
     },
   };
 
+  // ---------- System dashboard: every metric on screen at once; tap a tile to open it full-card, tap again to go back ----------
+  W.sysdash = {
+    title: "System dashboard", icon: "🖥️", size: { w: 12, h: 5 },
+    mount(el, o, ctx) {
+      el.classList.add("sd");
+      const st = ctx.state;                                   // st.open = the expanded tile ("" = none); survives re-draws
+      const tile = (k, cls, inner) => `<div class="sd-t sd-${cls}" data-k="${k}">${inner}</div>`;
+      el.innerHTML = `<div class="sd-grid">
+        ${tile("cpu", "cpu", `<div class="sd-head"><span class="sd-lbl">CPU</span><span class="sd-sub"></span><b class="sd-val"></b></div><canvas class="sd-cv"></canvas><div class="sd-cores"></div>`)}
+        ${tile("proc", "proc", `<div class="sd-head"><span class="sd-lbl">Busiest apps</span></div><div class="sd-procs"></div>`)}
+        ${tile("ram", "mem", `<div class="sd-head"><span class="sd-lbl">Memory</span><b class="sd-val"></b></div><div class="sd-sub"></div><canvas class="sd-cv"></canvas><div class="sd-bar"></div>`)}
+        ${tile("gpu", "gpu", `<div class="sd-head"><span class="sd-lbl">GPU</span><b class="sd-val"></b></div><div class="sd-sub"></div><canvas class="sd-cv"></canvas><div class="sd-bar"></div>`)}
+        ${tile("net", "net", `<div class="sd-head"><span class="sd-lbl">Network</span></div><div class="sd-nums"><span class="sd-up">–</span><span class="sd-down">–</span></div><canvas class="sd-cv"></canvas>`)}
+        ${tile("disk", "disk", `<div class="sd-head"><span class="sd-lbl">Disks</span></div><div class="sd-disks"></div>`)}
+        ${tile("batt", "batt", `<div class="sd-head"><span class="sd-lbl">This PC</span><b class="sd-val"></b></div><div class="sd-sub"></div><div class="sd-bar"></div><div class="sd-sub2"></div>`)}
+      </div><div class="sd-detail" hidden></div>`;
+      el._sd = { st, h: {}, last: null };
+      el._actions = ctx.actions || {};
+      el.addEventListener("click", (e) => {
+        if (navigator.vibrate) navigator.vibrate(8);
+        const det = e.target.closest(".sd-detail");
+        if (det) {
+          if (e.target.closest("[data-taskmgr]")) {              // "Open Task Manager" on the PC
+            const id = Object.keys(el._actions).find((k) => el._actions[k].value === "taskmgr");
+            if (id) fetch(`/api/action/${encodeURIComponent(id)}`, { method: "POST", headers: (window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {} }).catch(() => {});
+            return;
+          }
+          st.open = "";                                           // tap anywhere on the detail view: back to the dashboard
+        } else {
+          const t = e.target.closest(".sd-t"); if (!t) return;
+          st.open = t.dataset.k;
+        }
+        if (el._sd.last) W.sysdash.update(el._sd.last, el);
+      });
+    },
+    update(m, el) {
+      const S = el._sd; if (!S) return; S.last = m;
+      const q = (s) => el.querySelector(s);
+      const hist = (k, v) => { const a = (S.h[k] ||= new Array(HIST).fill(v)); push(a, v); return a; };
+      const ac = accent(), purple = "#b98cff", green = "#3ddc97", amber = "#ffb547";
+      const col = (c) => "#" + hex(c);
+      const cores = m.cpu.cores || [];
+      const gpu = m.gpu, batt = m.battery;
+      const cpuH = hist("cpu", m.cpu.percent), ramH = hist("ram", m.ram.percent), gpuH = gpu ? hist("gpu", gpu.percent) : null;
+      const upH = hist("up", m.net.up_bps), downH = hist("down", m.net.down_bps);
+      const upTxt = (s) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), mi = Math.floor((s % 3600) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${mi}m` : `${mi}m`; };
+      const lv = (p) => (level(p) === "bad" ? "var(--bad)" : level(p) === "warn" ? "var(--warn)" : null);
+      const meter = (p, c) => `<div class="sd-m"><i style="width:${Math.min(100, p)}%;background:${lv(p) || c}"></i></div>`;
+      const procRows = (list, k, n) => { const top = Math.max(1, ...list.map((p) => p[k])); return list.slice(0, n).map((p) => `<div class="sd-pr" style="--w:${Math.round((p[k] / top) * 100)}%"><span>${esc(String(p.name).replace(/\.exe$/i, ""))}</span><b>${p[k]}%</b></div>`).join(""); };
+      el.querySelector(".sd-grid").classList.toggle("no-gpu", !gpu);
+
+      // ---- the tiles
+      q(".sd-cpu .sd-val").textContent = Math.round(m.cpu.percent) + "%";
+      q(".sd-cpu .sd-sub").textContent = `${cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(1) + " GHz" : ""}`;
+      q(".sd-cpu .sd-cores").innerHTML = cores.map((c) => `<i style="height:${Math.max(6, c)}%;background:${lv(c) || ac}"></i>`).join("");
+      sparkline(q(".sd-cpu .sd-cv"), [cpuH], 100, [col(ac)]);
+      q(".sd-proc .sd-procs").innerHTML = procRows(m.processes || [], "cpu", 5);
+      q(".sd-mem .sd-val").textContent = Math.round(m.ram.percent) + "%";
+      q(".sd-mem .sd-sub").textContent = `${m.ram.used_gb} / ${m.ram.total_gb} GB`;
+      q(".sd-mem .sd-bar").innerHTML = meter(m.ram.percent, purple);
+      sparkline(q(".sd-mem .sd-cv"), [ramH], 100, [purple]);
+      if (gpu) {
+        q(".sd-gpu .sd-val").textContent = Math.round(gpu.percent) + "%";
+        q(".sd-gpu .sd-sub").textContent = `${gpu.temp}°C · ${(gpu.mem_used_mb / 1024).toFixed(1)}/${(gpu.mem_total_mb / 1024).toFixed(0)} GB`;
+        q(".sd-gpu .sd-bar").innerHTML = meter(gpu.percent, green);
+        sparkline(q(".sd-gpu .sd-cv"), [gpuH], 100, [green]);
+      }
+      q(".sd-net .sd-up").textContent = "↑ " + fmtBytes(m.net.up_bps);
+      q(".sd-net .sd-down").textContent = "↓ " + fmtBytes(m.net.down_bps);
+      sparkline(q(".sd-net .sd-cv"), [downH, upH], 0, [col(ac), amber]);
+      q(".sd-disk .sd-disks").innerHTML = (m.disks || []).slice().sort((a, b) => b.percent - a.percent).slice(0, 3).map((d) => `<div class="sd-dr"><span>${esc(d.mount)}</span><span>${Math.round(d.percent)}%</span>${meter(d.percent, amber)}</div>`).join("");
+      q(".sd-batt .sd-val").textContent = batt ? Math.round(batt.percent) + "%" : upTxt(m.uptime_s);
+      q(".sd-batt .sd-sub").textContent = batt ? (batt.plugged ? "⚡ charging" : "on battery") : String(m.host || "");
+      q(".sd-batt .sd-bar").innerHTML = batt ? meter(batt.percent, green) : "";
+      q(".sd-batt .sd-sub2").textContent = (batt ? `up ${upTxt(m.uptime_s)} · ` : "up · ") + (m.os || "");
+
+      // ---- the full-card detail view
+      const det = q(".sd-detail"), k = S.st.open;
+      det.hidden = !k; el.classList.toggle("sd-open", !!k);
+      if (!k) return;
+      const head = (name, big, color) => `<div class="sd-dh"><b>${name}</b><span class="sd-dbig" style="color:${color}">${big}</span><em>tap to go back</em></div>`;
+      let html = "", draw = null;
+      if (k === "cpu") {
+        html = head("CPU", Math.round(m.cpu.percent) + "%", col(ac)) + `<div class="sd-dsub">${cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(2) + " GHz" : ""} · last minute</div><canvas class="sd-dcv"></canvas>
+          <div class="sd-dcores" style="--n:${cores.length}">${cores.map((c, i) => `<div><i style="height:${Math.max(4, c)}%;background:${lv(c) || ac}"></i><b>${i + 1}</b></div>`).join("")}</div>`;
+        draw = () => sparkline(q(".sd-dcv"), [cpuH], 100, [col(ac)]);
+      } else if (k === "ram") {
+        html = head("Memory", Math.round(m.ram.percent) + "%", purple) + `<div class="sd-dsub">${m.ram.used_gb} of ${m.ram.total_gb} GB in use · last minute</div><canvas class="sd-dcv"></canvas><div class="sd-dlist"><div class="sd-dsub">Biggest memory users</div>${procRows(m.processes_mem || [], "mem", 4)}</div>`;
+        draw = () => sparkline(q(".sd-dcv"), [ramH], 100, [purple]);
+      } else if (k === "gpu" && gpu) {
+        html = head("GPU", Math.round(gpu.percent) + "%", green) + `<div class="sd-dsub">${esc(gpu.name || "GPU")} · ${gpu.temp}°C · video memory ${(gpu.mem_used_mb / 1024).toFixed(1)} / ${(gpu.mem_total_mb / 1024).toFixed(0)} GB</div><canvas class="sd-dcv"></canvas>${meter((gpu.mem_used_mb / gpu.mem_total_mb) * 100, green)}`;
+        draw = () => sparkline(q(".sd-dcv"), [gpuH], 100, [green]);
+      } else if (k === "net") {
+        html = head("Network", "↓ " + fmtBytes(m.net.down_bps), col(ac)) + `<div class="sd-dsub"><span style="color:${amber}">↑ ${fmtBytes(m.net.up_bps)} upload</span> · <span style="color:${col(ac)}">↓ ${fmtBytes(m.net.down_bps)} download</span> · last minute</div><canvas class="sd-dcv"></canvas>`;
+        draw = () => sparkline(q(".sd-dcv"), [downH, upH], 0, [col(ac), amber]);
+      } else if (k === "disk") {
+        html = head("Disks", `${(m.disks || []).length} drive${(m.disks || []).length === 1 ? "" : "s"}`, amber) + `<div class="sd-dlist">` + (m.disks || []).map((d) => `<div class="sd-dr big"><span>${esc(d.mount)}</span><span>${d.used_gb} / ${d.total_gb} GB · ${Math.round(d.percent)}%</span>${meter(d.percent, amber)}</div>`).join("") + `</div>`;
+      } else if (k === "proc") {
+        html = head("Busiest apps", "", col(ac)) + `<div class="sd-dlist">${procRows(m.processes || [], "cpu", 6)}</div>` + (Object.values(el._actions || {}).some((a) => a.value === "taskmgr") ? `<button class="sd-tm" data-taskmgr>Open Task Manager</button>` : "");
+      } else {
+        html = head("This PC", batt ? Math.round(batt.percent) + "%" : "", green) + `<div class="sd-dlist"><div class="sd-stat"><span>Name</span><b>${esc(m.host || "")}</b></div><div class="sd-stat"><span>System</span><b>${esc(m.os || "")}</b></div><div class="sd-stat"><span>Running for</span><b>${upTxt(m.uptime_s)}</b></div><div class="sd-stat"><span>Processor</span><b>${cores.length} cores</b></div><div class="sd-stat"><span>Memory</span><b>${m.ram.total_gb} GB</b></div>${batt ? `<div class="sd-stat"><span>Battery</span><b>${batt.plugged ? "charging" : "on battery"}</b></div>` : ""}</div>`;
+      }
+      det.innerHTML = html; if (draw) draw();
+    },
+  };
+
   // ---------- Claude sessions: live Claude Code sessions on the PC (read from ~/.claude/projects) ----------
   W.claude = {
     title: "Claude sessions", icon: "✳️", size: { w: 8, h: 4 },
@@ -399,6 +505,7 @@
       el.style.setProperty("--h", hue);
       // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
       el.innerHTML = `<div class="icon">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
+      if (window.ResizeObserver) new ResizeObserver(() => el.classList.toggle("btn-row", el.clientHeight > 0 && el.clientHeight < 84 && el.clientWidth > el.clientHeight * 1.4)).observe(el);   // a short wide card: icon beside the name
       const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
       const ripple = (e) => {
         const r = el.getBoundingClientRect(), rip = document.createElement("span");

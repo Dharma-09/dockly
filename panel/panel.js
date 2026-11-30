@@ -218,25 +218,34 @@
     }
     return false;
   };
-  const pageScrolls = () => document.documentElement.scrollHeight > window.innerHeight + 2;
-  let sx = null, sy = null, sTarget = null;
+  const pageScrolls = () => document.documentElement.scrollHeight > window.innerHeight + 8;
+  let sx = null, sy = null, lx = 0, ly = 0, sTarget = null, dir = "";
   document.addEventListener("touchstart", (e) => {
     if (e.touches.length > 1) { sx = null; return; }                                // multi-finger = gesture, not a swipe
     // sliders / progress bars / note text use horizontal drags themselves: never turn those into page swipes
     if (e.target.closest && e.target.closest("[data-noswipe],textarea,input")) { sx = null; return; }
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY; sTarget = e.target;
+    sx = lx = e.touches[0].clientX; sy = ly = e.touches[0].clientY; sTarget = e.target; dir = "";
     if (sy > window.innerHeight - 46) showPager(2200);          // touching the bottom edge peeks the indicator
   }, { passive: true });
+  // Not passive: once the finger clearly moves up/down on a page that does not scroll, we take the gesture ourselves.
+  // Otherwise the browser may claim it (and cancel the touch) when it starts on a card, so swipes only worked at the screen edges.
   document.addEventListener("touchmove", (e) => {
-    if (sx !== null && (Math.abs(e.touches[0].clientX - sx) > 28 || Math.abs(e.touches[0].clientY - sy) > 28)) showPager(1200); // a swipe has started
-  }, { passive: true });
-  document.addEventListener("touchend", (e) => {
-    if (sx === null || !layout) return;
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
-    if (e.target.closest && e.target.closest("textarea")) return; // don't swipe while selecting note text
+    if (sx === null) return;
+    lx = e.touches[0].clientX; ly = e.touches[0].clientY;
+    const adx = Math.abs(lx - sx), ady = Math.abs(ly - sy);
+    if (adx > 28 || ady > 28) showPager(1200);                  // a swipe has started
+    if (!dir && (adx > 10 || ady > 10)) dir = ady > adx * 1.2 ? "v" : "h";
+    if (dir === "v" && e.cancelable && !pageScrolls() && !canScrollY(sTarget)) e.preventDefault();
+  }, { passive: false });
+  const swipeEnd = (x, y) => {
+    if (sx === null || !layout) { sx = null; return; }
+    const dx = x - sx, dy = y - sy, tgt = sTarget; sx = null;
+    if (tgt && tgt.closest && tgt.closest("textarea")) return;  // don't swipe while selecting note text
     if (Math.abs(dx) >= 80 && Math.abs(dx) >= Math.abs(dy) * 1.5) return goPage(page + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);   // left / right
-    if (Math.abs(dy) >= 80 && Math.abs(dy) >= Math.abs(dx) * 1.5 && !pageScrolls() && !canScrollY(sTarget)) return goPage(page + (dy < 0 ? 1 : -1), dy < 0 ? 1 : -1, true);   // up / down
-  });
+    if (Math.abs(dy) >= 60 && Math.abs(dy) >= Math.abs(dx) * 1.3 && !pageScrolls() && !canScrollY(tgt)) return goPage(page + (dy < 0 ? 1 : -1), dy < 0 ? 1 : -1, true);   // up / down
+  };
+  document.addEventListener("touchend", (e) => swipeEnd(e.changedTouches[0].clientX, e.changedTouches[0].clientY));
+  document.addEventListener("touchcancel", () => swipeEnd(lx, ly));   // the browser took the gesture: use where the finger had got to
   pager.addEventListener("click", (e) => {
     const i = e.target.dataset && e.target.dataset.i;
     if (i != null) goPage(+i, +i > page ? 1 : -1);
