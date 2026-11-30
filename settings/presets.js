@@ -100,28 +100,28 @@
     },
     {
       key: "productivity", name: "Productivity", icon: "📓", hue: 270,
-      desc: "A big checklist, clock, focus timer and Notion, Calendar, Gmail, Drive, Slack, Meet",
+      desc: "A big checklist, clock, focus timer and Notion, Calendar, Gmail, Drive, Teams, Outlook",
       actions: {
         "pro-notion": A("Notion", "ic:notion", "app", "notion:"),
         "pro-cal": A("Calendar", "ic:calendar", "url", "https://calendar.google.com"),
         "pro-gmail": A("Gmail", "ic:gmail", "url", "https://mail.google.com"),
         "pro-drive": A("Drive", "ic:drive", "url", "https://drive.google.com"),
-        "pro-slack": A("Slack", "ic:slack", "app", "slack:"),
-        "pro-meet": A("Meet", "ic:meet", "url", "https://meet.google.com"),
+        "pro-teams": A("Teams", "ic:teams", "url", "https://teams.microsoft.com"),
+        "pro-outlook": A("Outlook", "ic:outlook", "url", "https://outlook.office.com/mail/"),
       },
       pages: [{
         name: "Productivity",
         widgets: [
           hero("reminder", { title: "Today", icon: "✏️", items: ["Plan the day", "Reply to emails", "Review pull requests", "Deep work: 2 hours", "Weekly report"] }),
           side("clock", 0), side("timer", 2, { minutes: 25 }),
-          ...bottom(["pro-notion", "pro-cal", "pro-gmail", "pro-drive", "pro-slack", "pro-meet"]),
+          ...bottom(["pro-notion", "pro-cal", "pro-gmail", "pro-drive", "pro-teams", "pro-outlook"]),
         ],
       }, {
         name: "Calendar",
         widgets: [
           hero("calendar", { monday: false }),
           side("clock", 0), side("reminder", 2, { title: "Today", icon: "✏️", items: ["Plan the day", "Reply to emails"] }),
-          ...bottom(["pro-cal", "pro-gmail", "pro-notion", "pro-meet", "pro-slack", "pro-drive"]),
+          ...bottom(["pro-cal", "pro-gmail", "pro-notion", "pro-outlook", "pro-teams", "pro-drive"]),
         ],
       }],
     },
