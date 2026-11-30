@@ -68,10 +68,9 @@
     },
     {
       key: "coding", name: "Coding", icon: "💻", hue: 210,
-      desc: "Live Claude Code sessions, GitHub PRs + issues of your active repo, VS Code, Claude Code, terminal, GitHub; page 2: editor keys + music",
+      desc: "Live Claude Code sessions, GitHub PRs + commits of your active repo, VS Code, terminal, GitHub, Claude.ai; page 2: editor keys + music",
       actions: {
         "cod-vscode": A("VS Code", "ic:vscode", "app", "code"),
-        "cod-claude": A("Claude Code", "ic:claude", "command", "wt claude"),
         "cod-github": A("GitHub", "ic:github", "url", "https://github.com"),
         "cod-claudeai": A("Claude.ai", "ic:claude", "url", "https://claude.ai"),
         "cod-palette": A("Palette", "ic:search", "hotkey", "ctrl+shift+p"),
@@ -79,15 +78,15 @@
         "cod-save": A("Save", "ic:save", "hotkey", "ctrl+s"),
         "cod-run": A("Run / Debug", "ic:run", "hotkey", "f5"),
         "cod-side": A("Sidebar", "ic:sidebar", "hotkey", "ctrl+b"),
-        ...use("app-terminal", "sys-lock"),
+        ...use("app-terminal", "sys-lock", "sys-sleep"),
       },
       pages: [
         {
           name: "Coding",
           widgets: [
             hero("claude", { count: 4, snippets: true }),
-            { type: "github", x: 8, y: 0, w: 4, h: 4, opts: {} },          // open PRs + issues of the repo you're working in
-            ...bottom(["cod-vscode", "cod-claude", "app-terminal", "cod-github", "cod-claudeai", "sys-lock"]),
+            { type: "github", x: 8, y: 0, w: 4, h: 4, opts: {} },          // open PRs + latest commits of the repo you're working in
+            ...bottom(["cod-vscode", "app-terminal", "cod-github", "cod-claudeai", "sys-lock", "sys-sleep"]),
           ],
         },
         {

@@ -221,7 +221,7 @@
     },
   };
 
-  // ---------- GitHub: open pull requests + issues of the repo you are working in (asked from the PC's `gh` login) ----------
+  // ---------- GitHub: open pull requests + latest commits of the repo you are working in (asked from the PC's `gh` login) ----------
   W.github = {
     title: "GitHub repo", icon: "🐙", size: { w: 4, h: 4 },
     defaults: { repo: "" },
@@ -230,30 +230,32 @@
       el.classList.add("gh");
       el.innerHTML = `<div class="gh-head"><span class="gh-title">🐙 <b class="gh-repo">GitHub</b></span></div>
         <div class="gh-sec gh-prs"><div class="gh-h"><span>Pull requests</span><i class="gh-n">–</i></div><div class="gh-list"></div></div>
-        <div class="gh-sec gh-iss"><div class="gh-h"><span>Issues</span><i class="gh-n">–</i></div><div class="gh-list"></div></div>`;
+        <div class="gh-sec gh-com"><div class="gh-h"><span>Latest commits</span></div><div class="gh-list"></div></div>`;
       const chk = { pass: "✓", fail: "✕", pending: "●" };
-      const rows = (list, kind, empty) => list.length ? list.map((x) => `<div class="gh-row ${kind}${x.draft ? " draft" : ""}">
+      const ago = (iso) => { const m = Math.max(0, (Date.now() - Date.parse(iso)) / 60000); return m < 1 ? "now" : m < 60 ? Math.round(m) + "m" : m < 1440 ? Math.round(m / 60) + "h" : Math.round(m / 1440) + "d"; };
+      const prRows = (list) => list.length ? list.map((x) => `<div class="gh-row pr${x.draft ? " draft" : ""}">
           <span class="gh-no">#${x.n}</span><span class="gh-t">${esc(x.title)}</span>
-          ${kind === "pr" ? `<span class="gh-b ${esc(x.checks || "")}">${x.draft ? "draft" : x.review === "approved" ? "✓ approved" : x.review === "changes_requested" ? "changes" : chk[x.checks] || ""}</span>` : `<span class="gh-b">${esc((x.labels || [])[0] || "")}</span>`}</div>`).join("")
-        : `<div class="gh-none">${empty}</div>`;
+          <span class="gh-b ${esc(x.checks || "")}">${x.draft ? "draft" : x.review === "approved" ? "✓ approved" : x.review === "changes_requested" ? "changes" : chk[x.checks] || ""}</span></div>`).join("")
+        : `<div class="gh-none">No open pull requests</div>`;
+      const comRows = (list) => list.length ? list.map((x) => `<div class="gh-row com"><span class="gh-no">${esc(x.sha)}</span><span class="gh-t">${esc(x.msg)}</span><span class="gh-b">${esc(ago(x.when))}</span></div>`).join("")
+        : `<div class="gh-none">No commits yet</div>`;
       const draw = (d) => {
         el.querySelector(".gh-repo").textContent = d.repo;
         el.querySelector(".gh-prs .gh-n").textContent = d.pr_count >= 30 ? "30+" : d.pr_count;
-        el.querySelector(".gh-iss .gh-n").textContent = d.issue_count >= 30 ? "30+" : d.issue_count;
-        el.querySelector(".gh-prs .gh-list").innerHTML = rows(d.prs, "pr", "No open pull requests");
-        el.querySelector(".gh-iss .gh-list").innerHTML = rows(d.issues, "is", "No open issues");
+        el.querySelector(".gh-prs .gh-list").innerHTML = prRows(d.prs);
+        el.querySelector(".gh-com .gh-list").innerHTML = comRows(d.commits || []);
       };
       let got = false, dead = false;
       const load = async () => {
-        if (window.DOCKLY_DEMO) return draw({ repo: "you/dockly", pr_count: 3, issue_count: 7,
+        if (window.DOCKLY_DEMO) return draw({ repo: "you/dockly", pr_count: 3,
           prs: [{ n: 42, title: "Add Claude sessions widget", draft: false, review: "approved", checks: "pass" }, { n: 41, title: "Weather from the PC", checks: "pending" }, { n: 39, title: "Fix sleep on wake", draft: true }],
-          issues: [{ n: 18, title: "Calendar: start the week on Monday", labels: ["idea"] }, { n: 17, title: "Android app: keep screen on", labels: ["bug"] }, { n: 12, title: "Tailscale pairing QR" }] });
+          commits: [{ sha: "a1b2c3d", msg: "feat: GitHub widget shows PRs and commits", when: new Date(Date.now() - 12 * 60000).toISOString() }, { sha: "9f8e7d6", msg: "fix: Sleep no longer re-triggers on wake", when: new Date(Date.now() - 3 * 3600000).toISOString() }, { sha: "5c4b3a2", msg: "docs: Tailscale pairing guide", when: new Date(Date.now() - 26 * 3600000).toISOString() }] });
         try {
           const r = await fetch("/api/github" + (o.repo ? "?repo=" + encodeURIComponent(o.repo) : ""), { headers: (window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {}, cache: "no-store" });
           if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch {} throw new Error(m || r.status); }
           draw(await r.json()); got = true;
         } catch (e) {
-          if (!got && !dead) { el.querySelector(".gh-prs .gh-list").innerHTML = `<div class="gh-none">${esc(String(e.message || e))}</div>`; el.querySelector(".gh-iss .gh-list").innerHTML = ""; }
+          if (!got && !dead) { el.querySelector(".gh-prs .gh-list").innerHTML = `<div class="gh-none">${esc(String(e.message || e))}</div>`; el.querySelector(".gh-com .gh-list").innerHTML = ""; }
         }
       };
       load();

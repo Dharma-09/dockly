@@ -1,4 +1,4 @@
-"""Open pull requests and issues of the repo you're working in, for the GitHub widget.
+"""Open pull requests and latest commits of the repo you're working in, for the GitHub widget.
 
 Uses the GitHub CLI (`gh`) that is already logged in on this PC, so Dockly never sees or stores a GitHub token.
 "Active repo" = the GitHub repo of your most recently used Claude Code session (or a repo you pick in the widget).
@@ -54,7 +54,7 @@ def _checks(rollup) -> str:
 
 
 def snapshot(repo: str):
-    """{repo, prs:[...], issues:[...], pr_count, issue_count} (cached 60 s)."""
+    """{repo, prs:[...], commits:[...], pr_count} (cached 60 s)."""
     if not REPO_RE.match(repo or ""):
         raise ValueError("bad repo")
     hit = _cache.get(repo)
@@ -62,13 +62,15 @@ def snapshot(repo: str):
         return hit[1]
     prs = json.loads(_run(["gh", "pr", "list", "-R", repo, "--state", "open", "--limit", "30", "--json",
                            "number,title,author,isDraft,reviewDecision,statusCheckRollup,updatedAt"]))
-    issues = json.loads(_run(["gh", "issue", "list", "-R", repo, "--state", "open", "--limit", "30", "--json", "number,title,labels,updatedAt"]))
+    commits = json.loads(_run(["gh", "api", f"repos/{repo}/commits?per_page=5"]))
     out = {
         "repo": repo,
-        "pr_count": len(prs), "issue_count": len(issues),
+        "pr_count": len(prs),
         "prs": [{"n": p["number"], "title": p["title"], "by": (p.get("author") or {}).get("login", ""), "draft": bool(p.get("isDraft")),
                  "review": (p.get("reviewDecision") or "").lower(), "checks": _checks(p.get("statusCheckRollup"))} for p in prs[:5]],
-        "issues": [{"n": i["number"], "title": i["title"], "labels": [l["name"] for l in (i.get("labels") or [])][:2]} for i in issues[:5]],
+        "commits": [{"sha": c["sha"][:7], "msg": (c["commit"]["message"] or "").splitlines()[0] if (c["commit"]["message"] or "").strip() else "",
+                     "by": ((c.get("author") or {}).get("login") or c["commit"]["author"]["name"]),
+                     "when": c["commit"]["author"]["date"]} for c in commits[:5]],
     }
     _cache[repo] = (time.time(), out)
     return out
