@@ -1,12 +1,11 @@
 """Open-site-or-switch-to-it for website buttons (Windows).
 
-A press on a website button should jump to the browser tab that already has that site open, and only open a new tab if
-there is none. (A long-press always opens a new tab; that part lives in actions.py.)
+A press on a website button jumps straight to the browser tab that already has that site open, and only opens a new tab
+if there is none. (A long-press always opens a new tab; that part lives in actions.py.)
 
-How: a browser only exposes the title of its ACTIVE tab, so we
-  1. look for a browser window whose current tab title matches the site, and bring it forward;
-  2. otherwise step through each browser window's tabs with Ctrl+Tab, reading the title after each step, and stop on the match.
-     (A full circle ends on the tab you started on, so nothing moves if the site isn't open.)
+How: the browser's tab strip is read through Windows UI Automation, which lists every tab's title without touching the
+browser. The matching tab is selected directly (no stepping through tabs, no flicker). Tab titles are matched against
+a per-site hint (see HINTS) or the action's own `match` text.
 """
 import re
 import time
@@ -66,42 +65,93 @@ def _clean(title: str) -> str:
     return t.strip()
 
 
+_uia = {"c": None, "ui": None, "bad": False}
+_TAB, _TABITEM = 50018, 50019
+_SUFFIX = re.compile(r" - (Memory usage|Audio playing|Muted|Camera recording|Microphone recording|Sharing|Recording).*$", re.I)
+
+
+def _client():
+    """The UI Automation client (created once). None if it is not available."""
+    if _uia["bad"]:
+        return None
+    if _uia["c"] is None:
+        try:
+            import comtypes.client
+            comtypes.client.GetModule("UIAutomationCore.dll")
+            from comtypes.gen import UIAutomationClient as UIA
+            _uia["ui"] = UIA
+            _uia["c"] = comtypes.client.CreateObject("{ff48dba4-60ef-4201-aa87-54103eef594e}", interface=UIA.IUIAutomation)
+        except Exception:
+            _uia["bad"] = True
+            return None
+    return _uia["c"]
+
+
+def tabs_of(hwnd) -> list:
+    """[{name, selected, el}] for the tabs in a browser window's tab strip (empty if it has none / UIA is unavailable)."""
+    c = _client()
+    if c is None:
+        return []
+    UIA = _uia["ui"]
+    out = []
+    try:
+        root = c.ElementFromHandle(hwnd)
+        strips = root.FindAll(UIA.TreeScope_Descendants, c.CreatePropertyCondition(UIA.UIA_ControlTypePropertyId, _TAB))
+        for i in range(strips.Length):
+            items = strips.GetElement(i).FindAll(UIA.TreeScope_Descendants, c.CreatePropertyCondition(UIA.UIA_ControlTypePropertyId, _TABITEM))
+            for j in range(items.Length):
+                e = items.GetElement(j)
+                name = _SUFFIX.sub("", e.CurrentName or "")
+                sel = False
+                try:
+                    sel = bool(e.GetCurrentPattern(UIA.UIA_SelectionItemPatternId).QueryInterface(UIA.IUIAutomationSelectionItemPattern).CurrentIsSelected)
+                except Exception:
+                    pass
+                out.append({"name": name, "selected": sel, "el": e})
+    except Exception:
+        return []
+    return out
+
+
+def select_tab(tab) -> bool:
+    try:
+        UIA = _uia["ui"]
+        tab["el"].GetCurrentPattern(UIA.UIA_SelectionItemPatternId).QueryInterface(UIA.IUIAutomationSelectionItemPattern).Select()
+        return True
+    except Exception:
+        return False
+
+
+def find_tab(ok):
+    """Look through every browser window's tab strip for a tab whose title satisfies ok(title.lower()).
+    Returns (hwnd, tab, tabs_of_that_window) or None. Selects nothing."""
+    for b in BROWSERS:
+        for hwnd, _t, _p in winfocus.find_windows("proc:" + b):
+            tabs = tabs_of(hwnd)
+            for t in tabs:
+                if ok(_clean(t["name"])):
+                    return hwnd, t, tabs
+    return None
+
+
 def focus_site(url: str, match: str = "") -> bool:
-    """Bring the tab that has `url`'s site open to the front. True if found, False if it isn't open."""
+    """Bring the tab that has `url`'s site open to the front, directly. True if found, False if it isn't open."""
     if not winfocus.AVAILABLE:
         return False
     ok = matcher(url, match)
     if ok is None:
         return False
-    wins = []
+    # 1) a window whose current tab already matches (also covers app-style windows without a tab strip)
     for b in BROWSERS:
-        wins += winfocus.find_windows("proc:" + b)
-    if not wins:
-        return False
-    # 1) a window whose current tab already matches
-    for hwnd, title, _p in wins:
-        if ok(_clean(title)):
+        for hwnd, title, _p in winfocus.find_windows("proc:" + b):
+            if ok(_clean(title)):
+                webmedia._raise(hwnd)
+                return True
+    # 2) a background tab, found by reading the tab strip and selected directly
+    hit = find_tab(ok)
+    if hit:
+        hwnd, tab, _tabs = hit
+        if select_tab(tab):
             webmedia._raise(hwnd)
             return True
-    # 2) look inside each window's tabs
-    u = winfocus.user32
-    back_to = u.GetForegroundWindow()
-    found = False
-    try:
-        for hwnd, title, _p in wins:
-            webmedia._raise(hwnd)
-            time.sleep(0.18)
-            start = _clean(winfocus._title(hwnd))
-            for _ in range(MAX_TABS):
-                webmedia._chord(0x11, 0x09)          # Ctrl+Tab
-                time.sleep(0.11)
-                t = _clean(winfocus._title(hwnd))
-                if ok(t):
-                    found = True
-                    return True
-                if t == start:                       # back where we began: no such tab in this window
-                    break
-    finally:
-        if not found and back_to and u.IsWindow(back_to):
-            webmedia._raise(back_to)
     return False

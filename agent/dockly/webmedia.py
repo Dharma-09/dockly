@@ -53,45 +53,34 @@ def _all_browser_windows():
 def skip(cmd: str, media_title: str) -> bool:
     """Press YouTube's next/previous shortcut in the browser tab that is playing `media_title`.
 
-    The playing tab can be a background tab of ANY browser window, so we look at every window's current tab first, then
-    step through each window's tabs (Ctrl+Tab). Afterwards we step back to the tab you were on and hand the focus back."""
+    The playing tab can be a background tab of ANY browser window. We find it by reading the tab strips (UI Automation, no
+    stepping through tabs), select it, press the key, then select the tab you were on and hand the focus back."""
+    from . import browsertabs
     if not winfocus.AVAILABLE or cmd not in ("next", "prev") or not media_title:
         return False
-    # compare letters and digits only: YouTube collapses double spaces and may change symbols in the tab title,
-    # so "Gale Lag Ja -  Lyrical | De Dana Dan" (media session) must still match "Gale Lag Ja - Lyrical | De Dana Dan ..." (tab)
+    # compare letters and digits only: YouTube collapses double spaces and may change symbols in the tab title
     key = _norm(media_title)[:24]
     if len(key) < 6:
         return False
-    is_yt = lambda t: key in _norm(t) and "youtube" in t.lower()   # noqa: E731
-    wins = _all_browser_windows()
-    if not wins:
-        return False
+    is_yt = lambda t: key in _norm(t)   # noqa: E731
     u = winfocus.user32
     back_to = u.GetForegroundWindow()
-    target, orig_title, cycled, before_title = None, "", False, ""
+    target, back_tab, before_title = None, None, ""
     try:
-        for hwnd, title, _p in wins:                      # 1) a window whose open tab is already the video
-            if is_yt(title):
-                target, before_title = hwnd, title
-                break
-        if target is None:                                # 2) look inside each window's tabs
-            for hwnd, title, _p in wins:
-                _raise(hwnd)
-                time.sleep(0.2)
-                orig_title = winfocus._title(hwnd)
-                for _ in range(40):
-                    _chord(0x11, 0x09)                    # Ctrl+Tab
-                    time.sleep(0.13)
-                    t = winfocus._title(hwnd)
-                    if is_yt(t):
-                        target, before_title, cycled = hwnd, t, True
-                        break
-                    if t == orig_title:                   # full circle: not in this window
-                        break
-                if target is not None:
+        hit = browsertabs.find_tab(is_yt)
+        if hit:
+            target, tab, tabs = hit
+            before_title = tab["name"]
+            back_tab = next((t for t in tabs if t["selected"] and t is not tab), None)   # the tab you were on
+            if not tab["selected"]:
+                browsertabs.select_tab(tab)
+        else:                                            # no tab strip (app-style window): the window title is the video
+            for hwnd, title, _p in _all_browser_windows():
+                if key in _norm(title):
+                    target, before_title = hwnd, title
                     break
         if target is None:
-            print(f"[dockly] {cmd}: playing tab NOT found among {len(wins)} browser window(s)", flush=True)
+            print(f"[dockly] {cmd}: playing tab NOT found", flush=True)
             return False
         if u.GetForegroundWindow() != target:
             _raise(target)
@@ -99,18 +88,14 @@ def skip(cmd: str, media_title: str) -> bool:
         _chord(VK_SHIFT, VK_N if cmd == "next" else VK_P)
         if cmd == "prev":
             time.sleep(0.9)
-            if winfocus._title(target) == before_title:   # no playlist: go back in the browser history instead
+            now = next((t["name"] for t in browsertabs.tabs_of(target) if t["selected"]), "")
+            if now == before_title:                      # no playlist: go back in the browser history instead
                 _chord(VK_MENU, VK_LEFT)
         time.sleep(0.15)
-        if cycled and orig_title:                         # step back to the tab you were on
-            time.sleep(0.4)
-            for _ in range(40):
-                if winfocus._title(target) == orig_title:
-                    break
-                _chord(0x11, 0x09)
-                time.sleep(0.13)
+        if back_tab is not None:                         # straight back to the tab you were on
+            browsertabs.select_tab(back_tab)
     finally:
         if back_to and u.IsWindow(back_to) and (target is None or back_to != target):
             _raise(back_to)
-    print(f"[dockly] {cmd}: playing tab {'found' if target is not None else 'NOT found'} among {len(wins)} browser window(s)", flush=True)
+    print(f"[dockly] {cmd}: done", flush=True)
     return target is not None
