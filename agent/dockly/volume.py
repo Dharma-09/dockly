@@ -2,6 +2,7 @@
 Called from worker threads, so each call initialises COM for its own thread."""
 import platform
 import sys
+import time
 from contextlib import contextmanager
 
 try:
@@ -29,13 +30,21 @@ def _endpoint():
         comtypes.CoUninitialize()
 
 
+_cache = {"t": 0.0, "v": None}
+
+
 def get():
-    """{"level": 0-100, "muted": bool} or None."""
+    """{"level": 0-100, "muted": bool} or None. Opening the audio device costs real CPU, so a reading is reused for 1 s
+    (our own changes clear it, so the phone still sees them at once)."""
     if not AVAILABLE:
         return None
+    if time.monotonic() - _cache["t"] < 1.0 and _cache["v"] is not None:
+        return _cache["v"]
     try:
         with _endpoint() as v:
-            return {"level": round(v.GetMasterVolumeLevelScalar() * 100), "muted": bool(v.GetMute())}
+            _cache["v"] = {"level": round(v.GetMasterVolumeLevelScalar() * 100), "muted": bool(v.GetMute())}
+            _cache["t"] = time.monotonic()
+            return _cache["v"]
     except Exception as e:
         global last_error
         last_error = f"{type(e).__name__}: {e}"
@@ -45,6 +54,7 @@ def get():
 def set_level(percent: float) -> bool:
     if not AVAILABLE:
         return False
+    _cache["t"] = 0.0
     try:
         with _endpoint() as v:
             v.SetMasterVolumeLevelScalar(max(0.0, min(1.0, float(percent) / 100)), None)
@@ -59,6 +69,7 @@ def set_mute(on: bool | None = None) -> bool:
     """on=None toggles."""
     if not AVAILABLE:
         return False
+    _cache["t"] = 0.0
     try:
         with _endpoint() as v:
             v.SetMute(int(not v.GetMute()) if on is None else int(on), None)

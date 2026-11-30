@@ -620,3 +620,11 @@ body.portrait .sm-body { grid-template-columns: 1fr; } body.portrait .sm-left { 
 .fc::after { content: ""; position: absolute; inset: 0; border-radius: .13em; box-shadow: 0 .06em .18em rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .05); pointer-events: none; z-index: 6; }
 .fc-ampm { position: absolute; left: .09em; bottom: .06em; font-size: .13em; font-weight: 700; color: #aab2c0; z-index: 7; letter-spacing: .04em; }
 @media (prefers-reduced-motion: reduce) { .fc.go1 .fc-ft, .fc.go1 .fc-fb, .fc.go2 .fc-ft, .fc.go2 .fc-fb { animation-duration: .01s; animation-delay: 0s; } }
+
+/* ---------- battery saver: no endless animation, no blur (the phone can idle, the PC GPU stays quiet) ---------- */
+body::before { animation: none; }                                  /* the drifting background gradient */
+.weather .wx-art { animation: none; }                              /* the floating weather picture */
+.btn .app-ic { animation: none; }                                  /* the breathing app icons */
+.eq i { animation: none; transform: scaleY(.62); }                 /* equaliser bars (static while playing) */
+.cl-row.working .cl-dot, .cl-row.waiting .cl-dot { animation: none; }
+.card { -webkit-backdrop-filter: none; backdrop-filter: none; }    /* live blur behind every card is the most expensive effect on a phone */

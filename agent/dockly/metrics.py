@@ -6,6 +6,8 @@ import time
 
 import psutil
 
+from . import procs_fast
+
 SKIP_FS = {"squashfs", "tmpfs", "devtmpfs", "overlay", "iso9660"}
 
 
@@ -48,14 +50,23 @@ class Metrics:
     def _processes(self):
         if time.time() - self._proc_t < 3:
             return self._proc_cache
-        procs = []
-        for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"]):
-            info = p.info
-            if info["name"] in ("System Idle Process", "Idle"):
-                continue
-            procs.append({"pid": info["pid"], "name": info["name"] or "?",
-                          "cpu": round((info["cpu_percent"] or 0) / self._ncpu, 1),  # psutil: 100% = one core
-                          "mem": round(info["memory_percent"] or 0, 1)})
+        procs = None
+        if procs_fast.AVAILABLE and not getattr(self, "_fast_broken", False):
+            try:   # one system call (~10 ms) instead of opening every process one by one (over 1 s)
+                procs = procs_fast.snapshot(self._ncpu, psutil.virtual_memory().total)
+                procs = [p for p in procs if p["name"] not in ("System Idle Process", "Idle")]
+            except Exception:
+                self._fast_broken = True
+                procs = None
+        if procs is None:
+            procs = []
+            for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent"]):
+                info = p.info
+                if info["name"] in ("System Idle Process", "Idle"):
+                    continue
+                procs.append({"pid": info["pid"], "name": info["name"] or "?",
+                              "cpu": round((info["cpu_percent"] or 0) / self._ncpu, 1),  # psutil: 100% = one core
+                              "mem": round(info["memory_percent"] or 0, 1)})
         procs.sort(key=lambda x: x["cpu"], reverse=True)
         self._proc_mem = sorted(procs, key=lambda x: x["mem"], reverse=True)[:6]   # same pass, biggest memory users (System card)
         self._proc_cache, self._proc_t = procs[:6], time.time()

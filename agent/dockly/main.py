@@ -215,6 +215,10 @@ def after_command(delay: float = 0.3):
     asyncio.get_running_loop().create_task(_go())
 
 
+def _widget_types() -> set:
+    return {w.get("type") for p in cfg.data.get("pages", []) for w in p.get("widgets", [])}
+
+
 async def get_snapshot():
     """One shared sample per second, whoever asks (phone, preview, /api/metrics).
     Each Metrics.snapshot() call moves the network-rate baseline, so calling it once per client
@@ -223,7 +227,8 @@ async def get_snapshot():
         if _snap["data"] is None or time.monotonic() - _snap["t"] > 0.9:
             data = await asyncio.to_thread(metrics.snapshot)
             data["media"], data["volume"] = await get_media_state()  # (None, None) when unavailable
-            data["claude"] = await asyncio.to_thread(claude_sessions.snapshot)    # live Claude Code sessions (Claude widget)
+            if "claude" in _widget_types():                                          # only scan Claude sessions if a page has that widget
+                data["claude"] = await asyncio.to_thread(claude_sessions.snapshot)
             for fn in snapshot_extras:
                 try:
                     await fn(data)
