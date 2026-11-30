@@ -116,7 +116,7 @@
   $("#dimSel").onchange = (e) => { cfg.ui.dim_after_min = +e.target.value; changed(); };
   $("#islandOn").onchange = (e) => { cfg.ui.island = e.target.checked; changed(); };
 
-  // ---------- Claude Code on the phone (both switches are off until you turn them on) ----------
+  // ---------- Claude Code on the phone (both switches are on by default) ----------
   async function refreshHook() {
     try {
       const h = await (await fetch("/api/claude/hook")).json();
@@ -126,7 +126,7 @@
     } catch { return {}; }
   }
   function loadClaude() {
-    const c = cfg.claude || (cfg.claude = { approve: false, launch: false, approve_timeout: 60 });
+    const c = cfg.claude || (cfg.claude = { approve: true, launch: true, approve_timeout: 60 });
     $("#ccApprove").checked = !!c.approve; $("#ccLaunch").checked = !!c.launch; $("#ccWait").value = String(c.approve_timeout || 60);
     refreshHook();
   }

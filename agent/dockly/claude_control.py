@@ -7,8 +7,8 @@ Where the data comes from (nothing here talks to the internet or reads your code
   ~/.claude/projects/*/<id>.jsonl   the session transcripts: token usage of every reply, model, last messages
   `claude --bg ...`, `claude stop`  the official background-session commands
 
-Approvals use Claude Code's own PermissionRequest hook (see claude_hook.py). It is OFF until you switch it on in
-Settings, and Dockly only adds one clearly marked entry to ~/.claude/settings.json (with a backup).
+Approvals use Claude Code's own PermissionRequest hook (see claude_hook.py). It is ON by default (switch it off in
+Settings), and Dockly only adds one clearly marked entry to ~/.claude/settings.json (with a backup).
 """
 import asyncio
 import json

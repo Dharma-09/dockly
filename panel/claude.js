@@ -3,7 +3,7 @@
      ccusage   - tokens used in the last 5 hours / 7 days (optional budgets), and which sessions used the most
      ccapprove - permission requests Claude is waiting on: Allow / Allow for this session / Deny
      cclaunch  - start a background session with a model, effort level and permission mode
-   Things that change what Claude may do (approve, start, stop) are switched off until you allow them in Settings. */
+   Things that change what Claude may do (approve, start, stop) are on by default and can be switched off in Settings. */
 (function () {
   const W = window.DOCKLY_WIDGETS;
   if (!W) return;
