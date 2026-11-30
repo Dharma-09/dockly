@@ -11,6 +11,16 @@ from . import procs_fast
 SKIP_FS = {"squashfs", "tmpfs", "devtmpfs", "overlay", "iso9660"}
 
 
+def _os_name() -> str:
+    """'Windows 11' (platform.release() still says 10 on Windows 11; the build number tells them apart)."""
+    if platform.system() == "Windows":
+        try:
+            return "Windows 11" if int(platform.version().split(".")[2]) >= 22000 else f"Windows {platform.release()}"
+        except (IndexError, ValueError):
+            pass
+    return f"{platform.system()} {platform.release()}"
+
+
 class Metrics:
     def __init__(self):
         self._net = psutil.net_io_counters()
@@ -104,7 +114,7 @@ class Metrics:
         return {
             "ts": now,
             "host": platform.node(),
-            "os": f"{platform.system()} {platform.release()}",
+            "os": _os_name(),
             "cpu": {"percent": round(sum(per_core) / max(len(per_core), 1), 1),
                     "cores": per_core,
                     "freq_mhz": round(freq.current) if freq else None},

@@ -1,0 +1,11 @@
+name: Feature or widget idea
+description: Suggest a widget, template or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: {label: What would you like?, description: What should it do and why would it be useful?}
+    validations: {required: true}
+  - type: textarea
+    id: extra
+    attributes: {label: Anything else?, description: Screenshots, mock-ups, links}

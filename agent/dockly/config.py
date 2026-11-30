@@ -17,7 +17,7 @@ DEFAULT_CONFIG = {
     "lan_enabled": False,  # False = only localhost/USB. True = phone can connect over Wi-Fi.
     "token": "",           # admin/preview token (never put in a QR). Generated on first run.
     "devices": [],         # paired phones: {id, name, hash (sha256 of its token), created, last_seen}
-    "legacy_phone_token": True,   # True = the old "token in the link" still works on the phone port; switched off on the first one-time pairing
+    "legacy_phone_token": False,  # old "token in the link" mode for the phone port. Off for new installs (pair with the QR / code instead)
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy"},
     "ui": {"dim_after_min": 0, "island": True, "labels": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
@@ -149,8 +149,16 @@ class Config:
         if CONFIG_PATH.exists():
             try:
                 data.update(json.loads(CONFIG_PATH.read_text(encoding="utf-8")))
-            except json.JSONDecodeError:
-                print("[dockly] config.json is broken, using defaults")
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                # Never overwrite a damaged file with defaults: keep it next to the new one so nothing is lost.
+                backup = CONFIG_PATH.with_name(f"config.broken-{time.strftime('%Y%m%d-%H%M%S')}.json")
+                try:
+                    os.replace(CONFIG_PATH, backup)
+                    print(f"[dockly] config.json is damaged. Kept a copy as {backup.name} and started with defaults.", flush=True)
+                except OSError:
+                    print("[dockly] config.json is damaged and could not be backed up; using defaults (file left as it is).", flush=True)
+                    data["token"] = secrets.token_urlsafe(24)
+                    return data
         if not data.get("token"):
             data["token"] = secrets.token_urlsafe(24)
             self._write(data)          # only write on first run: reading must never touch the file

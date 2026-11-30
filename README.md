@@ -25,48 +25,23 @@
   <img src="docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
 </p>
 
-**Get started in a minute:** `git clone https://github.com/Dharma-09/dockly`, run `dockly.bat` (it sets up Python for you), then scan the QR code in Settings with your phone. Full walkthrough in the [guide](https://dharma-09.github.io/dockly/).
+## Quick start
 
-📖 **New here?** Read the guide in [`docs/`](docs/index.html) (served by GitHub Pages once published): how it works, quick start, pairing, templates, troubleshooting.
-
-Dockly = **Re**use an old phone as a **Deck**: a small Python agent on your PC, a plain HTML/JS panel on the phone (no build step), and an optional Android app.
+You need a PC running **Windows 10/11** and **Python 3.10+**, plus a phone (any old iPhone or Android).
 
 ```
-dockly/
-├── agent/                 # PC side (Python)
-│   ├── run.py             # start here
-│   ├── requirements.txt
-│   └── dockly/
-│       ├── main.py        # API, WebSocket, static files
-│       ├── config.py      # config.json: layout, actions, token
-│       ├── metrics.py     # CPU/RAM/GPU/disk/net/processes
-│       └── actions.py     # Control Deck actions (url/app/hotkey/media/system/command)
-├── panel/                 # what the PHONE shows (HTML/CSS/JS)
-│   ├── index.html  panel.css  panel.js
-│   └── widgets.js         # widget registry — add new widgets here
-├── settings/              # layout editor on the PC (drag/resize grid)
-├── android/               # Kotlin fullscreen WebView app + QR pairing
-└── scripts/usb.sh|ps1     # adb reverse for USB mode
+git clone https://github.com/Dharma-09/dockly
+cd dockly
+dockly.bat          # first run creates the Python environment and installs everything, then starts Dockly
 ```
 
----
+1. Dockly opens its **Settings** page at `http://127.0.0.1:8766/settings/` (this PC only).
+2. Press **Templates**, pick one (Desk, Entertainment, Coding, Productivity, System), then **Save**.
+3. Open **Connect phone**, scan the **QR code** with the phone's camera (same Wi-Fi), and the panel appears. Add it to the Home Screen for a full-screen app.
 
-## How it works
+Prefer a walkthrough with screenshots? Read the **[guide](https://dharma-09.github.io/dockly/)**.
 
-```
- ┌──────────── PC ────────────┐            ┌──────── Phone ────────┐
- │ agent (FastAPI :8765)      │  USB: adb  │ Dockly app (WebView)  │
- │  ├ /api/layout   (token)   │◄──reverse──┤  loads /panel/?token= │
- │  ├ /ws  metrics every 1s   │  or Wi-Fi  │  renders widgets      │
- │  ├ /api/action/{id}        │            │  taps → action id     │
- │  └ /settings  (localhost)  │            └───────────────────────┘
- └────────────────────────────┘
-```
-Security rule: **commands only live on the PC.** The phone just says "run action a2". It never sees what a2 does.
-
----
-
-### Run it with one command (Windows)
+### Run it with one command
 
 ```
 dockly              run in this window (Ctrl+C stops it); first run sets up Python + packages
@@ -76,98 +51,121 @@ dockly status       running? auto-start on?
 dockly autostart    start hidden at every Windows login
 dockly noautostart  turn that off
 ```
+In PowerShell type `.\dockly`. On Git Bash, macOS or Linux use `./dockly.sh`. The log file is `agent/dockly.log`. Starting a second copy is harmless: it exits and says Dockly is already running.
 
-(In PowerShell type `.\dockly`.) These wrap `scripts/autostart.ps1`.
+## Features
 
-Log file: `agent/dockly.log`. Starting a second copy is harmless; it exits and says Dockly is already running.
+| | |
+|---|---|
+| **Live dashboard** | Flip clock (or classic digits), weather that follows your PC's location, a month calendar like the iPhone one, a sand-timer focus timer, checklists |
+| **System monitor** | One card you tap to switch between CPU (every core), Memory, GPU (NVIDIA), Disks and Apps; plus battery and network |
+| **What's Playing** | Reads the Windows media session: Spotify, YouTube, VLC, Apple Music... Drag the progress bar, skip, shuffle/repeat, vertical volume slider. Next/previous even work for plain YouTube videos in the browser |
+| **Control Deck** | Big app buttons. Tap = jump to the window or browser tab that is already open (no duplicate tabs), long-press = open a new one. Also hotkeys, media keys, lock and sleep |
+| **Claude Code sessions** | Which of your Claude Code sessions are working, which need you, and what Claude said last. Read locally from `~/.claude/projects` |
+| **GitHub card** | Open pull requests (review and CI status) and the latest commits of the repo you're working in, via your own `gh` login (Dockly never stores a token) |
+| **Templates + editor** | Five ready-made templates, a drag-and-resize 12x6 grid editor, multiple pages, themes, live preview, undo/redo |
+| **Made to idle** | No cloud, no accounts. Light on the PC (a few percent of one CPU core with a phone connected) and on the phone (no endless animations, no blur); optional idle dimming |
+| **Feels good** | Haptic taps (Android vibration; iPhone with iOS 17.4+), dynamic-island style now-playing pill, three-finger mute |
 
-## Step-by-step plan
+## How it works
 
-### Phase 1 — Agent + panel in a browser (day 1) ✅ code included
-1. Install Python 3.10+.
-2. ```bash
-   cd dockly
-   python -m venv .venv
-   # Windows: .venv\Scripts\activate    Mac/Linux: source .venv/bin/activate
-   pip install -r agent/requirements.txt
-   python agent/run.py
-   ```
-3. Settings opens at `http://127.0.0.1:8766/settings/` (admin port, this PC only; the phone uses port 8765). The **Live preview** at the bottom is exactly what the phone will show.
-4. Learn the code in this order: `metrics.py` → `main.py` → `panel/panel.js` → `panel/widgets.js`.
+```
+ +------------- PC --------------+            +--------- Phone ---------+
+ | agent (FastAPI, port 8765)    |  USB: adb  | Dockly app / Safari     |
+ |  /api/layout   (device auth)  |<--reverse--+  loads /panel/          |
+ |  /ws  stats every second      |  or Wi-Fi  |  renders the widgets    |
+ |  /api/action/{id}             |  or        |  a tap sends an action  |
+ |  settings (127.0.0.1:8766)    |  Tailscale |  id, nothing else       |
+ +-------------------------------+            +-------------------------+
+```
 
-### Phase 2 — Put it on the phone (day 2) ✅ code included
-**Fastest test (no app):** turn on Wi-Fi mode in Settings → Connect phone, Save, restart the agent, then open the Wi-Fi URL in Chrome on the phone (same network). Allow port 8765 in your firewall if asked.
+A small Python agent runs on the PC. The phone shows a plain HTML/CSS/JS panel (no build step) that the agent serves. **Commands only live on the PC:** the phone just says "run action a2" and never sees what a2 does.
 
-**USB mode (no Wi-Fi needed):**
-1. On the phone: Settings → About → tap *Build number* 7× → Developer options → enable **USB debugging**.
-2. Install [Android platform-tools](https://developer.android.com/tools/releases/platform-tools) (gives you `adb`).
-3. Plug in the phone, accept the prompt, run `scripts/usb.sh` (or `scripts\usb.ps1`).
-4. On the phone, open the USB URL from Settings → Connect phone.
+### Connecting the phone
 
-### Phase 3 — Build the Android app (day 3–4) ✅ code included
-1. Install Android Studio → *Open* the `android/` folder (it creates the Gradle wrapper for you).
-2. Plug in the phone → ▶ Run. The app is fullscreen, keeps the screen on, and retries if the PC is offline.
-3. First launch: **Scan QR** (from Settings → Connect phone) or paste the URL. Long-press the panel to change it later.
-4. Build an APK: *Build → Build APK(s)*. Copy it to `scripts/dockly.apk` and the USB script installs it automatically.
+| Way | Good for | How |
+|---|---|---|
+| **Wi-Fi** (same network) | Easiest | Settings -> Connect phone -> scan the QR |
+| **Tailscale** | From any network (mobile data, office Wi-Fi) | Install [Tailscale](https://tailscale.com) on the PC and the phone, then use the Tailscale link and QR in Settings. Traffic is end-to-end encrypted |
+| **USB** (Android) | No Wi-Fi at all | Enable USB debugging, run `scripts/usb.ps1` (or `usb.sh`), open the USB link |
 
-### Phase 4 — Customize (ongoing) ✅ code included
-- **Layout tab:** add widgets, drag to move, drag the corner to resize, multiple pages (swipe on the phone).
+The one-time pairing QR/code works once and expires after 10 minutes; the phone then keeps its own long-lived device token. Remove a phone, or sign all phones out, in Settings -> Connect phone.
+
+### The Android app (optional)
+
+A tiny Kotlin WebView app that is fullscreen, keeps the screen on and retries if the PC is offline. Open `android/` in Android Studio and press Run, or build an APK (*Build -> Build APK(s)*). First launch: scan the QR from Settings -> Connect phone.
+
+## Privacy and security
+
+- **Nothing leaves your network.** No cloud, no analytics, no account. The weather and GitHub widgets are fetched by the PC.
+- **Two ports.** The phone port (8765) serves only the panel and the device-authenticated API. Settings and pairing live on `127.0.0.1:8766` and are never exposed.
+- **Pairing** uses one-time codes; device tokens are stored hashed and can be revoked. Settings are validated on every save and the editor rejects saves from out-of-date pages.
+- **Plain HTTP on your LAN.** Pair only on networks you trust, or use Tailscale. See [SECURITY.md](SECURITY.md) for the full model and how to report a problem.
+- Files named `*.local.*`, `agent/config.json`, `agent/dockly.log` and the `private/` folder are git-ignored on purpose, for anything personal.
+
+## Customize and extend
+
+- **Layout tab:** add widgets, drag to move, drag the corner to resize, add pages (swipe on the phone).
 - **Control Deck tab:** add buttons. Kinds: `url`, `app`, `command`, `hotkey`, `media`, `system`.
-- **Add your own widget:** add one object to `panel/widgets.js`:
+- **Your own widget:** add one object to `panel/widgets.js`; it appears in the editor on its own.
   ```js
   W.uptime = {
-    title: "Uptime",
+    title: "Uptime", icon: "⏱️", size: { w: 4, h: 2 },
     mount(el) { el.innerHTML = `<div class="label">Uptime</div><div class="big">–</div>`; },
     update(m, el) { el.querySelector(".big").textContent = Math.floor(m.uptime_s / 3600) + " h"; },
   };
   ```
-  It appears in the editor automatically.
+- **Your own template:** add an entry to `settings/presets.js`.
 
-### Phase 5 — Hardening (next)
-- [ ] **HTTPS on Wi-Fi** with a self-signed cert + certificate pinning in the Android app (`WebViewClient.onReceivedSslError` checks the cert fingerprint you got from the QR).
-- [x] One-time pairing: the QR/code works once (10 min), the phone then gets its own long-lived device token (HttpOnly cookie, 1 year) - no re-scan after closing the app. Devices can be removed or all signed out in Settings. Tokens are stored hashed.
-- [x] Separate admin port: settings/pairing live on `127.0.0.1:8766` only, the phone port (8765) has no settings routes. (v0.1.0)
-- [x] Anti drive-by guard on admin (Host/Origin/Sec-Fetch-Site checks, JSON-only writes) + settings validation. (v0.1.0)
-- [x] Rate-limit `/api/action` (20 per 10s). (v0.1.0)
-- [ ] Run agent on boot: Task Scheduler (Windows), launchd (Mac), systemd user service (Linux) + a tray icon (`pystray`).
-
-### Phase 6 — Feature roadmap (pick what you like)
-| Feature | How |
-|---|---|
-| Now Playing | Windows: `winsdk` (GlobalSystemMediaTransportControls) · Linux: `playerctl` · Mac: `nowplaying-cli` |
-| Volume slider | Windows: `pycaw` · Linux: `wpctl`/`pactl` · Mac: `osascript` |
-| CPU temps | Windows: LibreHardwareMonitor web server · Linux: `psutil.sensors_temperatures()` |
-| OBS controls | `obsws-python` (OBS WebSocket v5) |
-| Home Assistant | REST API with a long-lived token stored in config |
-| GitHub CI / PR widget | GitHub REST API with a PAT stored on the PC |
-| Webhooks | `POST /api/webhook/{name}` → push value to a widget over the WebSocket |
-| Calendar | parse an ICS URL on the agent |
-| Package it | `pyinstaller --onefile agent/run.py` → single .exe, then a winget/Scoop manifest |
-| GitHub Actions | build APK + exe on every tag and attach to a Release |
-
----
+```
+dockly/
+├── agent/                  PC side (Python)
+│   ├── run.py              start here
+│   └── dockly/             main.py (API + WebSocket), config.py, metrics.py, actions.py (Control Deck),
+│                           nowplaying.py, volume.py, winfocus.py, browsertabs.py, webmedia.py (Windows),
+│                           weather.py, github.py, claude_sessions.py, tailscale.py, procs_fast.py
+├── panel/                  what the PHONE shows: index.html, panel.js, widgets.js, icons.js, haptics.js, panel.css
+├── settings/               the layout editor + templates (settings.js, presets.js)
+├── android/                Kotlin WebView app + QR pairing
+├── scripts/                usb.ps1 / usb.sh (adb reverse), autostart.ps1 (login auto-start)
+└── docs/                   the GitHub Pages guide
+```
 
 ## API reference
+
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/layout` | token | widgets + action labels |
-| GET | `/api/metrics` | token | one stats snapshot |
-| WS | `/ws` | device cookie | stats every 1s + live media updates |
-| POST | `/api/action/{id}` | token | run a Control Deck action |
-| GET/PUT | `/api/settings` | admin port (8766) | read/save full config |
-| GET | `/api/pair`, `/api/pair/qr.svg` | admin port (8766) | pairing URLs + QR |
-| POST | `/api/pair/new` | admin port (8766) | new ONE-TIME pairing code |
+| GET | `/api/layout` | device | widgets + action labels |
+| GET | `/api/metrics` | device | one stats snapshot |
+| WS | `/ws` | device | stats every second + live media updates |
+| POST | `/api/action/{id}` | device | run a Control Deck action (`?new=1` = open a new window/tab) |
+| GET | `/api/weather`, `/api/github` | device | fetched by the PC for the widgets |
+| GET/PUT | `/api/settings` | admin port | read / save the config (saves carry a revision number) |
+| GET | `/api/pair`, `/api/pair/qr.svg` | admin port | pairing links + QR |
+| POST | `/api/pair/new` | admin port | new one-time pairing code |
 | GET | `/pair?code=` | one-time code | pair a phone (sets the device cookie) |
-| GET/DELETE | `/api/devices[/id]` | admin port (8766) | list / remove paired phones |
-| POST | `/api/token/rotate` | admin port (8766) | sign out ALL phones |
-
-Phones are identified by the `dockly_device` cookie set by `/pair?code=` (one-time). `x-dockly-token` / `?token=` still work for the editor's own preview.
+| GET/DELETE | `/api/devices[/id]` | admin port | list / remove paired phones |
+| POST | `/api/token/rotate` | admin port | sign out all phones |
 
 ## Troubleshooting
-- **Phone can't connect over Wi-Fi:** same network? `lan_enabled` saved + agent restarted? Firewall allowing port 8765?
-- **Media/hotkey buttons do nothing:** `pip install pynput`. On macOS, give your terminal *Accessibility* permission.
-- **GPU widget empty:** only NVIDIA (`nvidia-smi`) for now.
-- **Lost phone / leaked code?** Settings → Connect phone → remove the phone, or *Sign out ALL phones*. Pairing codes work once and expire after 10 minutes.
-- **Run it:** `dockly` in a terminal at the project folder (or double-click `dockly.bat`; `./dockly.sh` in Git Bash). `dockly start` runs it hidden, `dockly stop` stops it, `dockly status` shows state.
+
+- **Phone can't connect:** same Wi-Fi? "Wi-Fi mode" on in Settings and saved, agent restarted, firewall allowing port 8765? Or use Tailscale.
+- **Media/hotkey buttons do nothing:** `pip install pynput` (already in the requirements). Media info needs Windows 10/11.
+- **GPU card empty:** only NVIDIA (`nvidia-smi`) is supported.
+- **Weather says unavailable:** the PC needs internet. With "Use this PC's location" on, the city comes from your IP address; or pick a city.
+- **GitHub card empty:** install the [GitHub CLI](https://cli.github.com) and run `gh auth login`.
+- **Lost a phone?** Settings -> Connect phone -> remove it, or **Sign out ALL phones**.
+
+More in the [guide's troubleshooting section](https://dharma-09.github.io/dockly/#troubleshooting).
+
+## Roadmap
+
+Windows is the first-class platform today. Ideas that would be great contributions: macOS and Linux support for media/window control, HTTPS with a pinned certificate for the Android app, a tray icon, OBS and Home Assistant widgets, a packaged `.exe` / winget install. See [CONTRIBUTING.md](CONTRIBUTING.md) and open an issue to discuss.
+
+## Contributing
+
+Dockly is small on purpose and easy to extend. Read [CONTRIBUTING.md](CONTRIBUTING.md); good first contributions are a new widget, a template or an app logo. Please follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## License
 
 MIT License, see [LICENSE](LICENSE).
