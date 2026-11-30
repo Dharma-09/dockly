@@ -73,6 +73,7 @@
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
+    document.body.classList.toggle("eco", !!(layout.ui && layout.ui.eco));   // battery saver: no blur, no moving backdrop
     // Liquid glass: five soft colour shapes behind the cards, each drifting a little on its own (CSS only, see .lq-bg)
     let lq = document.querySelector(".lq-bg");
     if (t.card === "liquid" && !lq) { lq = document.createElement("div"); lq.className = "lq-bg"; lq.innerHTML = "<i></i><i></i><i></i><i></i><i></i>"; document.body.prepend(lq); }
@@ -175,8 +176,9 @@
       el.className = "card";
       el.style.setProperty("--i", i);
       if (portrait) { // buttons stay 1 column, normal cards take half the width, wide ones the full width
-        el.style.gridColumn = `span ${w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type)) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
-        el.style.gridRow = `span ${FULL_ROW.has(w.type) && w.h >= 4 ? 3 : (w.type === "nowplaying" || w.type === "reminder") ? Math.max(2, Math.ceil(w.h / 2)) : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
+        const pr = def && def.portrait;   // a card can say how much room it needs in portrait: { cols: 1-4, rows: n }
+        el.style.gridColumn = `span ${pr ? pr.cols : w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type)) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
+        el.style.gridRow = `span ${pr ? pr.rows : FULL_ROW.has(w.type) && w.h >= 4 ? 3 : (w.type === "nowplaying" || w.type === "reminder") ? Math.max(2, Math.ceil(w.h / 2)) : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
       } else {
         el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
         el.style.gridRow = `${w.y + 1} / span ${w.h}`;
@@ -290,6 +292,13 @@
     } catch {}
   }
 
+  function drawAll() {
+    if (!lastMetrics) return;
+    if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(lastMetrics.media, lastMetrics.volume);
+    for (const m of mounted) { try { m.def.update(lastMetrics, m.el); } catch (e) { console.error(e); } }
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) drawAll(); });   // back on screen: catch up in one go
+
   function connectWs() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/ws${token ? "?token=" + encodeURIComponent(token) : ""}`);
@@ -306,9 +315,9 @@
       if (msg.type !== "metrics") return;
       if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
       if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }
-      lastMetrics = msg.data;
-      if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.data.media, msg.data.volume);
-      for (const m of mounted) { try { m.def.update(msg.data, m.el); } catch (e) { console.error(e); } }
+      lastMetrics = msg.delta && lastMetrics ? { ...lastMetrics, ...msg.data } : msg.data;   // the PC only sends what changed
+      if (document.hidden || dimEl.classList.contains("on")) return;   // screen off / dimmed to the clock: keep the data, skip the drawing
+      drawAll();
     };
     ws.onclose = (ev) => {
       if (ev.code === 4401) return askForToken("This phone was signed out on the PC. Pair it again to continue.");
@@ -381,7 +390,7 @@
   }
   function wake() {
     if (dimEl.classList.contains("on")) { swallowUntil = Date.now() + 450; clearInterval(dimClock); }
-    dimEl.classList.remove("on");
+    dimEl.classList.remove("on"); setTimeout(drawAll, 0);
     clearTimeout(idleTimer);
     const m = (layout && layout.ui && layout.ui.dim_after_min) | 0;
     if (!m || PREVIEW) return;
