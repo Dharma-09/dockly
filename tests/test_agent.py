@@ -32,7 +32,7 @@ def reset_limits():
 
 def pair(phone, admin):
     code = admin.post("/api/pair/new").json()["code"]
-    r = phone.get(f"/pair?code={code}", follow_redirects=False)
+    r = phone.post("/api/pair/claim", json={"code": code})
     assert r.status_code == 200 and main.COOKIE in phone.cookies
     return code
 
@@ -64,13 +64,12 @@ def test_new_install_has_no_reusable_phone_link(phone):
 # ---------- pairing ----------
 def test_pairing_code_works_once_and_gives_a_device_cookie(phone, admin):
     code = admin.post("/api/pair/new").json()["code"]
-    r = phone.get(f"/pair?code={code}", follow_redirects=False)
+    r = phone.post("/api/pair/claim", json={"code": code})
     assert r.status_code == 200
     assert "httponly" in r.headers["set-cookie"].lower()
     assert phone.get("/api/layout").status_code == 200                      # the cookie now authenticates
     other = TestClient(main.phone, base_url=PHONE_HOST)
-    again = other.get(f"/pair?code={code}", follow_redirects=False)
-    assert again.status_code in (302, 307) and "pair=expired" in again.headers["location"]
+    assert other.post("/api/pair/claim", json={"code": code}).status_code == 410
 
 
 def test_a_stale_stored_token_does_not_lock_out_a_valid_cookie(phone, admin):
@@ -88,7 +87,7 @@ def test_only_the_hash_of_a_device_token_is_stored(phone, admin):
 
 
 def test_wrong_codes_are_rate_limited(phone):
-    codes = [phone.get("/pair?code=AAAAAAAA", follow_redirects=False).status_code for _ in range(14)]
+    codes = [phone.post("/api/pair/claim", json={"code": "AAAAAAAA"}).status_code for _ in range(14)]
     assert 429 in codes
 
 
@@ -236,7 +235,7 @@ def test_oversized_and_malformed_bodies_are_refused(admin):
 
 def test_query_values_cannot_inject_into_weather_media_or_github(phone, admin):
     code = admin.post("/api/pair/new").json()["code"]
-    phone.get(f"/pair?code={code}", follow_redirects=False)
+    phone.post("/api/pair/claim", json={"code": code})
     assert phone.get("/api/weather?lat=abc&lon=1").status_code == 422
     assert phone.get("/api/github?repo=-x/../../etc;rm").status_code in (400, 503)      # bad repo name (or no gh installed): never run
     assert phone.post("/api/media/rm -rf").status_code == 400
@@ -290,6 +289,8 @@ def test_every_admin_route_refuses_other_computers():
 
 def test_every_admin_write_refuses_a_foreign_origin(admin):
     for r in api_routes(main.admin):
+        if any(r.path.startswith(p) for p in main.guard_exempt):         # routes that sign their requests with their own key (a private extension may add some)
+            continue
         for method in r.methods & {"POST", "PUT", "DELETE"}:
             resp = admin.request(method, _concrete(r.path), json={}, headers={"Origin": "http://evil.example"})
             assert resp.status_code == 403, (method, r.path, resp.status_code)
@@ -419,3 +420,68 @@ def test_panel_files_are_compressed_on_the_wire(phone):
     r = phone.get("/panel/panel.css", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
     assert r.num_bytes_downloaded < 40_000 < len(r.content)       # about a third of the size goes over the wire
+
+
+# ---------- pairing link, per-client limits, per-device permissions ----------
+def test_opening_the_pair_link_does_not_spend_the_code(phone, admin):
+    code = admin.post("/api/pair/new").json()["code"]
+    for _ in range(3):                                                      # a link preview robot, a prefetch, a second look
+        r = phone.get(f"/pair?code={code}")
+        assert r.status_code == 200 and main.COOKIE not in phone.cookies and "/api/pair/claim" in r.text
+    assert phone.post("/api/pair/claim", json={"code": code}).status_code == 200      # the phone itself can still pair
+
+
+def test_a_stranger_guessing_codes_cannot_lock_the_real_phone_out(phone, admin):
+    main.claim_limiter.hits.clear()
+    stranger = TestClient(main.phone, base_url=PHONE_HOST, client=("192.168.1.99", 5000))
+    codes = [stranger.post("/api/pair/claim", json={"code": "BBBBBBBB"}).status_code for _ in range(14)]
+    assert 429 in codes
+    code = admin.post("/api/pair/new").json()["code"]
+    assert phone.post("/api/pair/claim", json={"code": code}).status_code == 200      # a different client is unaffected
+
+
+def test_rate_limits_are_per_key():
+    lim = main.RateLimiter(limit=2, window=10)
+    assert lim.allow("a") and lim.allow("a") and not lim.allow("a")
+    assert lim.allow("b")                                                    # another device still has its budget
+    small = main.RateLimiter(limit=1, window=10, max_keys=3)
+    for k in "abcde":
+        small.allow(k)
+    assert len(small.hits) <= 3
+
+
+def _add_action(kind, value):
+    main.cfg.data["actions"]["t-" + kind] = {"label": "T " + kind, "icon": "", "kind": kind, "value": value, "match": ""}
+    return "t-" + kind
+
+
+def test_phone_roles_limit_what_a_phone_can_run(phone, admin, monkeypatch):
+    pair(phone, admin)
+    monkeypatch.setattr(main, "run_action", lambda a, n=False: "launched")
+    dev = main.cfg.data["devices"][-1]
+    cmd, url = _add_action("command", "echo hi"), _add_action("url", "https://example.com")
+    main.action_limiter.hits.clear()
+    assert phone.post(f"/api/action/{cmd}").status_code == 200              # full control by default
+    r = admin.put(f"/api/devices/{dev['id']}", json={"role": "buttons", "expire_days": 0})
+    assert r.status_code == 200
+    assert phone.post(f"/api/action/{cmd}").status_code == 403              # no commands for a "buttons only" phone
+    assert phone.post(f"/api/action/{url}").status_code == 200
+    admin.put(f"/api/devices/{dev['id']}", json={"role": "view", "expire_days": 0})
+    assert phone.post(f"/api/action/{url}").status_code == 403
+    assert phone.post("/api/media/playpause").status_code == 403
+    assert phone.get("/api/layout").status_code == 200                      # but it can still look
+    assert admin.put(f"/api/devices/{dev['id']}", json={"role": "root"}).status_code == 400
+    assert any(e["result"] == "refused" and e["label"] == "T command" for e in main.action_log)
+    assert any(e["result"] == "ok" and e["label"] == "T url" for e in main.action_log)
+    for k in (cmd, url):
+        main.cfg.data["actions"].pop(k, None)
+
+
+def test_a_phone_is_forgotten_after_its_idle_days(phone, admin):
+    pair(phone, admin)
+    dev = main.cfg.data["devices"][-1]
+    admin.put(f"/api/devices/{dev['id']}", json={"role": "full", "expire_days": 7})
+    assert phone.get("/api/layout").status_code == 200
+    dev["last_seen"] = time.time() - 8 * 86400                              # unused for 8 days
+    assert phone.get("/api/layout").status_code == 401
+    assert admin.get("/api/actionlog").status_code == 200

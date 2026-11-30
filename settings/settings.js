@@ -598,12 +598,28 @@
     } catch { $("#pairTimer").textContent = "could not create a code"; }
   }
   const ago = (t) => { if (!t) return ""; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+  async function loadActivity() {
+    try {
+      const list = await (await fetch("/api/actionlog")).json();
+      const when = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      $("#actLog").innerHTML = list.slice(0, 15).map((e) => `<div class="act-row ${e.result === "ok" ? "" : "bad"}"><span>${when(e.t)}</span><b>${esc(e.device)}</b><span>${esc(e.label)}</span><em>${e.result === "ok" ? "" : esc(e.result)}</em></div>`).join("") || `<p class="muted small">Nothing yet. Buttons you press on a phone show up here.</p>`;
+    } catch {}
+  }
   async function loadDevices() {
     try {
       const list = await (await fetch("/api/devices")).json();
       $("#deviceList").innerHTML = list.map((d) => `<div class="dev ${d.online ? "online" : ""}"><i></i>
         <div class="nm"><b>${esc(d.name)}</b><small>${d.online ? "connected now" + (d.since ? " (" + ago(d.since).replace(" ago", "") + ")" : "") : d.last_seen ? "last seen " + ago(d.last_seen) : "not used yet"}${d.ip ? " · " + esc(d.ip) : ""}</small></div>
+        ${d.id === "legacy" ? "" : `<select data-role="${esc(d.id)}" title="What this phone may do"><option value="full"${d.role === "full" ? " selected" : ""}>Full control</option><option value="buttons"${d.role === "buttons" ? " selected" : ""}>Buttons only (no commands)</option><option value="view"${d.role === "view" ? " selected" : ""}>View only</option></select>
+        <select data-exp="${esc(d.id)}" title="Forget this phone after this many days without use"><option value="0"${!d.expire_days ? " selected" : ""}>Never forget</option><option value="7"${d.expire_days === 7 ? " selected" : ""}>Forget after 7 days</option><option value="30"${d.expire_days === 30 ? " selected" : ""}>Forget after 30 days</option><option value="90"${d.expire_days === 90 ? " selected" : ""}>Forget after 90 days</option></select>`}
         <button data-rm="${esc(d.id)}" class="danger" style="margin:0">Remove</button></div>`).join("") || `<p class="muted">No phone paired yet. Scan the QR or type the code.</p>`;
+      $$("#deviceList [data-role], #deviceList [data-exp]").forEach((sel) => sel.onchange = async () => {
+        const id = sel.dataset.role || sel.dataset.exp, row = sel.closest(".dev");
+        const role = row.querySelector("[data-role]").value, expire_days = +row.querySelector("[data-exp]").value;
+        const r = await fetch("/api/devices/" + encodeURIComponent(id), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role, expire_days }) });
+        toast(r.ok ? "Saved" : "Could not save", !r.ok);
+      });
+      loadActivity();
       $$("#deviceList [data-rm]").forEach((b) => b.onclick = async () => {
         if (!confirm("Remove this phone? It will have to pair again.")) return;
         await fetch("/api/devices/" + encodeURIComponent(b.dataset.rm), { method: "DELETE" }); loadDevices(); toast("Phone removed");

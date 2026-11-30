@@ -58,6 +58,44 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+# ---------- what a paired phone may do ----------
+ROLES = {"view": 0, "buttons": 1, "full": 2}      # view = widgets only; buttons = no commands / hotkeys / Claude control; full = everything
+ROLE_TEXT = {"view": "view only", "buttons": "buttons only (no commands)", "full": "full control"}
+BUTTON_ROLE_BLOCKED = {"command", "hotkey"}
+action_log: deque = deque(maxlen=200)
+LOG_PATH = ROOT / "agent" / "action-log.jsonl"
+
+
+def _load_log():
+    try:
+        for line in LOG_PATH.read_text(encoding="utf-8").splitlines()[-200:]:
+            action_log.append(json.loads(line))
+    except (OSError, ValueError):
+        pass
+
+
+def log_action(dev, label: str, kind: str, result: str) -> None:
+    """Who pressed what, and whether it ran: shown in Settings -> Connect phone. The command text itself is never stored."""
+    e = {"t": round(time.time()), "device": (dev or {}).get("name", "?"), "label": str(label)[:60], "kind": str(kind)[:20], "result": result}
+    action_log.append(e)
+    try:
+        with open(LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(e, ensure_ascii=False) + "\n")
+        if LOG_PATH.stat().st_size > 300_000:                 # keep the file small: only the last 200 entries
+            LOG_PATH.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in action_log), encoding="utf-8")
+    except OSError:
+        pass
+
+
+_load_log()
+
+
+def need_role(dev, level: str):
+    role = (dev or {}).get("role", "full")
+    if ROLES.get(role, 2) < ROLES[level]:
+        raise HTTPException(403, f"this phone is set to {ROLE_TEXT.get(role, role)}; change it in Settings -> Connect phone")
+
+
 def authenticate(token: str | None, app=None):
     """Device record for a valid token, else None.
     - device tokens (from a one-time pairing) are stored only as sha256 hashes
@@ -70,6 +108,9 @@ def authenticate(token: str | None, app=None):
     h = _hash(token)
     for d in cfg.data.get("devices", []):
         if hmac.compare_digest(d["hash"], h):
+            days = d.get("expire_days") or 0
+            if days and time.time() - (d.get("last_seen") or d.get("created") or 0) > days * 86400:
+                return None                   # "forget this phone after N days without use"
             d["last_seen"] = time.time()
             return d
     return None
@@ -155,19 +196,40 @@ def lan_ip() -> str:
 
 
 class RateLimiter:
-    """Sliding window: at most `limit` hits per `window` seconds (per process, all phones together)."""
+    """Sliding window: at most `limit` hits per `window` seconds PER KEY (a phone's device id, or a client IP while pairing),
+    so one noisy device cannot block the others. Keeps at most `max_keys` keys (oldest dropped)."""
 
-    def __init__(self, limit: int, window: float):
-        self.limit, self.window, self.hits = limit, window, deque()
+    def __init__(self, limit: int, window: float, max_keys: int = 500):
+        self.limit, self.window, self.max_keys, self.hits = limit, window, max_keys, {}
 
-    def allow(self) -> bool:
-        now = time.monotonic()
-        while self.hits and now - self.hits[0] > self.window:
-            self.hits.popleft()
-        if len(self.hits) >= self.limit:
+    def _queue(self, key, create=False):
+        q = self.hits.get(key)
+        if q is None and create:
+            if len(self.hits) >= self.max_keys:
+                self.hits.pop(next(iter(self.hits)))
+            q = self.hits[key] = deque()
+        if q is not None:
+            now = time.monotonic()
+            while q and now - q[0] > self.window:
+                q.popleft()
+        return q
+
+    def blocked(self, key="") -> bool:
+        q = self._queue(key)
+        return bool(q) and len(q) >= self.limit
+
+    def hit(self, key="") -> None:
+        self._queue(key, create=True).append(time.monotonic())
+
+    def allow(self, key="") -> bool:
+        if self.blocked(key):
             return False
-        self.hits.append(now)
+        self.hit(key)
         return True
+
+
+def client_ip(request) -> str:
+    return request.client.host if request.client else "?"
 
 
 action_limiter = RateLimiter(limit=20, window=10)
@@ -393,27 +455,30 @@ def push_now():
         ev.set()
 
 
-def _cc_gate(request: Request, flag: str | None = None):
-    require_token(request)
+def _cc_gate(request: Request, flag: str | None = None, role: str = "full"):
+    dev = require_token(request)
+    need_role(dev, role)
     if flag and not cfg.data["claude"][flag]:
         raise HTTPException(403, "this is switched off in Dockly Settings")
-    if not cc_limiter.allow():
+    if not cc_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
+    return dev
 
 
 @router.post("/api/claude/permission/{rid}/{decision}")
 async def cc_permission(rid: str, decision: str, request: Request):
     """The phone answers a waiting Claude Code permission request: allow | deny | always (allow this kind of request for the rest of that session)."""
-    _cc_gate(request, "approve")
+    dev = _cc_gate(request, "approve")
     if not claude_control.decide(rid, decision):
         raise HTTPException(404, "that request is gone (answered, or Claude stopped waiting)")
+    log_action(dev, f"Claude request: {decision}", "claude", "ok")
     push_now()
     return {"ok": True}
 
 
 @router.post("/api/claude/focus/{session_id}")
 async def cc_focus(session_id: str, request: Request):
-    _cc_gate(request)
+    _cc_gate(request, role="buttons")
     did = await asyncio.to_thread(claude_control.focus_session, session_id)
     if not did:
         raise HTTPException(404, "could not find that session's window")
@@ -423,7 +488,7 @@ async def cc_focus(session_id: str, request: Request):
 @router.get("/api/claude/thread/{session_id}")
 async def cc_thread(session_id: str, request: Request):
     """The recent conversation of one Claude Code session (the Claude agents card's thread view)."""
-    _cc_gate(request)
+    _cc_gate(request, role="buttons")
     try:
         return await asyncio.to_thread(claude_control.thread, session_id)
     except claude_control.LaunchError as e:
@@ -444,7 +509,7 @@ async def cc_stop(session_id: str, request: Request):
 @router.post("/api/claude/new")
 async def cc_new(request: Request):
     """Start a background Claude Code session (or fork a running one) with a chosen model, effort and permission mode."""
-    _cc_gate(request, "launch")
+    dev = _cc_gate(request, "launch")
     try:
         b = await request.json()
         if not isinstance(b, dict):
@@ -459,6 +524,7 @@ async def cc_new(request: Request):
         raise HTTPException(400, str(e))
     except Exception as e:
         raise HTTPException(500, f"could not start Claude: {e}")
+    log_action(dev, "new Claude session" + (" (fork)" if b.get("resume") else ""), "claude", "ok")
     push_now()
     return r
 
@@ -496,12 +562,18 @@ async def _transport(cmd: str, arg: float | None = None, sid: str | None = None)
 
 @router.post("/api/action/{action_id}")
 async def post_action(action_id: str, request: Request, new: bool = False):
-    require_token(request)
+    dev = require_token(request)
     action = cfg.data["actions"].get(action_id)
     if not action:
         raise HTTPException(404, "unknown action")
-    if not (repeat_limiter if is_repeatable(action) else action_limiter).allow():
+    role = dev.get("role", "full")
+    if role == "view" or (role == "buttons" and action.get("kind") in BUTTON_ROLE_BLOCKED):
+        log_action(dev, action.get("label", action_id), action.get("kind", ""), "refused")
+        raise HTTPException(403, f"this phone is set to {ROLE_TEXT.get(role, role)}; change it in Settings -> Connect phone")
+    if not (repeat_limiter if is_repeatable(action) else action_limiter).allow(dev["id"]):
         raise HTTPException(429, "too many actions, slow down")
+    if not is_repeatable(action):
+        log_action(dev, action.get("label", action_id), action.get("kind", ""), "ok")
     try:
         if action.get("kind") == "media" and action.get("value") in TRANSPORT:
             await _transport(action["value"])
@@ -517,8 +589,9 @@ async def post_action(action_id: str, request: Request, new: bool = False):
 @router.post("/api/playlist")
 async def post_playlist(request: Request):
     """Open a Spotify / YouTube playlist link on the PC (the media cards' Playlists list). Only allow-listed links."""
-    require_token(request)
-    if not action_limiter.allow():
+    dev = require_token(request)
+    need_role(dev, "buttons")
+    if not action_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
     try:
         body = await request.json()
@@ -537,10 +610,11 @@ async def post_playlist(request: Request):
 @router.post("/api/media/{cmd}")
 async def post_media(cmd: str, request: Request, pos: float | None = None, sid: str = ""):
     """Built-in transport controls for the Now Playing widget / island: prev | next | playpause | seek?pos=seconds."""
-    require_token(request)
+    dev = require_token(request)
+    need_role(dev, "buttons")
     if cmd not in TRANSPORT | {"seek", "shuffle", "repeat"} or (cmd == "seek" and pos is None):
         raise HTTPException(400, "unknown media command")
-    if not media_limiter.allow():
+    if not media_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
     ok = await _transport(cmd, pos, sid[:120] or None)
     after_command()
@@ -550,8 +624,9 @@ async def post_media(cmd: str, request: Request, pos: float | None = None, sid: 
 @router.post("/api/volume")
 async def post_volume(request: Request, level: float | None = None, mute: str | None = None):
     """Master volume: ?level=0-100 sets it, ?mute=on|off|toggle mutes. Uses the repeat budget (slider drags)."""
-    require_token(request)
-    if not repeat_limiter.allow():
+    dev = require_token(request)
+    need_role(dev, "buttons")
+    if not repeat_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
     if level is None and mute is None:
         raise HTTPException(400, "need level or mute")
@@ -734,24 +809,29 @@ def phone_root():
 
 @phone.get("/pair")
 def pair_page(request: Request, code: str = ""):
-    """The QR code opens this: spend the one-time code, remember the phone (cookie + localStorage), open the panel."""
-    if not claim_limiter.allow():
-        raise HTTPException(429, "too many attempts, wait a minute")
-    token = claim_code(code, request.headers.get("user-agent", ""))
-    if not token:
-        return RedirectResponse("/panel/?pair=expired", headers={"Cache-Control": "no-store"})
+    """The QR code opens this. It does NOT spend the one-time code (a GET must not change anything: chat apps and browsers
+    fetch links to preview them, which used to burn the code before the phone could use it). The page claims the code with a POST
+    from JavaScript, which link-preview robots do not run."""
+    safe = "".join(ch for ch in (code or "").upper() if ch.isalnum())[:16]
     page = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Dockly</title>"
-            "<body style='background:#0b0f17;color:#fff;font:16px system-ui;display:flex;align-items:center;justify-content:center;height:100vh'>Paired. Opening Dockly...<script>"
-            "try{localStorage.setItem('dockly-token'," + json.dumps(token) + ")}catch(e){}location.replace('/panel/')</script>")
-    resp = HTMLResponse(page, headers={"Cache-Control": "no-store"})
-    set_device_cookie(resp, token)
-    return resp
+            "<body style='background:#0b0f17;color:#fff;font:16px system-ui;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;height:100vh;text-align:center;padding:24px'>"
+            "<div id=m>Pairing this phone...</div><noscript>Turn on JavaScript to pair this phone.</noscript>"
+            "<button id=b hidden style='padding:12px 26px;border-radius:12px;border:0;background:#4f9dff;color:#fff;font:600 16px system-ui'>Pair this phone</button><script>"
+            "const code=" + json.dumps(safe) + ",m=document.getElementById('m'),b=document.getElementById('b');"
+            "async function go(){m.textContent='Pairing this phone...';b.hidden=true;try{const r=await fetch('/api/pair/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code})});"
+            "if(r.status===429){m.textContent='Too many tries. Wait a minute.';b.hidden=false;return}"
+            "if(!r.ok){location.replace('/panel/?pair=expired');return}"
+            "const j=await r.json();try{localStorage.setItem('dockly-token',j.token)}catch(e){}location.replace('/panel/')}catch(e){m.textContent='Could not reach your PC.';b.hidden=false}}"
+            "b.onclick=go;go()</script>")
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
 
 
 @phone.post("/api/pair/claim")
 async def pair_claim(request: Request):
-    """Same as /pair, but for typing the code by hand (iPhone Home Screen app, no camera)."""
-    if not claim_limiter.allow():
+    """Claim a one-time code (the /pair page calls this, and so does typing the code by hand on an iPhone Home Screen app).
+    Only FAILED tries count against the caller's IP, so a stranger guessing codes cannot lock the real phone out for everyone."""
+    ip = client_ip(request)
+    if claim_limiter.blocked(ip):
         raise HTTPException(429, "too many attempts, wait a minute")
     try:
         body = await request.json()
@@ -759,6 +839,7 @@ async def pair_claim(request: Request):
         raise HTTPException(400, "bad request")
     token = claim_code(str(body.get("code", "")) if isinstance(body, dict) else "", request.headers.get("user-agent", ""))
     if not token:
+        claim_limiter.hit(ip)
         raise HTTPException(410, "That code was already used or has expired. Show a new one on the PC.")
     resp = JSONResponse({"ok": True, "token": token}, headers={"Cache-Control": "no-store"})
     set_device_cookie(resp, token)
@@ -1006,6 +1087,7 @@ def pair_qr(code: str = "", via: str = ""):
 def list_devices():
     online = {p.get("device") for p in phones}
     out = [{"id": d["id"], "name": d["name"], "created": d["created"], "last_seen": d["last_seen"], "online": d["id"] in online,
+            "role": d.get("role", "full"), "expire_days": d.get("expire_days", 0),
             "ip": next((p["ip"] for p in phones if p.get("device") == d["id"]), d.get("last_ip", "")),
             "since": next((p["since"] for p in phones if p.get("device") == d["id"]), None)}
            for d in cfg.data.get("devices", [])]
@@ -1014,6 +1096,29 @@ def list_devices():
         out.insert(0, {"id": "legacy", "name": (leg["name"] + " · " if leg else "") + "old reusable link (retired by your next pairing)", "created": None,
                        "last_seen": None, "online": leg is not None, "ip": leg["ip"] if leg else "", "since": leg["since"] if leg else None})
     return out
+
+
+@admin.put("/api/devices/{device_id}")
+async def update_device(device_id: str, request: Request):
+    """What this phone may do (role) and when it is forgotten (days without use, 0 = never)."""
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "bad request")
+    role, days = (body or {}).get("role", "full"), (body or {}).get("expire_days", 0)
+    if role not in ROLES or not isinstance(days, int) or isinstance(days, bool) or not 0 <= days <= 365:
+        raise HTTPException(400, "role must be view / buttons / full and expire_days 0-365")
+    dev = next((d for d in cfg.data.get("devices", []) if d["id"] == device_id), None)
+    if not dev:
+        raise HTTPException(404, "no such device")
+    dev["role"], dev["expire_days"] = role, days
+    cfg.flush()
+    return {"ok": True}
+
+
+@admin.get("/api/actionlog")
+def get_action_log():
+    return list(action_log)[::-1][:60]
 
 
 @admin.delete("/api/devices/{device_id}")
