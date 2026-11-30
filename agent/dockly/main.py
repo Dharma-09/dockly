@@ -540,7 +540,12 @@ async def admin_guard(request: Request, call_next):
     origin = request.headers.get("origin")
     if origin is not None and origin.lower() not in {f"http://{h}" for h in _allowed_hosts()}:
         return deny("cross-origin request blocked")
-    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+    site = request.headers.get("sec-fetch-site", "same-origin")
+    # A link to Settings clicked on another page (chat, docs, mail) is a harmless top-level GET: the other site cannot read
+    # the result, and the page itself then talks to us same-origin. Anything else cross-site (fetch, iframe, form POST) stays blocked.
+    top_level_page = (request.method == "GET" and request.headers.get("sec-fetch-mode") == "navigate"
+                      and request.headers.get("sec-fetch-dest") == "document" and not request.url.path.startswith("/api/"))
+    if site not in ("same-origin", "none") and not top_level_page:
         return deny("cross-site request blocked")
     # A plain <form>/text/plain cross-site POST needs no CORS preflight; a JSON content-type does.
     if request.method == "PUT" and "application/json" not in request.headers.get("content-type", ""):

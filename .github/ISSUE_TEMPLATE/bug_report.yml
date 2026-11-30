@@ -1,0 +1,20 @@
+name: Bug report
+description: Something does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened?, description: What did you expect and what did you get?}
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes: {label: Steps to reproduce}
+  - type: input
+    id: version
+    attributes: {label: Dockly version, description: "Shown in Settings or in agent/dockly/__init__.py", placeholder: "1.0.0"}
+  - type: input
+    id: env
+    attributes: {label: PC and phone, placeholder: "Windows 11, Python 3.11, iPhone 12 (Safari) / Pixel 6 (Dockly app)"}
+  - type: textarea
+    id: log
+    attributes: {label: Log, description: "Last lines of agent/dockly.log. Remove tokens or personal info first.", render: text}

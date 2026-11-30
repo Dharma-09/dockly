@@ -1,0 +1,19 @@
+# Security
+
+Dockly runs on your own PC and network. This page explains how it protects you and how to report a problem.
+
+## Model
+- **No cloud.** Nothing is sent to a Dockly server (there isn't one). The weather and GitHub widgets are fetched by your PC.
+- **Commands live on the PC.** A phone only sends an action id (for example `a2`); what that action does (open an app, run a command, press keys) is defined on the PC and never sent to the phone.
+- **Two ports.** The phone port (default 8765) serves the panel and a device-authenticated API. Settings and pairing are on `127.0.0.1:8766` only and also reject cross-site requests (Host / Origin / Sec-Fetch-Site checks).
+- **Pairing.** A one-time code (valid once, 10 minutes) turns into a long-lived device token stored as an HttpOnly cookie; the agent stores only a hash. Remove a phone or sign all phones out in Settings.
+- **Settings validation.** Every save is whitelisted and type-checked, and rate limits protect the action endpoints. Saves from an out-of-date editor page are refused.
+- **Plain HTTP on your LAN.** Anyone on the same network who gets a valid device token could control your PC, so only pair on networks you trust. For other networks use [Tailscale](https://tailscale.com) (WireGuard-encrypted).
+
+## Keep your install private
+`agent/config.json` (your layout and device tokens), `*.local.*` files, `agent/dockly.log` and the `private/` folder are git-ignored. Never commit them or paste tokens into issues.
+
+## Reporting a vulnerability
+Please **do not open a public issue** for a security problem. Use GitHub's private reporting: **Security -> Report a vulnerability** on this repository. Include what you found, how to reproduce it and the impact. You will get a reply within a few days.
+
+Supported version: the latest release.

@@ -1,0 +1,25 @@
+name: CI
+on:
+  push: {branches: [main]}
+  pull_request:
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "20"}
+      - name: Install agent requirements
+        run: pip install -r agent/requirements.txt
+      - name: Python compiles and the app imports
+        run: |
+          python -m compileall -q agent
+          cd agent && python -c "import dockly.main; print('dockly', dockly.__version__)"
+      - name: JavaScript syntax
+        run: |
+          for f in panel/*.js settings/*.js; do case "$f" in *.local.js) continue;; esac; node --check "$f" || exit 1; done
+      - name: No private files tracked
+        run: |
+          if git ls-files | grep -E '(\.local\.|^private/|agent/config\.json|\.log$)'; then echo "private file is tracked"; exit 1; fi
