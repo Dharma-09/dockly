@@ -195,10 +195,10 @@ body.portrait .btn .icon { flex: none; width: 56px; height: 56px; }
 .weather .wx-temp { font-size: clamp(30px, calc(var(--vh, 1vh) * 12), 68px); font-weight: 300; letter-spacing: -.03em; line-height: 1.05; font-variant-numeric: tabular-nums; }
 .weather .wx-cond { margin-top: 3px; font-size: clamp(12px, calc(var(--vh, 1vh) * 3.2), 19px); color: rgba(255, 255, 255, .88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weather .wx-hl { position: absolute; left: 16px; bottom: 11px; z-index: 2; font-size: clamp(11px, calc(var(--vh, 1vh) * 2.9), 17px); color: var(--muted); font-variant-numeric: tabular-nums; }
-.weather .wx-art { position: absolute; right: -12%; bottom: -34%; width: 62%; z-index: 1; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, .5)); pointer-events: none; animation: wxfloat 7s ease-in-out infinite alternate; }
+.weather .wx-art { position: absolute; right: -12%; bottom: -34%; width: clamp(80px, 62%, 200px); z-index: 1; filter: drop-shadow(0 12px 22px rgba(0, 0, 0, .5)); pointer-events: none; animation: wxfloat 7s ease-in-out infinite alternate; }
 .weather .wx-art svg { display: block; width: 100%; height: auto; overflow: visible; }
 @keyframes wxfloat { from { transform: translateY(0); } to { transform: translateY(-4%) translateX(-1.5%); } }
-body.portrait .weather .wx-art { width: 86%; right: -16%; }
+body.portrait .weather .wx-art { width: clamp(70px, 52%, 150px); right: -8%; bottom: -24%; }
 /* animated sky: a tinted day / night backdrop, clouds drifting across, rain / snow falling, stars twinkling (transform + opacity only) */
 .weather { overflow: hidden; }
 .weather .wx-sky { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; border-radius: inherit; transition: background 1.2s; }
