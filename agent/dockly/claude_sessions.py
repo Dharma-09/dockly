@@ -82,6 +82,7 @@ def _read(path: Path, now: float):
         "you": _clean(last_user, 90),
         "claude": _clean(last_assistant, 140),
         "id": path.stem[:8],
+        "cwd": cwd,
     }
 
 

@@ -5,7 +5,7 @@
   const W = window.DOCKLY_WIDGETS, PRESETS = window.DOCKLY_PRESETS || [], esc = window.DOCKLY_ESC;
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
-  let cfg = null, page = 0, selected = null, savedJson = "", serverJson = "", token = "";   // serverJson = what the PC had when we last looked
+  let cfg = null, page = 0, selected = null, savedJson = "", serverRev = null, token = "";   // serverRev = layout revision the PC had when we last looked
 
   const ACCENTS = ["#4f9dff", "#7c5cff", "#ff5d8f", "#ff8a3d", "#ffc83d", "#3ddc97", "#2ee6d6", "#e8edf5"];
   const BACKGROUNDS = ["#0b0f17", "#000000", "#0d1117", "#120d1a", "#0c1512", "#161616", "#10131c", "#1a1020"];
@@ -339,6 +339,36 @@
     $$("#tplGrid [data-add]").forEach((b) => b.onclick = () => applyPreset(b.dataset.add, false));
     $$("#tplGrid [data-replace]").forEach((b) => b.onclick = () => applyPreset(b.dataset.replace, true));
   }
+  // ---------- your own template defaults ----------
+  // Pages that came from a template (same page name) are remembered whenever you Save, and the Templates gallery then
+  // gives you YOUR version of them. The built-in layouts are only the starting point.
+  const BUILTIN = JSON.parse(JSON.stringify(PRESETS));
+  async function loadUserTemplates() {
+    try {
+      const mine = await (await fetch("/api/templates/user")).json();
+      for (const p of PRESETS) {
+        const m = mine[p.key]; if (!m || !Array.isArray(m.pages)) continue;
+        const byName = new Map(m.pages.map((pg) => [pg.name, pg]));
+        p.pages = p.pages.map((pg) => (byName.has(pg.name) ? { name: pg.name, widgets: byName.get(pg.name).widgets } : pg));
+        Object.assign(p.actions, m.actions || {});
+      }
+    } catch {}
+  }
+  async function saveTemplateDefaults() {
+    try {
+      const mine = await (await fetch("/api/templates/user")).json();
+      for (const b of BUILTIN) {
+        const names = new Set(b.pages.map((pg) => pg.name));
+        const pages = cfg.pages.filter((pg) => names.has(pg.name));
+        if (!pages.length) continue;
+        const actions = {};
+        for (const pg of pages) for (const w of pg.widgets) if (w.type === "button" && cfg.actions[w.opts.action]) actions[w.opts.action] = cfg.actions[w.opts.action];
+        mine[b.key] = { pages: pages.map((pg) => ({ name: pg.name, widgets: pg.widgets.map(({ id, ...w }) => w) })), actions };
+      }
+      await fetch("/api/templates/user", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(mine) });
+      await loadUserTemplates();
+    } catch {}
+  }
   function applyPreset(key, replace) {
     const pre = PRESETS.find((p) => p.key === key); if (!pre) return;
     if (replace && !confirm(`Replace all pages and actions with the "${pre.name}" template?`)) return;
@@ -497,12 +527,19 @@
 
   // ---------- save ----------
   $("#save").onclick = async () => {
-    try {   // unsaved edits + the saved layout changed elsewhere: don't silently overwrite it
-      if (JSON.stringify(await fetchCfg()) !== serverJson && !confirm("The layout was changed somewhere else since you opened this page. Saving will overwrite those changes. Save anyway?")) return;
+    try {   // the layout changed somewhere else since this page loaded: don't silently overwrite it
+      const latest = await fetchCfg();
+      if (latest._rev !== serverRev) {
+        if (!confirm("The layout was changed somewhere else since you opened this page. Saving will overwrite those changes. Save anyway?")) return;
+        cfg._rev = latest._rev;
+      }
     } catch {}
     const r = await fetch("/api/settings", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(cfg) });
-    if (r.ok) { savedJson = JSON.stringify(cfg); try { serverJson = JSON.stringify(await fetchCfg()); } catch {} changed(); toast("Saved ✓"); }
-    else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status), true); }
+    if (r.ok) {
+      try { cfg._rev = serverRev = (await r.json()).rev; } catch {}
+      savedJson = JSON.stringify(cfg); changed(); toast("Saved ✓");
+      saveTemplateDefaults();
+    } else { let msg = ""; try { msg = (await r.json()).detail; } catch {} toast("Save failed: " + (msg || r.status), true); }
   };
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); $("#save").click(); } });
 
@@ -550,8 +587,8 @@
     if (!cfg || document.hidden || JSON.stringify(cfg) !== savedJson) return;   // never touch unsaved edits
     try {
       const fresh = await fetchCfg();
-      if (JSON.stringify(fresh) === serverJson) return;
-      cfg = fresh; savedJson = serverJson = JSON.stringify(cfg);
+      if (fresh._rev === serverRev) return;
+      cfg = fresh; savedJson = JSON.stringify(cfg); serverRev = cfg._rev;
       page = Math.min(page, cfg.pages.length - 1); selected = null;
       renderSwatches(); applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); changed();
       toast("Settings updated from the PC ✓");
@@ -563,7 +600,8 @@
 
   (async function init() {
     cfg = await fetchCfg();
-    savedJson = serverJson = JSON.stringify(cfg);
+    savedJson = JSON.stringify(cfg); serverRev = cfg._rev;
+    await loadUserTemplates();
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
     snapshot(); pollStatus();

@@ -68,7 +68,7 @@
     },
     {
       key: "coding", name: "Coding", icon: "💻", hue: 210,
-      desc: "Live Claude Code sessions, clock, focus timer, VS Code, Claude Code, terminal, GitHub; page 2: editor keys + music",
+      desc: "Live Claude Code sessions, GitHub PRs + issues of your active repo, VS Code, Claude Code, terminal, GitHub; page 2: editor keys + music",
       actions: {
         "cod-vscode": A("VS Code", "ic:vscode", "app", "code"),
         "cod-claude": A("Claude Code", "ic:claude", "command", "wt claude"),
@@ -85,9 +85,9 @@
         {
           name: "Coding",
           widgets: [
-            hero("claude", { count: 3, snippets: true }),
-            side("clock", 0), side("timer", 2, { minutes: 25 }),
-            ...bottom(["cod-vscode", "cod-claude", "app-terminal", "cod-github", "cod-claudeai"]),
+            hero("claude", { count: 4, snippets: true }),
+            { type: "github", x: 8, y: 0, w: 4, h: 4, opts: {} },          // open PRs + issues of the repo you're working in
+            ...bottom(["cod-vscode", "cod-claude", "app-terminal", "cod-github", "cod-claudeai", "sys-lock"]),
           ],
         },
         {

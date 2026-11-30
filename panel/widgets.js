@@ -221,6 +221,47 @@
     },
   };
 
+  // ---------- GitHub: open pull requests + issues of the repo you are working in (asked from the PC's `gh` login) ----------
+  W.github = {
+    title: "GitHub repo", icon: "🐙", size: { w: 4, h: 4 },
+    defaults: { repo: "" },
+    fields: [{ key: "repo", label: "Repo (owner/name). Empty = the repo of your latest Claude Code session", type: "text", placeholder: "owner/name" }],
+    mount(el, o) {
+      el.classList.add("gh");
+      el.innerHTML = `<div class="gh-head"><span class="gh-title">🐙 <b class="gh-repo">GitHub</b></span></div>
+        <div class="gh-sec gh-prs"><div class="gh-h"><span>Pull requests</span><i class="gh-n">–</i></div><div class="gh-list"></div></div>
+        <div class="gh-sec gh-iss"><div class="gh-h"><span>Issues</span><i class="gh-n">–</i></div><div class="gh-list"></div></div>`;
+      const chk = { pass: "✓", fail: "✕", pending: "●" };
+      const rows = (list, kind, empty) => list.length ? list.map((x) => `<div class="gh-row ${kind}${x.draft ? " draft" : ""}">
+          <span class="gh-no">#${x.n}</span><span class="gh-t">${esc(x.title)}</span>
+          ${kind === "pr" ? `<span class="gh-b ${esc(x.checks || "")}">${x.draft ? "draft" : x.review === "approved" ? "✓ approved" : x.review === "changes_requested" ? "changes" : chk[x.checks] || ""}</span>` : `<span class="gh-b">${esc((x.labels || [])[0] || "")}</span>`}</div>`).join("")
+        : `<div class="gh-none">${empty}</div>`;
+      const draw = (d) => {
+        el.querySelector(".gh-repo").textContent = d.repo;
+        el.querySelector(".gh-prs .gh-n").textContent = d.pr_count >= 30 ? "30+" : d.pr_count;
+        el.querySelector(".gh-iss .gh-n").textContent = d.issue_count >= 30 ? "30+" : d.issue_count;
+        el.querySelector(".gh-prs .gh-list").innerHTML = rows(d.prs, "pr", "No open pull requests");
+        el.querySelector(".gh-iss .gh-list").innerHTML = rows(d.issues, "is", "No open issues");
+      };
+      let got = false, dead = false;
+      const load = async () => {
+        if (window.DOCKLY_DEMO) return draw({ repo: "you/dockly", pr_count: 3, issue_count: 7,
+          prs: [{ n: 42, title: "Add Claude sessions widget", draft: false, review: "approved", checks: "pass" }, { n: 41, title: "Weather from the PC", checks: "pending" }, { n: 39, title: "Fix sleep on wake", draft: true }],
+          issues: [{ n: 18, title: "Calendar: start the week on Monday", labels: ["idea"] }, { n: 17, title: "Android app: keep screen on", labels: ["bug"] }, { n: 12, title: "Tailscale pairing QR" }] });
+        try {
+          const r = await fetch("/api/github" + (o.repo ? "?repo=" + encodeURIComponent(o.repo) : ""), { headers: (window.DOCKLY_AUTH && window.DOCKLY_AUTH()) || {}, cache: "no-store" });
+          if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch {} throw new Error(m || r.status); }
+          draw(await r.json()); got = true;
+        } catch (e) {
+          if (!got && !dead) { el.querySelector(".gh-prs .gh-list").innerHTML = `<div class="gh-none">${esc(String(e.message || e))}</div>`; el.querySelector(".gh-iss .gh-list").innerHTML = ""; }
+        }
+      };
+      load();
+      const iv = setInterval(load, 60000);
+      return () => { dead = true; clearInterval(iv); };
+    },
+  };
+
   W.battery = {
     title: "PC battery", icon: "🔋", size: { w: 3, h: 2 },
     mount(el) { el.innerHTML = `<div class="label">Battery</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">no battery</div></div></div>`; },

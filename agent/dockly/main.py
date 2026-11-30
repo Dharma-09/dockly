@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import claude_sessions, nowplaying, tailscale, volume, weather, webmedia
+from . import claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -253,6 +253,27 @@ async def get_weather(request: Request, lat: float | None = None, lon: float | N
     if not wx:
         raise HTTPException(503, "weather service unreachable")
     return {**wx, "city": city, "lat": lat, "lon": lon}
+
+
+@router.get("/api/github")
+async def get_github(request: Request, repo: str = ""):
+    """Open PRs + issues for `repo`, or for the repo of the Claude Code session you used last."""
+    require_token(request)
+    if not github.available():
+        raise HTTPException(503, "GitHub CLI (gh) not installed on the PC")
+    if not repo:
+        for s in await asyncio.to_thread(claude_sessions.snapshot, 6):
+            repo = await asyncio.to_thread(github.repo_of, s.get("cwd", "")) or ""
+            if repo:
+                break
+        if not repo:
+            raise HTTPException(404, "no GitHub repo in your recent Claude Code sessions")
+    try:
+        return await asyncio.to_thread(github.snapshot, repo)
+    except ValueError:
+        raise HTTPException(400, "repo must look like owner/name")
+    except Exception as e:
+        raise HTTPException(502, f"gh failed: {e}")
 
 
 TRANSPORT = {"next", "prev", "playpause"}
@@ -548,6 +569,7 @@ def get_settings():
     data = dict(cfg.data)
     for k in ("token", "devices", "legacy_phone_token"):   # never leave the PC through the editor
         data.pop(k, None)
+    data["_rev"] = cfg.version   # the editor sends this back; a save from an out-of-date copy is refused (see put_settings)
     return data
 
 
@@ -557,10 +579,45 @@ async def put_settings(request: Request):
     if len(raw) > MAX_SETTINGS_BYTES:
         raise HTTPException(413, "settings too large")
     try:
-        cfg.save(json.loads(raw))
+        body = json.loads(raw)
+        rev = body.pop("_rev", None) if isinstance(body, dict) else None
+        # An editor tab that was opened before the layout last changed must not silently overwrite it with its old copy.
+        if rev != cfg.version:
+            raise HTTPException(409, "The layout changed since this Settings page was loaded. Reload the page (Ctrl+F5), then make your change again.")
+        cfg.save(body)
     except (ValueError, UnicodeDecodeError) as e:  # JSONDecodeError is a ValueError
         raise HTTPException(400, f"invalid settings: {e}")
-    return {"ok": True, "note": "restart the agent if you changed a port or lan_enabled"}
+    return {"ok": True, "rev": cfg.version, "note": "restart the agent if you changed a port or lan_enabled"}
+
+
+# Your own versions of the templates: whatever you change on a page that came from a template is remembered here and
+# becomes what that template gives you next time (Templates -> Add / Replace). Pure data for the editor, git-ignored.
+USER_TEMPLATES = ROOT / "agent" / "templates.local.json"
+
+
+@admin.get("/api/templates/user")
+async def get_user_templates():
+    try:
+        return json.loads(USER_TEMPLATES.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+@admin.put("/api/templates/user")
+async def put_user_templates(request: Request):
+    raw = await request.body()
+    if len(raw) > MAX_SETTINGS_BYTES:
+        raise HTTPException(413, "too large")
+    try:
+        data = json.loads(raw)
+        if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
+            raise ValueError("expected {template: {pages, actions}}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    tmp = USER_TEMPLATES.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, USER_TEMPLATES)
+    return {"ok": True}
 
 
 @admin.get("/api/status")
