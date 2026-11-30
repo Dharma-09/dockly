@@ -157,6 +157,15 @@ async def players():
         return []
 
 
+async def pause(sid: str) -> bool:
+    """Pause one player (used to keep only one player playing at a time)."""
+    try:
+        s = await _session(sid)
+        return bool(s) and bool(await s.try_pause_async())
+    except Exception:
+        return False
+
+
 async def current():
     """The system's current player as a dict, or None when nothing is playing."""
     if os.environ.get("DOCKLY_NO_MEDIA"):

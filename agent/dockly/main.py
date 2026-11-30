@@ -192,6 +192,25 @@ _media_lock = asyncio.Lock()
 _wakers: set[asyncio.Event] = set()   # one per connected WebSocket: set() = "send an update right now"
 
 
+_playing_prev: set = set()
+
+
+async def _enforce_single_player(plist: list) -> None:
+    """Only one player plays at a time: when a second one starts (from the phone OR on the PC), pause the others.
+    The newest one to start wins; if several were already playing, the system's current player stays."""
+    global _playing_prev
+    playing = [p["sid"] for p in plist if p["playing"]]
+    if len(playing) > 1:
+        new = [s for s in playing if s not in _playing_prev]
+        keep = new[0] if new else playing[0]
+        for p in plist:
+            if p["playing"] and p["sid"] != keep:
+                if await nowplaying.pause(p["sid"]):
+                    p["playing"] = False                 # show it paused straight away
+        playing = [keep]
+    _playing_prev = set(playing)
+
+
 async def get_media_state():
     """What's playing + master volume, refreshed at most every 0.2 s and shared by all clients.
     A slow or hung OS call must never freeze the stream, so each source has its own short timeout."""
@@ -199,6 +218,8 @@ async def get_media_state():
         if time.monotonic() - _media["t"] > 0.2:
             try:
                 plist = await asyncio.wait_for(nowplaying.players(), 2.5)
+                if len(plist) > 1 and cfg.data.get("ui", {}).get("single_player", True):
+                    await asyncio.wait_for(_enforce_single_player(plist), 2.5)
                 # the primary card keeps its old shape; `players` lists every open player so the phone can stack them
                 _media["media"] = {**plist[0], "players": plist} if plist else None
             except asyncio.TimeoutError:

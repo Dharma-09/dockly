@@ -360,3 +360,21 @@ def test_media_state_lists_every_player_and_commands_can_target_one(monkeypatch)
     assert asyncio.run(main._transport("playpause", None, "brave.exe")) is True
     assert seen == [("playpause", "brave.exe")]
     main._media["t"] = 0.0
+
+
+def test_only_one_player_plays_at_a_time(monkeypatch):
+    import asyncio
+    paused = []
+
+    async def fake_pause(sid):
+        paused.append(sid)
+        return True
+    monkeypatch.setattr(main.nowplaying, "pause", fake_pause)
+    main._playing_prev = {"Spotify.exe"}
+    plist = [{"sid": "Spotify.exe", "playing": True}, {"sid": "brave.exe", "playing": True}]
+    asyncio.run(main._enforce_single_player(plist))
+    assert paused == ["Spotify.exe"]                       # the player that started later (the browser) keeps playing
+    assert [p["playing"] for p in plist] == [False, True]
+    paused.clear()
+    asyncio.run(main._enforce_single_player([{"sid": "brave.exe", "playing": True}, {"sid": "Spotify.exe", "playing": False}]))
+    assert paused == []
