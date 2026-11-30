@@ -22,7 +22,7 @@ def _raw():
         need = ctypes.c_ulong(0)
         st = ntdll.NtQuerySystemInformation(_SystemProcessInformation, buf, size, ctypes.byref(need))
         if st == 0:
-            return buf.raw
+            return buf.raw, ctypes.addressof(buf)      # the bytes AND where they lived: the names are pointers into that block
         if st & 0xFFFFFFFF == 0xC0000004:       # STATUS_INFO_LENGTH_MISMATCH: buffer too small
             size = max(size * 2, need.value + 65536)
             continue
@@ -31,7 +31,7 @@ def _raw():
 
 def snapshot(ncpu: int, total_mem: int):
     """[{pid, name, cpu, mem}] for every process; cpu = % of the whole machine since the previous call, mem = % of RAM."""
-    raw = _raw()
+    raw, base = _raw()
     now = time.monotonic()
     out, cpu_now, off = [], {}, 0
     dt = now - _prev["t"] if _prev["t"] else 0
@@ -43,8 +43,8 @@ def snapshot(ncpu: int, total_mem: int):
         pid, = struct.unpack_from("<Q", raw, off + 80)
         ws, = struct.unpack_from("<Q", raw, off + 144)
         name = ""
-        if nlen and buf_ptr:
-            name = ctypes.wstring_at(buf_ptr, nlen // 2)           # the name lives in the same buffer we own
+        if nlen and buf_ptr and 0 <= buf_ptr - base <= len(raw) - nlen:
+            name = raw[buf_ptr - base:buf_ptr - base + nlen].decode("utf-16-le", "replace")     # read from OUR copy, never from freed memory
         if pid != 0:                                                # 0 = System Idle Process
             cpu_t = (user + kernel) / 1e7                           # 100 ns units -> seconds
             cpu_now[pid] = cpu_t

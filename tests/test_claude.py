@@ -281,7 +281,7 @@ def test_start_up_adds_the_approval_hook_when_approvals_are_on(monkeypatch):
 
 
 def test_thread_returns_the_recent_conversation(home, paired, admin):
-    path = claude_control._index["paths"].get(SID) or next((home / "projects").glob("*/*.jsonl"))
+    path = next((home / "projects").glob("*/*.jsonl"))
     ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rows = [
         {"type": "user", "timestamp": ts, "gitBranch": "dev", "message": {"content": "fix the weather card"}},

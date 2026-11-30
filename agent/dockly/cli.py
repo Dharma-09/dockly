@@ -51,12 +51,30 @@ def _is_dockly(cmd: list[str]) -> bool:
     return any(t.endswith(("agent/run.py", "/dockly", "/dockly.exe")) or t == "dockly" for t in toks)
 
 
+def _listener_pid(port: int):
+    """The process that listens on `port`. macOS only lets root list every connection, so there it asks the Dockly processes itself."""
+    import psutil
+    try:
+        return next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+    except (psutil.AccessDenied, PermissionError, OSError):
+        for p in psutil.process_iter(["pid", "cmdline"]):
+            try:
+                if not _is_dockly(p.info["cmdline"] or []):
+                    continue
+                conns = p.net_connections(kind="tcp") if hasattr(p, "net_connections") else p.connections(kind="tcp")
+                if any(c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port for c in conns):
+                    return p.pid
+            except (psutil.Error, OSError):
+                continue
+        return None
+
+
 def _agent_processes():
     """The Dockly agent THIS command's config points at: whatever listens on its admin port (never another install or checkout
     on a different port), plus its watchdog / launcher parents, which must go first so nothing restarts it."""
     import psutil
     port, me = _admin_port(), os.getpid()
-    pid = next((c.pid for c in psutil.net_connections(kind="tcp") if c.status == psutil.CONN_LISTEN and c.laddr and c.laddr.port == port and c.pid), None)
+    pid = _listener_pid(port)
     if not pid:
         return []
     try:
