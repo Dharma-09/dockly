@@ -216,3 +216,14 @@ async def control(cmd: str, arg: float | None = None, sid: str | None = None) ->
     except Exception:
         pass
     return False
+
+
+# ---- macOS and Linux use other backends with the same functions (media_mac.py / media_linux.py) ----
+_SYSTEM = platform.system()
+if _SYSTEM in ("Linux", "Darwin"):
+    if _SYSTEM == "Linux":
+        from . import media_linux as _backend
+    else:
+        from . import media_mac as _backend
+    AVAILABLE = _backend.available()
+    players, current, pause, control, art = _backend.players, _backend.current, _backend.pause, _backend.control, _backend.art

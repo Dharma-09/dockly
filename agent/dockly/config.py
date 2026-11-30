@@ -8,8 +8,9 @@ import threading
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent  # repo root
-CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or ROOT / "agent" / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
+from .paths import ASSETS as ROOT, DATA   # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
+
+CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or DATA / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
 
 DEFAULT_CONFIG = {
     "port": 8765,          # phone-facing port (panel + token API). Safe to expose / adb-reverse.

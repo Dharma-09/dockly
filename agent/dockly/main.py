@@ -37,6 +37,7 @@ from . import __version__
 from . import claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import open_playlist, press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
+from .paths import DATA, launch_argv
 from .metrics import Metrics
 
 cfg = Config()
@@ -64,7 +65,7 @@ ROLES = {"view": 0, "buttons": 1, "full": 2}      # view = widgets only; buttons
 ROLE_TEXT = {"view": "view only", "buttons": "buttons only (no commands)", "full": "full control"}
 BUTTON_ROLE_BLOCKED = {"command", "hotkey"}
 action_log: deque = deque(maxlen=200)
-LOG_PATH = ROOT / "agent" / "action-log.jsonl"
+LOG_PATH = DATA / "action-log.jsonl"
 
 
 def _load_log():
@@ -1019,7 +1020,7 @@ def cc_hook_remove():
 
 # Your own versions of the templates: whatever you change on a page that came from a template is remembered here and
 # becomes what that template gives you next time (Templates -> Add / Replace). Pure data for the editor, git-ignored.
-USER_TEMPLATES = ROOT / "agent" / "templates.local.json"
+USER_TEMPLATES = DATA / "templates.local.json"
 
 
 @admin.get("/api/templates/user")
@@ -1062,10 +1063,9 @@ def restart():
     if os.environ.get("DOCKLY_SUPERVISED"):                  # a supervisor (run.py --watch) starts the new copy itself
         threading.Timer(0.8, lambda: os._exit(75)).start()   # 75 = "restart me"
         return {"ok": True}
-    run_py = ROOT / "agent" / "run.py"
     kw = {"creationflags": 0x00000008 | 0x00000200} if sys.platform == "win32" else {"start_new_session": True}   # detached: survives this process
-    log = open(ROOT / "agent" / "dockly.log", "a", encoding="utf-8")
-    subprocess.Popen([sys.executable, str(run_py), "--no-browser", "--restart"], cwd=str(ROOT), stdin=subprocess.DEVNULL,
+    log = open(DATA / "dockly.log", "a", encoding="utf-8")
+    subprocess.Popen(launch_argv() + ["--no-browser", "--restart"], cwd=str(DATA), stdin=subprocess.DEVNULL,
                      stdout=log, stderr=log, close_fds=True, **kw)
     threading.Timer(0.8, lambda: os._exit(0)).start()        # let this reply reach the browser first
     return {"ok": True}

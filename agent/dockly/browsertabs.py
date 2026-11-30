@@ -135,7 +135,7 @@ def find_tab(ok):
 
 def focus_site(url: str, match: str = "") -> bool:
     """Bring the tab that has `url`'s site open to the front, directly. True if found, False if it isn't open."""
-    if not winfocus.AVAILABLE:
+    if not winfocus.WINDOWS:                 # needs the Windows UI Automation API
         return False
     ok = matcher(url, match)
     if ok is None:

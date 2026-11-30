@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Easy install on every PC**
+- **One command installs Dockly**: `irm https://raw.githubusercontent.com/Dharma-09/dockly/main/install.ps1 | iex` on Windows, `curl -fsSL .../install.sh | sh` on macOS / Linux, or `pipx install git+https://github.com/Dharma-09/dockly.git`. Dockly is now a normal Python package (`pyproject.toml`) with a `dockly` command
+- New `dockly start` (hidden, kept alive by the watchdog), `dockly stop`, `dockly status`, `dockly open`, `dockly autostart` / `noautostart`; `dockly stop` only ever stops the Dockly that its own config points at
+- An installed copy keeps your layout, phone keys and logs in your user folder (`%APPDATA%\Dockly`, `~/Library/Application Support/Dockly`, `~/.config/dockly`), so upgrading never touches them
+- CI builds the package, checks that no private file is inside, installs it into a fresh environment, starts it and stops it, on Linux, Windows **and macOS**
+
+**Works on macOS and Linux, not only Windows**
+- Volume: macOS (`osascript`), Linux (PipeWire `wpctl`, PulseAudio `pactl` or ALSA `amixer`)
+- What's Playing + controls: macOS (Spotify and Apple Music through AppleScript), Linux (any MPRIS player through `playerctl`), with the stacked player cards and one-player-at-a-time
+- Jump to an open window: Linux X11 (`wmctrl` / `xdotool`), macOS app activate
+- Phones: iOS / iPadOS 15+ and Android 7+ (Chrome 88+). An older browser now shows a clear "too old" note instead of a black page
+
 **Security and control**
 - The pairing link (`/pair?code=`) no longer spends the code when it is merely opened: link previews, prefetching and a second look can't burn it any more. The page claims the code itself, with a POST
 - Rate limits are per phone / per client IP instead of shared, and only failed pairing tries count, so one noisy device (or a stranger guessing codes) can't lock the others out

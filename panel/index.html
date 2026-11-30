@@ -20,6 +20,17 @@
   <link rel="stylesheet" href="extra.local.css" />
 </head>
 <body>
+  <!-- Very old browsers cannot run the panel (it needs iOS 15+ / Chrome 88+). Without this note they would just show a black page. Written in ES5 on purpose. -->
+  <div id="oldbrowser" style="display:none;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;text-align:center;padding:28px;background:#0b0f17;color:#eef2fa;font:17px/1.5 system-ui,-apple-system,sans-serif">
+    <div><b style="font-size:22px">This browser is too old for Dockly</b><br><br>iPhone / iPad: update to <b>iOS 15</b> or newer (iPhone 6s and later).<br>Android: update <b>Chrome</b> and <b>Android System WebView</b> in the Play Store, or use the Dockly Android app.</div>
+  </div>
+  <script>
+    (function () {
+      var ok = true;
+      try { ok = !!(window.CSS && CSS.supports && CSS.supports("inset", "0") && CSS.supports("aspect-ratio", "1/1") && window.ResizeObserver && window.fetch && window.WebSocket && window.Promise); } catch (e) { ok = false; }
+      if (!ok) { document.getElementById("oldbrowser").style.display = "flex"; window.DOCKLY_OLD = true; }
+    })();
+  </script>
   <div id="status" class="status">connecting…</div>
   <div id="grid" class="grid"></div>
   <div id="pager" class="pager"></div>

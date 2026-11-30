@@ -56,7 +56,7 @@ def skip(cmd: str, media_title: str) -> bool:
     The playing tab can be a background tab of ANY browser window. We find it by reading the tab strips (UI Automation, no
     stepping through tabs), select it, press the key, then select the tab you were on and hand the focus back."""
     from . import browsertabs
-    if not winfocus.AVAILABLE or cmd not in ("next", "prev") or not media_title:
+    if not winfocus.WINDOWS or cmd not in ("next", "prev") or not media_title:
         return False
     # compare letters and digits only: YouTube collapses double spaces and may change symbols in the tab title
     key = _norm(media_title)[:24]

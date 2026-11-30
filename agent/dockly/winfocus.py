@@ -7,7 +7,8 @@ import ctypes
 import platform
 from ctypes import wintypes
 
-AVAILABLE = platform.system() == "Windows"
+WINDOWS = platform.system() == "Windows"
+AVAILABLE = WINDOWS
 
 if AVAILABLE:
     user32 = ctypes.windll.user32
@@ -129,3 +130,77 @@ def focus(target: str) -> bool:
     user32.BringWindowToTop(hwnd)
     user32.SetForegroundWindow(hwnd)
     return True
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Linux (X11) with wmctrl / xdotool, and macOS with osascript: the same functions, a smaller feature set.
+# ---------------------------------------------------------------------------------------------------------------------
+if not WINDOWS:
+    import shutil
+    import subprocess
+
+    import psutil
+
+    _MAC = platform.system() == "Darwin"
+    AVAILABLE = _MAC or shutil.which("wmctrl") is not None or shutil.which("xdotool") is not None
+
+    def _sh(args, timeout=2.0):
+        try:
+            r = subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+            return r.stdout if r.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError):
+            return None
+
+    def _linux_windows() -> list[tuple[str, str, str]]:
+        """[(window id, title, process name)] from `wmctrl -lp` (X11; a Wayland-only session shows no windows)."""
+        out, res, names = _sh(["wmctrl", "-lp"]) or "", [], {}
+        for line in out.splitlines():
+            parts = line.split(None, 4)                     # id desktop pid host title
+            if len(parts) < 5 or parts[1] == "-1":
+                continue
+            wid, pid, title = parts[0], parts[2], parts[4]
+            if pid not in names:
+                try:
+                    names[pid] = psutil.Process(int(pid)).name().lower().removesuffix(".exe")
+                except (psutil.Error, ValueError):
+                    names[pid] = ""
+            res.append((wid, title, names[pid]))
+        return res
+
+    def find_windows(target: str) -> list[tuple[str, str, str]]:
+        if not AVAILABLE or not target or _MAC:
+            return []
+        kind, _, needle = target.partition(":")
+        if not needle:
+            kind, needle = "title", target
+        needle = needle.strip().lower()
+        return [w for w in _linux_windows() if (kind == "proc" and w[2] == needle) or (kind == "title" and needle in w[1].lower())]
+
+    def find_windows_by_pid(pids) -> list[tuple[str, str, str]]:
+        if not AVAILABLE or _MAC or not pids:
+            return []
+        out, res = _sh(["wmctrl", "-lp"]) or "", []
+        for line in out.splitlines():
+            parts = line.split(None, 4)
+            if len(parts) >= 5 and parts[1] != "-1" and parts[2].isdigit() and int(parts[2]) in pids:
+                res.append((parts[0], parts[4], ""))
+        return res
+
+    def raise_window(hwnd) -> None:
+        if shutil.which("wmctrl"):
+            _sh(["wmctrl", "-ia", str(hwnd)])
+        elif shutil.which("xdotool"):
+            _sh(["xdotool", "windowactivate", str(hwnd)])
+
+    def focus(target: str) -> bool:
+        """Raise the first matching window. macOS: `proc:Name` activates that app (System Events asks permission once)."""
+        if _MAC:
+            kind, _, name = target.partition(":")
+            if kind != "proc" or not name:
+                return False
+            return _sh(["osascript", "-e", f'tell application "{name.strip()}" to activate']) is not None and _sh(["pgrep", "-ix", name.strip()]) is not None
+        wins = find_windows(target)
+        if not wins:
+            return False
+        raise_window(wins[0][0])
+        return True
