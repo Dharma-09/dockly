@@ -2,6 +2,8 @@
 
 # 📱 Dockly — turn an old phone into a desk dashboard + control deck for your PC
 
+📖 **New here?** Read the guide in [`docs/`](docs/index.html) (served by GitHub Pages once published): how it works, quick start, pairing, templates, troubleshooting.
+
 Dockly = **Re**use an old phone as a **Deck**. Inspired by [PhoneBox](https://github.com/ersinkoc/phonebox), rebuilt from scratch with a simpler stack:
 
 | Part | PhoneBox | Dockly |
