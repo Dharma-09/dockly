@@ -822,7 +822,8 @@
       const slider = { get value() { return level; }, set value(v) { level = Math.round(+v); vt.style.setProperty("--fill", level + "%"); }, style: vt.style };
       const fromY = (e) => { const r = vt.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(100, (1 - (e.clientY - r.top) / r.height) * 100))); };
       const move = (e, final) => {
-        slider.value = fromY(e); pct.textContent = level; dragging = true;
+        const before = level; slider.value = fromY(e); pct.textContent = level; dragging = true;
+        if (Math.floor(level / 5) !== Math.floor(before / 5) && navigator.vibrate) navigator.vibrate(4);   // a soft tick every 5 %
         const t = performance.now(); if (final || t - lastSend > 90) { lastSend = t; ctx.volume({ level }); }
         clearTimeout(hold); hold = setTimeout(() => { dragging = false; }, 450);
       };
