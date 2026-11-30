@@ -15,6 +15,7 @@
     <nav id="tabs">
       <button data-tab="layout" class="on">🧩 Layout</button>
       <button data-tab="actions">🎛️ Control Deck</button>
+      <button data-tab="look">🎨 Look</button>
       <button data-tab="connect">📱 Connect phone</button>
     </nav>
     <div class="head-right">
@@ -28,51 +29,22 @@
   <section id="tab-layout" class="tab on">
     <div id="onboard" class="onboard" hidden>
       <div class="ob-text">
-        <h3>👋 Welcome to Dockly — let's get your phone on the desk</h3>
-        <ol>
-          <li><b>Pick a template</b> below (or build your own) and press <b>Save</b>.</li>
-          <li><b>Connect your phone</b>: open the <b>Connect phone</b> tab and scan the QR code with the phone's camera (same Wi-Fi), or use USB.</li>
-          <li>Watch the chip in the top-right turn green when your phone connects. Edits then show up on the phone instantly.</li>
-        </ol>
-        <div class="ob-actions"><button id="obConnect" class="primary">📱 Connect my phone</button><button id="obTemplates">✨ Browse templates</button><button id="obHide" class="ghost">Hide</button></div>
+        <b>👋 Welcome to Dockly.</b>
+        <span class="ob-step"><i>1</i> Pick a template</span>
+        <span class="ob-step"><i>2</i> Press <b>Save</b></span>
+        <span class="ob-step"><i>3</i> Scan the QR in <b>Connect phone</b></span>
       </div>
+      <div class="ob-actions"><button id="obTemplates" class="primary">✨ Browse templates</button><button id="obConnect">📱 Connect my phone</button><button id="obHide" class="ghost">Hide</button></div>
     </div>
     <div class="workspace">
 
       <!-- left: palette + appearance -->
       <aside class="side">
-        <button id="openTemplates" class="tpl-btn"><span>✨</span><div><b>Templates</b><small>Desk · Entertainment · Coding · Productivity · System</small></div></button>
+        <button id="openTemplates" class="tpl-btn"><span>✨</span><div><b>Templates</b><small>Start from a ready-made page</small></div></button>
 
-        <h4>Add widget <small class="muted">click to add</small></h4>
+        <h4>Add a card <small class="muted">click to add</small></h4>
+        <input id="palSearch" class="search" type="search" placeholder="Search cards…" autocomplete="off" />
         <div id="palette" class="palette"></div>
-
-        <h4>Appearance</h4>
-        <div class="field"><span class="flabel">Accent colour</span>
-          <div id="accentSwatches" class="swatches"></div>
-          <label class="custom-color">Custom <input type="color" id="accent" /></label>
-        </div>
-        <div class="field"><span class="flabel">Background</span>
-          <div id="bgSwatches" class="swatches"></div>
-        </div>
-        <div class="field"><span class="flabel">Card style</span>
-          <div class="seg" id="cardSeg"><button data-v="glass">Glass</button><button data-v="solid">Solid</button><button data-v="outline">Outline</button></div>
-        </div>
-        <div class="field"><span class="flabel">Spacing</span>
-          <div class="seg" id="densitySeg"><button data-v="compact">Tight</button><button data-v="cozy">Cozy</button><button data-v="roomy">Roomy</button></div>
-        </div>
-        <div class="field"><span class="flabel">Corner roundness <b id="radiusVal"></b></span>
-          <input type="range" id="radius" min="0" max="36" />
-        </div>
-        <div class="field"><span class="flabel">Dim phone screen when idle</span>
-          <select id="dimSel"><option value="0">Never</option><option value="1">After 1 min</option><option value="5">After 5 min</option><option value="15">After 15 min</option><option value="30">After 30 min</option><option value="60">After 1 hour</option></select>
-          <div class="city-hint" style="margin-top:6px">Shows a dark clock; tap the phone to wake it.</div>
-        </div>
-        <div class="field"><label class="switch"><input type="checkbox" id="labelsOn" /><i></i> Names under icons</label>
-          <div class="city-hint" style="margin-top:6px">Turn off for icon-only buttons: the logos get the whole card (about 40% bigger).</div>
-        </div>
-        <div class="field"><label class="switch"><input type="checkbox" id="islandOn" /><i></i> What's Playing island</label>
-          <div class="city-hint" style="margin-top:6px">A pill at the top of the phone showing the song playing on your PC (tap to expand). It only appears on pages that don't have a What's Playing card.</div>
-        </div>
       </aside>
 
       <!-- centre: pages + canvas -->
@@ -95,7 +67,7 @@
         <h4>Live preview
           <span class="seg sm" id="orientSeg"><button data-v="land" class="on" title="Landscape">▭</button><button data-v="port" title="Portrait">▯</button></span></h4>
         <div class="phone"><div class="screen" id="screen"><iframe id="preview" title="phone preview"></iframe></div></div>
-        <h4>Selected widget</h4>
+        <h4>Selected card</h4>
         <div id="props" class="props"></div>
       </aside>
     </div>
@@ -103,21 +75,71 @@
 
   <!-- ================= ACTIONS TAB ================= -->
   <section id="tab-actions" class="tab">
-    <div class="page-head">
-      <div><h2>Control Deck</h2><p class="muted">Actions run on this PC. The phone only ever knows an action's ID, label and icon, never its command.</p></div>
-      <button id="addAction" class="primary">＋ New action</button>
+    <div class="wrapw">
+      <div class="page-head">
+        <div><h2>Control Deck</h2><p class="muted">The buttons on your phone. Each one runs something on this PC when you tap it. Give a button an icon here, then place it on a page in the Layout tab.</p></div>
+        <button id="addAction" class="primary">＋ New button</button>
+      </div>
+      <div class="toolbar"><input id="actSearch" class="search" type="search" placeholder="Search buttons…" autocomplete="off" /><div id="actKinds" class="kindchips"></div></div>
+      <div id="actionList" class="action-list"></div>
     </div>
-    <div id="actionList" class="action-list"></div>
+  </section>
+
+  <!-- ================= LOOK TAB ================= -->
+  <section id="tab-look" class="tab">
+    <div class="wrapw narrow">
+      <div class="page-head"><div><h2>Look &amp; feel</h2><p class="muted">Colours and behaviour for the whole phone panel. Changes show in the live preview on the Layout tab.</p></div></div>
+      <div class="look-grid">
+        <div class="box">
+          <div class="box-title"><h3>Colours</h3></div>
+          <div class="field"><span class="flabel">Accent colour</span>
+            <div id="accentSwatches" class="swatches"></div>
+            <label class="custom-color">Custom <input type="color" id="accent" /></label>
+          </div>
+          <div class="field"><span class="flabel">Background</span>
+            <div id="bgSwatches" class="swatches"></div>
+          </div>
+        </div>
+        <div class="box">
+          <div class="box-title"><h3>Cards</h3></div>
+          <div class="field"><span class="flabel">Card style</span>
+            <div class="seg" id="cardSeg"><button data-v="glass">Glass</button><button data-v="solid">Solid</button><button data-v="outline">Outline</button></div>
+          </div>
+          <div class="field"><span class="flabel">Spacing</span>
+            <div class="seg" id="densitySeg"><button data-v="compact">Tight</button><button data-v="cozy">Cozy</button><button data-v="roomy">Roomy</button></div>
+          </div>
+          <div class="field"><span class="flabel">Corner roundness <b id="radiusVal"></b></span>
+            <input type="range" id="radius" min="0" max="36" />
+          </div>
+        </div>
+        <div class="box">
+          <div class="box-title"><h3>Phone behaviour</h3></div>
+          <div class="field"><span class="flabel">Dim the phone screen when idle</span>
+            <select id="dimSel"><option value="0">Never</option><option value="1">After 1 min</option><option value="5">After 5 min</option><option value="15">After 15 min</option><option value="30">After 30 min</option><option value="60">After 1 hour</option></select>
+            <div class="city-hint" style="margin-top:6px">Shows a dark clock and saves battery; tap the phone to wake it.</div>
+          </div>
+          <div class="field"><label class="switch"><input type="checkbox" id="labelsOn" /><i></i> Names under icons</label>
+            <div class="city-hint" style="margin-top:6px">Turn off for icon-only buttons: the logos get the whole card.</div>
+          </div>
+          <div class="field"><label class="switch"><input type="checkbox" id="islandOn" /><i></i> What's Playing pill</label>
+            <div class="city-hint" style="margin-top:6px">A small pill at the top of the phone showing the song playing on your PC. It only appears on pages without a What's Playing card.</div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ================= CONNECT TAB ================= -->
   <section id="tab-connect" class="tab">
-    <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pair once with a one-time code. After that the phone is remembered: closing the app or browser never asks you to scan again.</p></div></div>
+    <div class="wrapw narrow">
+    <div class="page-head"><div><h2>Connect your phone</h2><p class="muted">Pair once with a code. After that the phone is remembered: closing the app never asks you to scan again.</p></div></div>
     <div class="cards">
       <div class="box">
-        <div class="box-title"><span class="pill wifi">Pair</span><h3>One-time code</h3></div>
-        <label class="switch"><input type="checkbox" id="lan" /><i></i> Allow phone over Wi-Fi <small class="muted">(needs a restart)</small></label>
+        <div class="box-title"><span class="step-n">1</span><h3>Turn on Wi-Fi</h3></div>
+        <label class="switch"><input type="checkbox" id="lan" /><i></i> Allow the phone over Wi-Fi <small class="muted">(needs a restart)</small></label>
         <div id="lanNote" class="note" hidden></div>
+        <div class="box-title" style="margin-top:22px"><span class="step-n">2</span><h3>Scan the QR code with the phone</h3></div>
+        <p class="muted small" style="margin:0 0 6px">Use the phone's camera (same Wi-Fi as this PC). On an iPhone, then tap Share → <b>Add to Home Screen</b> for a full-screen app and type the code once.</p>
         <div class="pair-grid">
           <div id="qrWrap"><img id="qr" alt="pairing QR" /></div>
           <div class="pair-side">
@@ -127,29 +149,29 @@
             <button id="newCode" class="primary">New code</button>
           </div>
         </div>
-        <ol class="steps">
-          <li><b>Wi-Fi:</b> scan the QR with the phone camera (same network). <b>iPhone Home Screen app:</b> open it, type the code.</li>
-          <li><b>USB:</b> run <code>scripts\usb.ps1</code>, then open the USB link below on the phone.</li>
-        </ol>
-        <div class="ts-box" id="tsBox">
-          <div class="ts-head"><b>Tailscale</b> <span id="tsState" class="muted small"></span></div>
-          <p class="muted small" id="tsHelp">Use the phone from <b>any network</b> (public Wi-Fi, mobile data) with a link that never changes. Free: install Tailscale on this PC and on the phone, sign in to the same account, turn on Wi-Fi above, then pair with the Tailscale link.</p>
-          <div id="tsRows" style="display:none">
-            <div class="seg" id="qrVia"><button data-via="wifi" class="on">QR: local network</button><button data-via="tailscale">QR: Tailscale</button></div>
-            <div class="copy-row"><input id="tsUrl" readonly /><button data-copy="tsUrl">Copy Tailscale link</button></div>
+        <details class="more">
+          <summary>Other ways to connect (links, Tailscale, USB)</summary>
+          <div class="ts-box" id="tsBox">
+            <div class="ts-head"><b>Tailscale</b> <span id="tsState" class="muted small"></span></div>
+            <p class="muted small" id="tsHelp">Use the phone from <b>any network</b> (public Wi-Fi, mobile data) with a link that never changes. Free: install Tailscale on this PC and on the phone, sign in to the same account, turn on Wi-Fi above, then pair with the Tailscale link.</p>
+            <div id="tsRows" style="display:none">
+              <div class="seg" id="qrVia"><button data-via="wifi" class="on">QR: local network</button><button data-via="tailscale">QR: Tailscale</button></div>
+              <div class="copy-row"><input id="tsUrl" readonly /><button data-copy="tsUrl">Copy Tailscale link</button></div>
+            </div>
           </div>
-        </div>
-        <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy Wi-Fi link</button></div>
-        <div class="copy-row" id="nameRow"><input id="nameUrl" readonly /><button data-copy="nameUrl">Copy name link</button></div>
-        <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy USB link</button></div>
-        <p class="muted small">Each code works <b>once</b> and expires after 10 minutes. The <i>name link</i> (<code>PC-NAME.local</code>) keeps working even if your PC's IP address changes. Wi-Fi uses plain HTTP, so only pair on a network you trust.</p>
-        <p class="muted small"><b>iPhone:</b> Safari → Share → <b>Add to Home Screen</b> for a fullscreen app, then type the code once inside it.</p>
+          <div class="copy-row"><input id="wifiUrl" readonly /><button data-copy="wifiUrl">Copy Wi-Fi link</button></div>
+          <div class="copy-row" id="nameRow"><input id="nameUrl" readonly /><button data-copy="nameUrl">Copy name link</button></div>
+          <div class="copy-row"><input id="usbUrl" readonly /><button data-copy="usbUrl">Copy USB link</button></div>
+          <p class="muted small"><b>USB (Android):</b> turn on USB debugging, plug in, run <code>scripts\usb.ps1</code>, then open the USB link on the phone. The <i>name link</i> keeps working even if your PC's IP address changes.</p>
+        </details>
+        <p class="muted small" style="margin-top:12px">A code works <b>once</b> and expires after 10 minutes. Wi-Fi uses plain HTTP, so only pair on a network you trust.</p>
       </div>
       <div class="box">
-        <div class="box-title"><span class="pill">Phones</span><h3>Paired devices</h3></div>
+        <div class="box-title"><span class="step-n">3</span><h3>Your phones</h3></div>
         <div id="deviceList" class="device-list"><p class="muted">Loading…</p></div>
         <button id="rotate" class="danger">Sign out ALL phones</button>
       </div>
+    </div>
     </div>
   </section>
 
