@@ -20,6 +20,7 @@
     </nav>
     <div class="head-right">
       <button id="phoneChip" class="phone-chip" title="Open Connect phone"><i></i><span>No phone yet</span></button>
+      <button id="helpBtn" class="ghost help-btn">❓ Help</button>
       <span id="dirty" class="dirty" hidden>● Unsaved changes</span>
       <button id="save" class="primary">Save</button>
     </div>
@@ -194,7 +195,25 @@
     </div>
   </div>
 
-  <footer class="foot"><span>Dockly runs on this PC. Nothing here leaves your network.</span><span><a href="https://dharma-09.github.io/dockly/" target="_blank" rel="noopener">Guide</a> · <a href="https://github.com/Dharma-09/dockly" target="_blank" rel="noopener">GitHub</a></span></footer>
+    <!-- ================= HELP + TOURS ================= -->
+  <div id="helpModal" class="modal" hidden>
+    <div class="modal-card" style="width:min(640px,100%)">
+      <div class="modal-head"><h3>❓ Show me how</h3><button id="closeHelp" class="ghost">✕</button></div>
+      <p class="muted">Pick a task and I'll point at the exact buttons. Tip: hover over anything in this page to see what it does.</p>
+      <div id="helpList" class="help-list"></div>
+    </div>
+  </div>
+  <div id="tour" hidden>
+    <div id="tourHole"></div>
+    <div id="tourBox" role="dialog" aria-live="polite">
+      <div class="tour-count" id="tourCount"></div>
+      <h4 id="tourTitle"></h4>
+      <p id="tourText"></p>
+      <div class="tour-actions"><button id="tourSkip" class="ghost">Skip</button><span class="spacer"></span><button id="tourBack">‹ Back</button><button id="tourNext" class="primary">Next ›</button></div>
+    </div>
+  </div>
+
+<footer class="foot"><span>Dockly runs on this PC. Nothing here leaves your network.</span><span><a href="https://dharma-09.github.io/dockly/" target="_blank" rel="noopener">Guide</a> · <a href="https://github.com/Dharma-09/dockly" target="_blank" rel="noopener">GitHub</a></span></footer>
   <div id="toast"></div>
   <script src="../panel/icons.js"></script>
   <script src="../panel/icons.local.js"></script>
@@ -203,5 +222,6 @@
   <script src="presets.js"></script>
   <script src="presets.local.js"></script>
   <script src="settings.js"></script>
+  <script src="help.js"></script>
 </body>
 </html>
