@@ -115,6 +115,13 @@
           side("clock", 0), side("timer", 2, { minutes: 25 }),
           ...bottom(["pro-notion", "pro-cal", "pro-gmail", "pro-drive", "pro-slack", "pro-meet"]),
         ],
+      }, {
+        name: "Calendar",
+        widgets: [
+          hero("calendar", { monday: false }),
+          side("clock", 0), side("reminder", 2, { title: "Today", icon: "✏️", items: ["Plan the day", "Reply to emails"] }),
+          ...bottom(["pro-cal", "pro-gmail", "pro-notion", "pro-meet", "pro-slack", "pro-drive"]),
+        ],
       }],
     },
     {

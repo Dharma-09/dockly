@@ -356,6 +356,46 @@
     },
   };
 
+  // ---------- Calendar: a whole month like the iPhone Calendar app. Tap the title for today, use the arrows to change month ----------
+  W.calendar = {
+    title: "Calendar", icon: "📅", size: { w: 4, h: 4 },
+    defaults: { monday: false },
+    fields: [{ key: "monday", label: "Week starts on Monday", type: "bool" }],
+    mount(el, o) {
+      el.classList.add("cal");
+      const first = o.monday ? 1 : 0;
+      let view = new Date(); view.setDate(1);
+      el.innerHTML = `<div class="cal-head"><button class="cal-title" aria-label="Go to today"></button><span class="cal-nav"><button class="cal-prev" aria-label="Previous month">‹</button><button class="cal-next" aria-label="Next month">›</button></span></div>
+        <div class="cal-dow"></div><div class="cal-grid"></div>`;
+      const title = el.querySelector(".cal-title"), dow = el.querySelector(".cal-dow"), grid = el.querySelector(".cal-grid");
+      const names = Array.from({ length: 7 }, (_, i) => new Date(2023, 0, 1 + ((i + first) % 7)).toLocaleDateString([], { weekday: "narrow" }));
+      const wkend = (i) => { const d = (i + first) % 7; return d === 0 || d === 6; };
+      dow.innerHTML = names.map((n, i) => `<span class="${wkend(i) ? "we" : ""}">${esc(n)}</span>`).join("");
+      let drawn = "";
+      const draw = () => {
+        const now = new Date(), y = view.getFullYear(), m = view.getMonth();
+        const lead = (new Date(y, m, 1).getDay() - first + 7) % 7, days = new Date(y, m + 1, 0).getDate(), rows = Math.ceil((lead + days) / 7);
+        const isNow = now.getFullYear() === y && now.getMonth() === m;
+        title.innerHTML = `<b>${esc(view.toLocaleDateString([], { month: "long" }))}</b>${y !== now.getFullYear() ? " " + y : ""}`;
+        grid.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+        let h = "";
+        for (let c = 0; c < rows * 7; c++) {
+          const d = c - lead + 1, out = d < 1 || d > days, we = wkend(c % 7);
+          const label = out ? new Date(y, m, d).getDate() : d;
+          h += `<span class="${out ? "out" : ""} ${we ? "we" : ""} ${isNow && d === now.getDate() ? "today" : ""}"><i>${label}</i></span>`;
+        }
+        grid.innerHTML = h; drawn = `${now.toDateString()}|${y}-${m}`;
+      };
+      const move = (n) => { view = new Date(view.getFullYear(), view.getMonth() + n, 1); draw(); };
+      el.querySelector(".cal-prev").addEventListener("click", () => move(-1));
+      el.querySelector(".cal-next").addEventListener("click", () => move(1));
+      title.addEventListener("click", () => { view = new Date(); view.setDate(1); draw(); });
+      draw();
+      const iv = setInterval(() => { if (drawn.split("|")[0] !== new Date().toDateString()) draw(); }, 30000);   // roll over at midnight
+      return () => clearInterval(iv);
+    },
+  };
+
   W.notes = {
     title: "Notes (saved on phone)", icon: "📝", size: { w: 4, h: 3 },
     fields: [{ key: "title", label: "Title", type: "text", placeholder: "Notes" }],

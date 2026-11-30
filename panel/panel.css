@@ -185,6 +185,24 @@ body.portrait .btn .icon { flex: none; width: 56px; height: 56px; }
 @keyframes wxfloat { from { transform: translateY(0); } to { transform: translateY(-4%) translateX(-1.5%); } }
 body.portrait .weather .wx-art { width: 86%; right: -16%; }
 
+/* ---------- calendar card: whole month like the iPhone Calendar app ---------- */
+.cal { padding: 12px 14px 10px; display: flex; flex-direction: column; }
+.cal .cal-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cal .cal-title { background: none; border: none; padding: 0; color: var(--text); font: inherit; font-size: clamp(16px, calc(var(--vh, 1vh) * 5.6), 28px); font-weight: 400; letter-spacing: -.01em; cursor: pointer; white-space: nowrap; }
+.cal .cal-title b { font-weight: 700; color: var(--accent); }
+.cal .cal-nav { display: flex; gap: 4px; flex: none; }
+.cal .cal-nav button { width: 28px; height: 28px; border-radius: 50%; border: none; background: rgba(255, 255, 255, .1); color: var(--text); font-size: 20px; line-height: 1; padding: 0 0 2px; cursor: pointer; }
+.cal .cal-nav button:active { transform: scale(.9); background: rgba(255, 255, 255, .2); }
+.cal .cal-dow, .cal .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.cal .cal-dow { margin-top: 6px; padding-bottom: 3px; border-bottom: 1px solid rgba(255, 255, 255, .1); font-size: clamp(9px, calc(var(--vh, 1vh) * 2.8), 14px); font-weight: 600; color: var(--muted); }
+.cal .cal-grid { flex: 1; min-height: 0; }
+.cal .cal-grid span { display: flex; align-items: center; justify-content: center; font-size: clamp(11px, calc(var(--vh, 1vh) * 3.7), 20px); font-variant-numeric: tabular-nums; }
+.cal .cal-grid span i { font-style: normal; display: flex; align-items: center; justify-content: center; height: min(100%, 2.1em); aspect-ratio: 1; border-radius: 50%; }
+.cal .cal-grid .we:not(.out) { color: var(--muted); }
+.cal .cal-grid .out { color: rgba(255, 255, 255, .22); }
+.cal .cal-grid .today i { background: var(--accent); color: #fff; font-weight: 700; box-shadow: 0 0 14px rgba(var(--accent-rgb, 79, 157, 255), .55); }
+.cal .cal-grid .today { color: #fff; }
+
 /* ---------- reminder card: title + count, round check boxes, strike-through when done ---------- */
 .rem { padding: 14px 16px 12px; }
 .rem .rem-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

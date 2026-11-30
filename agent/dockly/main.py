@@ -30,7 +30,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import nowplaying, tailscale, volume
+from . import nowplaying, tailscale, volume, webmedia
 from .actions import press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .metrics import Metrics
@@ -246,6 +246,10 @@ async def _transport(cmd: str, arg: float | None = None) -> bool:
     """Ask the active player directly (SMTC); if it can't (no session / player says no), press the media key."""
     if await nowplaying.control(cmd, arg):
         return True
+    if cmd in ("next", "prev"):   # YouTube in a browser has no "next track" for Windows: use YouTube's own shortcut
+        st = await nowplaying.current()
+        if st and webmedia.is_browser(st.get("app", "")) and await asyncio.to_thread(webmedia.skip, cmd, st.get("title", "")):
+            return True
     if cmd in TRANSPORT:
         await asyncio.to_thread(press_media_key, cmd)
         return True
