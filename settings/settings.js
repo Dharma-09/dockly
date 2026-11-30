@@ -126,11 +126,32 @@
   $("#accent").oninput = (e) => { cfg.theme.accent = e.target.value; applyThemeToUi(); changed(); };
 
   // ---------- palette ----------
+  const PAL_GROUPS = [
+    ["Time & weather", ["clock", "weather", "calendar", "timer"]],
+    ["PC status", ["sysmon", "cpu", "ram", "gpu", "net", "disk", "processes", "battery"]],
+    ["Music", ["mediacontrol", "nowplaying"]],
+    ["Work", ["claude", "github", "reminder", "notes"]],
+    ["Buttons", ["button"]],
+  ];
   function renderPalette() {
-    $("#palette").innerHTML = Object.entries(W).map(([k, v]) =>
-      `<button class="pal" data-type="${esc(k)}" title="${esc(v.title)}"><i>${esc(v.icon || "▫️")}</i><span>${esc(v.title.replace(/ \(.*\)/, ""))}</span></button>`).join("");
+    const q = (($("#palSearch") || {}).value || "").trim().toLowerCase();
+    const used = new Set(PAL_GROUPS.flatMap((g) => g[1]));
+    const groups = PAL_GROUPS.map(([name, keys]) => [name, keys.filter((k) => W[k])]);
+    const other = Object.keys(W).filter((k) => !used.has(k));
+    if (other.length) groups.push(["More", other]);
+    const row = (k) => {
+      const v = W[k], title = v.title.replace(/ \(.*\)/, ""), sz = v.size ? `${v.size.w}×${v.size.h}` : "";
+      return `<button class="pal" data-type="${esc(k)}" title="${esc(v.title)}"><i>${esc(v.icon || "▫️")}</i><span>${esc(title)}</span><small>${sz}</small></button>`;
+    };
+    let html = "";
+    for (const [name, keys] of groups) {
+      const shown = keys.filter((k) => !q || (W[k].title + " " + k).toLowerCase().includes(q));
+      if (shown.length) html += `<h5>${esc(name)}</h5>` + shown.map(row).join("");
+    }
+    $("#palette").innerHTML = html || `<p class="muted small" style="margin:8px 2px">No card matches "${esc(q)}".</p>`;
     $$("#palette .pal").forEach((b) => b.onclick = () => addWidget(b.dataset.type));
   }
+  if ($("#palSearch")) $("#palSearch").oninput = renderPalette;
   const overlaps = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   function findSpot(w, h) {
     const { cols, rows } = cfg.grid;
@@ -397,16 +418,34 @@
     if (k.options) return `<select data-f="value">${k.options.map((o) => `<option ${a.value === o ? "selected" : ""}>${o}</option>`).join("")}</select>`;
     return `<input data-f="value" value="${esc(a.value || "")}" placeholder="${esc(k.ph || "")}" />`;
   }
+  let actKind = "all";
+  function pagesUsing(id) {
+    return cfg.pages.filter((p) => p.widgets.some((w) => w.type === "button" && w.opts.action === id)).map((p) => p.name);
+  }
   function renderActions() {
-    $("#actionList").innerHTML = Object.entries(cfg.actions).map(([id, a]) => `
+    const all = Object.entries(cfg.actions), q = (($("#actSearch") || {}).value || "").trim().toLowerCase();
+    // kind chips with counts
+    const kinds = {}; all.forEach(([, a]) => (kinds[a.kind] = (kinds[a.kind] || 0) + 1));
+    $("#actKinds").innerHTML = [["all", "All", all.length], ...Object.keys(KINDS).filter((k) => kinds[k]).map((k) => [k, `${KINDS[k].icon} ${k}`, kinds[k]])]
+      .map(([k, n, c]) => `<button class="kchip ${actKind === k ? "on" : ""}" data-k="${k}">${n} <small>${c}</small></button>`).join("");
+    $$("#actKinds .kchip").forEach((b) => b.onclick = () => { actKind = b.dataset.k; renderActions(); });
+    const list = all.filter(([id, a]) => (actKind === "all" || a.kind === actKind) && (!q || `${a.label} ${a.value} ${a.kind} ${id}`.toLowerCase().includes(q)));
+    $("#actionList").innerHTML = list.map(([id, a]) => {
+      const where = pagesUsing(id);
+      return `
       <div class="act" data-id="${esc(id)}">
-        <button class="a-iconbtn" data-icon title="Change icon">${window.DOCKLY_ICON(a.icon || "")}</button>
-        <input data-f="label" value="${esc(a.label || "")}" placeholder="Label" maxlength="40" />
-        <select data-f="kind">${Object.keys(KINDS).map((k) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${KINDS[k].icon} ${k}</option>`).join("")}</select>
-        ${valueControl(a)}
-        <div class="btns"><button class="test" data-test title="Run this action now (saved version)">▶ Test</button><button data-del class="danger" title="Delete">✕</button></div>
-        <div class="a-id">id: <code>${esc(id)}</code></div>
-      </div>`).join("") || `<p class="muted">No actions yet. Add one, or pick a template in the Layout tab.</p>`;
+        <div class="act-top">
+          <button class="a-iconbtn" data-icon title="Change icon">${window.DOCKLY_ICON(a.icon || "")}</button>
+          <input class="act-name" data-f="label" value="${esc(a.label || "")}" placeholder="Button name" maxlength="40" />
+          <div class="btns"><button class="test" data-test title="Run this button now on the PC (saved version)">▶ Test</button><button data-del class="danger" title="Delete this button">✕</button></div>
+        </div>
+        <div class="act-row">
+          <select data-f="kind" title="What the button does">${Object.keys(KINDS).map((k) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${KINDS[k].icon} ${k}</option>`).join("")}</select>
+          ${valueControl(a)}
+        </div>
+        <div class="a-id" title="id: ${esc(id)}">${where.length ? "On: " + where.map(esc).join(", ") : "Not on any page yet"}</div>
+      </div>`;
+    }).join("") || `<p class="muted" style="padding:14px 2px">${all.length ? "No button matches your search." : "No buttons yet. Press <b>New button</b> or pick a template in the Layout tab."}</p>`;
     $$("#actionList .act").forEach((row) => {
       const id = row.dataset.id;
       row.querySelectorAll("[data-f]").forEach((inp) => inp.oninput = inp.onchange = () => {
