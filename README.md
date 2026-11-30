@@ -32,7 +32,7 @@
 1. **Download Dockly:** click **Code -> Download ZIP** on this page and unzip it, or run `git clone https://github.com/Dharma-09/dockly`.
 2. **Start it:** open the folder and double-click **`dockly.bat`**. The first time it sets everything up by itself (about a minute), then opens the Settings page.
 3. **Pick a look:** in Settings press **Templates**, choose one (Desk, Entertainment, Coding, Productivity or System) and press **Save**.
-4. **Connect your phone:** open the **Connect phone** tab and scan the QR code with the phone's camera (phone and PC on the same Wi-Fi). On an iPhone, tap Share -> **Add to Home Screen** for a full-screen app.
+4. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly** (Wi-Fi is off until you allow it). Then scan the QR code with the phone's camera (phone and PC on the same Wi-Fi). On an iPhone, tap Share -> **Add to Home Screen** for a full-screen app.
 
 That's it. Prefer pictures? There is a step-by-step **[guide with screenshots](https://dharma-09.github.io/dockly/)**.
 
@@ -80,7 +80,7 @@ A QR code works once and expires after 10 minutes. To remove a phone, or sign ev
 
 ## Privacy
 
-Everything runs on your own PC and network: no account, no cloud, no tracking. The weather and GitHub cards are fetched by your PC. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](SECURITY.md).
+Everything runs on your own PC and network: no account, no cloud, no tracking. The weather card is fetched by your PC from [Open-Meteo](https://open-meteo.com), and when it follows your PC's location it asks a public IP-location service (ipwho.is, ipapi.co as a backup) for your city: turn that off in the card's options and pick a city to avoid it. The GitHub card uses your own `gh` login. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](SECURITY.md).
 
 ## Problems?
 
