@@ -1024,7 +1024,7 @@
     el.classList.toggle("stack", stack);
     if (stack) el.dataset.noswipe = ""; else delete el.dataset.noswipe;       // on a stack, a sideways swipe changes player, not page
     const dots = el.querySelector(".np-dots"), key = list.map((p) => p.sid + (p.sid === el._sid ? "*" : "")).join("|");
-    if (dots && dots._key !== key) { dots._key = key; dots.innerHTML = stack ? list.map((p, i) => `<i data-i="${i}" class="${p.sid === el._sid ? "on" : ""}" title="${esc(p.app)}"></i>`).join("") : ""; }
+    if (dots && dots._key !== key) { dots._key = key; dots.innerHTML = stack ? list.map((p, i) => `<i data-i="${i}" class="${p.sid === el._sid ? "on" : ""}" title="${esc(p.label || p.app)}"></i>`).join("") : ""; }
     return cur;
   }
 
@@ -1119,7 +1119,7 @@
       }
       const sh = q('[data-c="shuffle"]'), rp = q('[data-c="repeat"]');
       if (!md) { el._player.none(); sh.style.visibility = rp.style.visibility = "hidden"; return; }
-      q(".np-app").textContent = md.app || "What's playing";
+      q(".np-app").textContent = md.label || md.app || "What's playing";
       el._player.show(md);
       sh.style.visibility = md.shuffle == null ? "hidden" : ""; sh.classList.toggle("on", !!md.shuffle);
       rp.style.visibility = md.repeat == null ? "hidden" : ""; rp.classList.toggle("on", md.repeat > 0); rp.classList.toggle("one", md.repeat === 1);
