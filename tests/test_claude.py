@@ -278,3 +278,36 @@ def test_start_up_adds_the_approval_hook_when_approvals_are_on(monkeypatch):
     monkeypatch.setitem(main.cfg.data["claude"], "approve", False)
     main.ensure_claude_hook()
     assert calls == [1]
+
+
+def test_thread_returns_the_recent_conversation(home, paired, admin):
+    path = claude_control._index["paths"].get(SID) or next((home / "projects").glob("*/*.jsonl"))
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rows = [
+        {"type": "user", "timestamp": ts, "gitBranch": "dev", "message": {"content": "fix the weather card"}},
+        {"type": "user", "timestamp": ts, "isMeta": True, "message": {"content": "meta"}},
+        {"type": "user", "timestamp": ts, "message": {"content": "<system-reminder>hidden</system-reminder>"}},
+        {"type": "assistant", "timestamp": ts, "message": {"content": [{"type": "text", "text": "On it."}, {"type": "tool_use", "name": "Bash", "input": {"command": "pytest -q"}}]}},
+        {"type": "assistant", "timestamp": ts, "message": {"content": [{"type": "text", "text": "All green."}]}},
+        {"type": "assistant", "timestamp": ts, "isSidechain": True, "message": {"content": [{"type": "text", "text": "sub-agent chatter"}]}},
+    ]
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+    claude_control._index["paths"][SID] = path
+    out = claude_control.thread(SID)
+    assert out["branch"] == "dev"
+    roles = [t["role"] for t in out["turns"]]
+    assert roles[-2:] == ["you", "claude"]
+    reply = out["turns"][-1]
+    assert "On it." in reply["text"] and "All green." in reply["text"] and "sub-agent" not in reply["text"]
+    assert reply["tools"] == [{"name": "Bash", "desc": "pytest -q"}]
+    assert not any("hidden" in t["text"] or t["text"] == "meta" for t in out["turns"])
+
+
+def test_thread_rejects_bad_ids_and_needs_a_token(phone, admin, home):
+    with pytest.raises(claude_control.LaunchError):
+        claude_control.thread("../../etc/passwd")
+    assert phone.get(f"/api/claude/thread/{SID}").status_code == 401
+    tok = main.cfg.data["token"]
+    assert admin.get("/api/claude/thread/..%2F..%2Fx", headers={"x-dockly-token": tok}).status_code in (400, 404)
+    assert admin.get("/api/claude/thread/aaaaaaaa-bbbb", headers={"x-dockly-token": tok}).status_code == 404

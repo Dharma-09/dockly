@@ -46,6 +46,62 @@
   const data = (m) => (window.DOCKLY_DEMO ? DEMO() : m && m.cc) || null;
   const off = (what) => `<div class="cc-empty">${what}</div>`;
 
+  // ---------- thread view: tap an agent to read its recent conversation (and open / fork / stop it from there) ----------
+  const DEMO_THREAD = () => ({ branch: "main", turns: [
+    { role: "you", text: "The weather card should ask the PC for the forecast, not the phone.", tools: [], ts: Date.now() / 1000 - 540 },
+    { role: "claude", text: "Good call: the phone may have no internet in USB mode. I'll add a /api/weather route on the agent and point the card at it.", tools: [{ name: "Read", desc: "agent/dockly/main.py" }, { name: "Edit", desc: "agent/dockly/weather.py" }], ts: Date.now() / 1000 - 420 },
+    { role: "you", text: "also keep a fallback for a manual city", tools: [], ts: Date.now() / 1000 - 200 },
+    { role: "claude", text: "Done. The card tries the PC first and falls back to Open-Meteo directly when a city is set. Running the tests now.", tools: [{ name: "Bash", desc: "python -m pytest -q" }], ts: Date.now() / 1000 - 30 },
+  ] });
+  function openThread(el, id) {
+    el.querySelectorAll(".cc-thread").forEach((n) => n.remove());
+    const th = document.createElement("div");
+    th.className = "cc-thread"; th.dataset.noswipe = "";
+    th.innerHTML = `<div class="cc-th-head"><button class="cc-th-back" aria-label="Back">‹</button><b class="cc-th-name"></b><span class="cc-th-state"></span></div>
+      <div class="cc-th-meta"></div><div class="cc-th-list"><div class="cc-empty">Loading…</div></div><div class="cc-th-foot"></div>`;
+    el.appendChild(th);
+    const q = (s) => th.querySelector(s), list = q(".cc-th-list");
+    let timer = null, shown = "";
+    const close = () => { clearInterval(timer); th.remove(); };
+    const sOf = () => (el._cc && el._cc.sessions || []).find((x) => x.id === id);
+    const head = () => {
+      const s = sOf(), c = el._cc || {};
+      if (!s) { q(".cc-th-name").textContent = "Session ended"; q(".cc-th-state").textContent = ""; q(".cc-th-meta").textContent = ""; q(".cc-th-foot").innerHTML = ""; return; }
+      const pct = Math.min(100, Math.round((s.ctx / Math.max(1, s.ctx_max)) * 100));
+      q(".cc-th-name").textContent = s.name;
+      const st = q(".cc-th-state"); st.textContent = STATE[s.state] || s.state; st.className = "cc-th-state " + esc(s.state);
+      q(".cc-th-meta").textContent = [s.model ? modelName(s.model) : "", s.kind === "background" ? "background" : "", `context ${pct}%`, `${fmt(s.tokens)} tokens`, s.cwd ? s.cwd.split(/[\\/]/).slice(-2).join("/") : "", th._branch ? "⎇ " + th._branch : ""].filter(Boolean).join(" · ");
+      q(".cc-th-foot").innerHTML = `<button data-do="open">Open on PC</button>${c.launch ? `<button data-do="fork">Fork</button>` : ""}${c.launch && s.kind === "background" ? `<button data-do="stop" class="danger">Stop</button>` : ""}`;
+    };
+    const render = (turns) => {
+      const sig = JSON.stringify(turns);
+      if (sig === shown) return; shown = sig;
+      const atEnd = list.scrollHeight - list.scrollTop - list.clientHeight < 40 || !list.dataset.ready;
+      list.innerHTML = turns.map((t) => `<div class="cc-msg ${t.role}"><div class="cc-who">${t.role === "you" ? "You" : "Claude"}${t.ts ? " · " + ago(Math.max(0, Date.now() / 1000 - t.ts)) : ""}</div>${t.text ? `<div class="cc-txt">${esc(t.text)}</div>` : ""}${(t.tools || []).map((x) => `<div class="cc-tool"><b>${esc(x.name)}</b><span>${esc(x.desc)}</span></div>`).join("")}</div>`).join("")
+        || `<div class="cc-empty">No messages yet.</div>`;
+      list.dataset.ready = "1"; if (atEnd) list.scrollTop = list.scrollHeight;
+    };
+    const load = async () => {
+      if (!th.isConnected) return clearInterval(timer);
+      head();
+      if (PREVIEW || window.DOCKLY_DEMO) { th._branch = "main"; head(); return render(DEMO_THREAD().turns); }
+      try {
+        const r = await fetch(`/api/claude/thread/${encodeURIComponent(id)}`, { headers: auth(), cache: "no-store" });
+        if (!r.ok) { let m = ""; try { m = (await r.json()).detail; } catch {} list.innerHTML = `<div class="cc-empty">${esc(m || "Could not load the conversation")}</div>`; shown = ""; return; }
+        const j = await r.json(); th._branch = j.branch || ""; head(); render(j.turns || []);
+      } catch { /* PC unreachable: keep what is shown */ }
+    };
+    q(".cc-th-back").addEventListener("click", (e) => { e.stopPropagation(); buzz(8); close(); });
+    q(".cc-th-foot").addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-do]"); if (!b) return; e.stopPropagation(); buzz(15);
+      const s = sOf(); if (!s) return;
+      if (b.dataset.do === "open") { const r = await post(`/api/claude/focus/${id}`); el._toast(r.ok ? (r.msg === "attached" ? "Opened a terminal on it" : "Opened on your PC") : r.msg || "Window not found", !r.ok); }
+      else if (b.dataset.do === "fork") { close(); openSheet(el, s, el._cc); }
+      else if (b.dataset.do === "stop") { const r = await post(`/api/claude/stop/${id}`); el._toast(r.ok ? "Stopped" : r.msg || "Could not stop", !r.ok); if (r.ok) close(); }
+    });
+    load(); timer = setInterval(load, 5000);
+  }
+
   // ---------- ccagents ----------
   W.ccagents = {
     title: "Claude agents", icon: "🤖", size: { w: 8, h: 4 },
@@ -66,8 +122,7 @@
           buzz(15); const r = await post(`/api/claude/stop/${id}`); return toast(r.ok ? "Stopped" : r.msg || "Could not stop", !r.ok);
         }
         buzz(15);
-        const r = await post(`/api/claude/focus/${id}`);
-        toast(r.ok ? (r.msg === "attached" ? "Opened a terminal on it" : "Opened on your PC") : r.msg || "Window not found", !r.ok);
+        openThread(el, id);                    // tap an agent: read its conversation (Open on PC is in there)
       });
       if (window.DOCKLY_DEMO) W.ccagents.update({}, el);
     },

@@ -3,6 +3,8 @@
 ## Unreleased
 
 **Look and feel**
+- **Claude agents: tap an agent to read its conversation.** A thread view shows the recent messages (you and Claude), the tools Claude ran, its model, context, tokens and git branch, and refreshes by itself. **Open on PC**, **Fork** and **Stop** are in there (tapping an agent used to open its window straight away)
+- Media card (What's Playing + Volume): the volume bar moved to the left and a scrollable **Playlists** list sits on the right. In portrait the list opens from a button
 - **Playlists** on the What's Playing cards: a small button opens your list of Spotify and YouTube playlists; tap one to play it on the PC. Set the list per card in Settings (one `Name | link` per line). Only Spotify and YouTube playlist links are ever opened, and the phone sends the link, never a command
 - Liquid glass: the colour shapes behind the cards now drift slowly on their own, and they follow your accent colour
 - New card style **Liquid glass** (Settings -> Look): Apple-style frosted, refractive cards with a soft highlight over a colourful, slowly moving backdrop. A **Glass transparency** slider (default 50 %) sets how see-through the glass cards are

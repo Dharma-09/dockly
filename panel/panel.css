@@ -737,7 +737,7 @@ body[data-card="liquid"] .btn { background: linear-gradient(rgba(8, 12, 32, var(
 body[data-card="liquid"] .app-ic svg { filter: drop-shadow(0 6px 10px rgba(0, 0, 30, .4)) saturate(1.12) brightness(1.04); }
 body[data-card="liquid"] .btn:active { transform: scale(.95); background: linear-gradient(150deg, rgba(255, 255, 255, .36), rgba(255, 255, 255, .14)); }
 body[data-card="liquid"] .sd-t, body[data-card="liquid"] .sd-pr, body[data-card="liquid"] .sd-dcores div { background-color: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .16); }
-body[data-card="liquid"] .sd-detail { background: rgba(14, 18, 40, .55); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
+body[data-card="liquid"] .sd-detail { background: rgba(14, 18, 40, .9); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6); }
 body[data-card="liquid"] .pager { background: rgba(255, 255, 255, .16); box-shadow: 0 8px 24px rgba(0, 0, 20, .35), inset 0 1px 0 rgba(255, 255, 255, .5), 0 0 0 1px rgba(255, 255, 255, .2); }
 @media (prefers-reduced-motion: reduce) { .lq-bg i { animation: none; } }
 
@@ -756,6 +756,15 @@ body[data-card="liquid"] .pager { background: rgba(255, 255, 255, .16); box-shad
 .pl-row i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #1ed760; } .pl-row.youtube i { background: #ff2d3b; }
 .pl-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl-row em { flex: none; font-style: normal; font-size: 11px; color: var(--muted); }
 .pl-row:active { background: rgba(255, 255, 255, .14); } .pl-row.busy { opacity: .5; }
+
+/* media card: volume bar on the left, a scrollable playlist list on the right (landscape); portrait uses the button + sheet instead */
+.mc .mc-pl { flex: none; width: clamp(128px, 34%, 230px); min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 8px 8px 10px; border-radius: 14px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .07); }
+.mc .mc-pl .pl-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; touch-action: pan-y; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.mc .mc-pl .pl-row { padding: 7px 9px; font-size: 13px; } .mc .mc-pl .pl-row em { display: none; }
+.mc .mc-pl .pl-head { flex: none; }
+.mc .pl-btn { display: none; }
+.mc.has-pl .np-head { padding-right: 0; }
+body.portrait .mc .mc-pl { display: none; } body.portrait .mc .pl-btn { display: flex; }
 
 /* ---------- battery saver: no endless animation, no blur (the phone can idle, the PC GPU stays quiet) ---------- */
 body::before { animation: none; }                                  /* the drifting background gradient */
