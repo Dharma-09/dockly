@@ -3,7 +3,7 @@
 ## Unreleased
 
 **Look and feel**
-- The demo video on the landing page and in the README is now about 1 MB instead of 14 MB (same video, 720p), so it starts playing straight away
+- The demo video on the landing page and in the README is now about 1 MB instead of 14 MB (same video, 720p), and the first 8 seconds are cut (now 23 seconds), so it starts playing straight away
 - Weather card: an animated sky. Clouds drift across, rain and snow fall, storms flash, and after dark it turns to night with a crescent moon, darker clouds and twinkling stars. Day or night comes from your location's sunrise and sunset. Untick **Animated sky** in the card's options to keep it still
 - Swipe up or down (as well as left or right) to change page; up / down is left to scrolling when the page or the list under your finger scrolls
 - The page name now shows in small text above the dots when you swipe
