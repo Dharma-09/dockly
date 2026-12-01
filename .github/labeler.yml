@@ -1,0 +1,24 @@
+agent:
+  - changed-files: [{any-glob-to-any-file: ["agent/**", "pyproject.toml", "requirements*.txt"]}]
+panel:
+  - changed-files: [{any-glob-to-any-file: ["panel/**"]}]
+settings:
+  - changed-files: [{any-glob-to-any-file: ["settings/**"]}]
+widget:
+  - changed-files: [{any-glob-to-any-file: ["panel/widgets*.js"]}]
+template:
+  - changed-files: [{any-glob-to-any-file: ["settings/presets.js"]}]
+icons:
+  - changed-files: [{any-glob-to-any-file: ["panel/icons.js"]}]
+documentation:
+  - changed-files: [{any-glob-to-any-file: ["README.md", "docs/**", "CONTRIBUTING.md", "CHANGELOG.md", "SECURITY.md"]}]
+translation:
+  - changed-files: [{any-glob-to-any-file: ["docs/translations/**"]}]
+tests:
+  - changed-files: [{any-glob-to-any-file: ["tests/**"]}]
+ci:
+  - changed-files: [{any-glob-to-any-file: [".github/**", "scripts/**"]}]
+android:
+  - changed-files: [{any-glob-to-any-file: ["android/**"]}]
+security:
+  - changed-files: [{any-glob-to-any-file: ["SECURITY.md", ".github/workflows/codeql.yml", ".github/dependabot.yml", "scripts/check_repo.py"]}]
