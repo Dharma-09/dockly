@@ -40,8 +40,21 @@ def pair(phone, admin):
 # ---------- the panel and the phone port ----------
 def test_panel_and_pwa_files_are_served(phone):
     assert phone.get("/panel/").status_code == 200
-    for f in ("panel.js", "widgets.js", "panel.css", "manifest.webmanifest"):
+    for f in ("panel.js", "widgets.js", "widgets-more.js", "panel.css", "manifest.webmanifest"):
         assert phone.get(f"/panel/{f}").status_code == 200, f
+
+
+def test_every_pc_card_that_needs_a_measurement_is_registered():
+    """The agent only measures what a card on screen needs (_NEEDS); a card key that no widget file defines would be a typo."""
+    import re
+    from pathlib import Path
+    panel = Path(__file__).resolve().parents[1] / "panel"
+    src = (panel / "widgets.js").read_text(encoding="utf-8") + (panel / "widgets-more.js").read_text(encoding="utf-8")
+    defined = set(re.findall(r'W\.([a-z0-9]+)\s*=', src)) | set(re.findall(r'(?:add|stat|ticker|ringCard|fx|tapper|rotator|elapsed|presetTimer|phaseTimer|prog)\(\s*"([a-z0-9]+)"', src))
+    for group, cards in main._NEEDS.items():
+        missing = {c for c in cards if c not in defined and c not in ("sysmon", "sysdash")}
+        assert not missing, (group, missing)
+    assert len(defined) >= 100, len(defined)     # "over 100 cards" is a promise on the website
 
 
 def test_phone_port_has_no_settings_routes(phone):

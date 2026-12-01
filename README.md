@@ -1,3 +1,5 @@
+<p align="center"><b>English</b> · <a href="docs/translations/README.tr.md">Türkçe</a> · <a href="docs/translations/README.de.md">Deutsch</a> · <a href="docs/translations/README.fr.md">Français</a> · <a href="docs/translations/README.es.md">Español</a> · <a href="docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/translations/README.ru.md">Русский</a> · <a href="docs/translations/README.ja.md">日本語</a> · <a href="docs/translations/README.ko.md">한국어</a> · <a href="docs/translations/README.hi.md">हिन्दी</a> · <a href="docs/translations/README.zh-CN.md">中文 (简体)</a><br>Want <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Arabic or Italian</a>? <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Translate it</a>, it is a good first issue.</p>
+
 <p align="center"><img src="docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
 
 # Dockly: turn an old phone into a desk dashboard + control deck for your PC
@@ -19,7 +21,7 @@
 A free Stream Deck alternative: an old phone dashboard for your PC, with a built-in Claude Code monitor.
 
 <p align="center"><img src="docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
-<p align="center"><a href="docs/img/dockly-demo.mp4"><b>▶ Watch the demo video (MP4, about 1 MB)</b></a></p>
+<p align="center"><a href="docs/img/dockly-demo.mp4"><b>▶ Watch the demo video (MP4, about 3 MB)</b></a></p>
 
 <p align="center">
   <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
@@ -47,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | 
 That installs Dockly for your user (with [pipx](https://pipx.pypa.io), no admin rights), starts it in the background and opens the **Settings page** at `http://127.0.0.1:8766/settings/`. Prefer to do it by hand? `pipx install git+https://github.com/Dharma-09/dockly.git` and then `dockly start`.
 
 Then, in Settings:
-1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity or System) and press **Save**.
+1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity, System or Gaming) and press **Save**.
 2. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly**. Scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share -> **Add to Home Screen** for a full-screen app; on Android open the link in Chrome and choose **Install app** (or use the Dockly Android app).
 
 Prefer pictures? Open the **[website](https://dharma-09.github.io/dockly/)**, and read the **[docs](https://dharma-09.github.io/dockly/docs.html)** for pairing, every widget, the Control Deck, Claude Code and troubleshooting.
@@ -89,6 +91,7 @@ Settings is always at `http://127.0.0.1:8766/settings/` on your PC. Your layout 
 
 | | |
 |---|---|
+| **Over 100 cards** | Clocks (flip, analog, binary, word, world), focus tools (Pomodoro, stopwatch, kitchen timer, breathing guide, habit streak, water and mood trackers, checklist), fun (dice, coin, wheel, quotes), animated backgrounds (matrix, aurora, fireplace, lava lamp...), handy tools (calculator, unit converter), 20 more PC readouts (GPU temperature, per-core CPU, speed, busiest app...) and **gaming** cards (play-time timer, K/D/A, win-loss streak, respawn and bomb timers). Add them from the Settings palette |
 | **Dashboard** | A flip clock (or classic digits), weather for where you are (a live sky: clouds drift by, rain and snow fall, a moon and stars at night), a month calendar like the iPhone one, a sand-timer focus timer and checklists |
 | **System monitor** | The **System** template shows everything at once: a CPU graph with every core, your busiest apps, Memory, GPU, Network, Disks and battery. Tap a tile for a full-screen view, tap again to go back |
 | **What's Playing** | Spotify, YouTube, VLC and more: drag the progress bar, skip, shuffle, repeat, and slide the volume up and down. Next/previous work for YouTube videos in your browser too. With two players open (Spotify and YouTube, say) the card becomes a **stack**: dots show how many, swipe sideways to pick which one you control, and starting one pauses the other. A **Playlists** button lists your Spotify and YouTube playlists (add them in the card's options) and plays one on the PC |

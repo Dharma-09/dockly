@@ -124,6 +124,39 @@
       ],
     },
     {
+      key: "gaming", name: "Gaming", icon: "🎮", hue: 290,
+      desc: "GPU / CPU / memory hero, play-time timer, K/D/A tracker, plus Steam, Discord, Epic, Game Bar, Twitch and a clip hotkey; page 2: GPU temperature, VRAM, ping, win / loss streak and respawn timers",
+      actions: {
+        "gam-steam": A("Steam", "ic:gamepad", "app", "steam:"),
+        "gam-discord": A("Discord", "ic:discord", "app", "discord:"),
+        "gam-epic": A("Epic Games", "ic:epic", "app", "com.epicgames.launcher:"),
+        "gam-bar": A("Game Bar", "ic:apps", "hotkey", "win+g"),
+        "gam-clip": A("Save clip", "ic:save", "hotkey", "win+alt+g"),
+        "gam-twitch": A("Twitch", "ic:twitch", "url", "https://www.twitch.tv"),
+        "gam-mute": A("Mute", "ic:mute", "media", "mute"),
+        ...use("sys-lock"),
+      },
+      pages: [
+        {
+          name: "Gaming",
+          widgets: [
+            hero("sysmon"),                                                // GPU / CPU / Memory / Disks / Apps: tap to switch
+            side("sessiontimer", 0), side("kda", 2),
+            ...bottom(["gam-steam", "gam-discord", "gam-epic", "gam-bar", "gam-clip", "gam-twitch"]),
+          ],
+        },
+        {
+          name: "Match",
+          widgets: [
+            hero("mediacontrol"),
+            { type: "gputemp", x: 8, y: 0, w: 2, h: 2, opts: {} }, { type: "vram", x: 10, y: 0, w: 2, h: 2, opts: {} },
+            { type: "winloss", x: 8, y: 2, w: 4, h: 2, opts: {} },
+            ...bottom(["gam-mute", "gam-discord", "gam-clip", "gam-bar", "gam-steam", "sys-lock"]),
+          ],
+        },
+      ],
+    },
+    {
       key: "productivity", name: "Productivity", icon: "📓", hue: 270,
       desc: "A big checklist, clock, focus timer and Notion, Calendar, Gmail, Drive, Teams, Outlook",
       actions: {

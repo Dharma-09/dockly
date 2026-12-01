@@ -315,8 +315,11 @@ def _widget_types() -> set:
 
 # Which optional measurements each card needs. A phone page without a network / GPU / disk / process / battery card never
 # makes the PC measure them (the Settings editor's live preview, which can show a card before you save it, gets everything).
-_NEEDS = {"net": {"net", "sysmon", "sysdash"}, "gpu": {"gpu", "sysmon", "sysdash"}, "disks": {"disk", "sysmon", "sysdash"},
-          "procs": {"processes", "sysmon", "sysdash"}, "battery": {"battery", "sysdash"}}
+_NEEDS = {"net": {"net", "sysmon", "sysdash", "netdown", "netup", "netsession", "overview"},
+          "gpu": {"gpu", "sysmon", "sysdash", "gputemp", "gpuload", "vram", "loadbars", "statusdot"},
+          "disks": {"disk", "sysmon", "sysdash", "diskfree", "statusdot"},
+          "procs": {"processes", "sysmon", "sysdash", "topproc", "topmem"},
+          "battery": {"battery", "sysdash", "batterybig"}}
 _full_clients = {"n": 0}      # connected editors: while one is open, measure everything
 
 

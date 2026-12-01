@@ -23,3 +23,5 @@ Settings opens at http://127.0.0.1:8766/settings/ (this PC only). The phone pane
 - Open an issue first for big changes so we can agree on the direction.
 
 By contributing you agree your work is released under the MIT license.
+
+Translations: the short README lives in `docs/translations/` (one file per language). Arabic and Italian are open: see the issues labelled `translation`. Keep commands and links exactly as in the English text.
