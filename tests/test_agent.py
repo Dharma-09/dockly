@@ -40,8 +40,21 @@ def pair(phone, admin):
 # ---------- the panel and the phone port ----------
 def test_panel_and_pwa_files_are_served(phone):
     assert phone.get("/panel/").status_code == 200
-    for f in ("panel.js", "widgets.js", "panel.css", "manifest.webmanifest"):
+    for f in ("panel.js", "widgets.js", "widgets-more.js", "panel.css", "manifest.webmanifest"):
         assert phone.get(f"/panel/{f}").status_code == 200, f
+
+
+def test_every_pc_card_that_needs_a_measurement_is_registered():
+    """The agent only measures what a card on screen needs (_NEEDS); a card key that no widget file defines would be a typo."""
+    import re
+    from pathlib import Path
+    panel = Path(__file__).resolve().parents[1] / "panel"
+    src = (panel / "widgets.js").read_text(encoding="utf-8") + (panel / "widgets-more.js").read_text(encoding="utf-8")
+    defined = set(re.findall(r'W\.([a-z0-9]+)\s*=', src)) | set(re.findall(r'(?:add|stat|ticker|ringCard|fx|tapper|rotator|elapsed|presetTimer|phaseTimer|prog)\(\s*"([a-z0-9]+)"', src))
+    for group, cards in main._NEEDS.items():
+        missing = {c for c in cards if c not in defined and c not in ("sysmon", "sysdash")}
+        assert not missing, (group, missing)
+    assert len(defined) >= 100, len(defined)     # "over 100 cards" is a promise on the website
 
 
 def test_phone_port_has_no_settings_routes(phone):
@@ -512,3 +525,67 @@ def test_panel_index_stamps_asset_urls_and_versioned_files_are_cached_for_good(p
 def test_scripts_and_styles_declare_utf8(phone):
     for path in ("/panel/panel.js", "/panel/panel.css"):
         assert "charset=utf-8" in phone.get(path).headers["content-type"].lower()
+
+
+# ---- Browser button -------------------------------------------------------------------------------------------------
+def test_browser_button_wears_the_logo_of_the_default_browser(phone, admin, monkeypatch):
+    from dockly import browsers
+    monkeypatch.setattr(browsers, "default_key", lambda: "brave")
+    s = admin.get("/api/settings").json()
+    s["actions"]["br1"] = {"label": "", "icon": "ic:globe", "kind": "browser", "value": "default", "match": ""}
+    s["actions"]["br2"] = {"label": "Work", "icon": "", "kind": "browser", "value": "Firefox", "match": ""}
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    acts = phone.get("/api/layout").json()["actions"]
+    assert acts["br1"]["icon"] == "ic:brave" and acts["br1"]["label"] == "Brave" and acts["br1"]["multi"]   # follows the PC, name is automatic
+    assert acts["br2"]["icon"] == "ic:firefox" and acts["br2"]["label"] == "Work"                          # picked browser, own name
+    assert main.cfg.data["actions"]["br2"]["value"] == "firefox"                                          # stored normalised
+
+
+def test_browser_button_rejects_an_unknown_browser(admin):
+    s = admin.get("/api/settings").json()
+    s["actions"]["bad"] = {"label": "", "icon": "", "kind": "browser", "value": "notepad.exe", "match": ""}
+    assert admin.put("/api/settings", json=s).status_code == 400
+
+
+def test_browser_button_focuses_or_launches_the_browser(monkeypatch):
+    from dockly import actions, browsers
+    started = []
+    monkeypatch.setattr(browsers, "default_key", lambda: "edge")
+    monkeypatch.setattr(browsers, "launch", lambda key, new=False: started.append((key, new)))
+    monkeypatch.setattr(actions.winfocus, "AVAILABLE", True)
+    monkeypatch.setattr(actions.winfocus, "focus", lambda target: target == "proc:msedge")
+    assert actions.run_action({"kind": "browser", "value": "default"}) == "focused" and not started   # already open: jump to it
+    assert actions.run_action({"kind": "browser", "value": "default"}, new=True) == "launched"        # long-press: a new window
+    assert actions.run_action({"kind": "browser", "value": "firefox"}) == "launched"                  # not open: start it
+    assert started == [("edge", True), ("firefox", False)]
+    with pytest.raises(ValueError):
+        actions.run_action({"kind": "browser", "value": "rm -rf"})
+
+
+def test_haptics_switch_is_saved_and_reaches_the_phone(phone, admin):
+    s = admin.get("/api/settings").json()
+    assert s["ui"]["haptics"] is True                                         # on by default
+    s["ui"]["haptics"] = False
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    assert phone.get("/api/layout").json()["ui"]["haptics"] is False
+    s = admin.get("/api/settings").json()
+    s["ui"]["haptics"] = "no"
+    assert admin.put("/api/settings", json=s).status_code == 400
+    s["ui"]["haptics"] = True
+    assert admin.put("/api/settings", json=s).status_code == 200
+
+
+def test_tick_sound_switch_is_saved_and_reaches_the_phone(phone, admin):
+    s = admin.get("/api/settings").json()
+    assert s["ui"]["sound"] is True                                           # on by default
+    s["ui"]["sound"] = False
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    assert phone.get("/api/layout").json()["ui"]["sound"] is False
+    s = admin.get("/api/settings").json()                                     # fresh revision
+    s["ui"]["sound"] = "loud"
+    assert admin.put("/api/settings", json=s).status_code == 400
+    s["ui"]["sound"] = True
+    assert admin.put("/api/settings", json=s).status_code == 200

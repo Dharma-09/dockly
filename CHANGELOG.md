@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Click sound** (Settings -> Look -> **Click sound**, on by default): a soft button-press sound when you tap a button, made with Web Audio (no sound files). It works on every phone, including iPhones where the buzz no longer does (iOS 26.5+); it plays at the phone's media volume, even when the iPhone's silent switch is on.
+- **Buzz when a button is done**: a button tap gives one light tick right away, then two light ticks when the PC has done it (or one longer buzz if it failed), so you know the action went through without looking at the screen. Needs a phone that can vibrate (Android) or iOS 17.4+. Switch it off for every phone in Settings -> Look -> **Buzz on tap**.
+- **Browser button** (new button kind `browser`): opens your PC's default web browser and wears *its* logo and name (Chrome, Edge, Firefox, Brave, Opera, Vivaldi, Safari, Arc; found from Windows, macOS and Linux settings). In Settings -> Control Deck pick "Default browser" or a specific one. A press jumps to the browser if it is already open, a long-press opens a new window. Seven new browser logos.
+- **Over 100 cards** (`panel/widgets-more.js`, 95 new): analog / binary / word / world clocks, day-week-month-year progress, countdown, moon phase; Pomodoro, interval timer, stopwatch, kitchen timer, breathing guide, counters, habit streak, water and mood trackers, checklist, flash cards, scoreboard, break reminder, alarm; dice, coin, magic 8-ball, decision wheel, quotes, facts, jokes, password maker, team splitter; ten animated backgrounds; calculator, unit converter, tip calculator, Morse; 20 extra PC readouts (per-core bars, network speed and data used, GPU temperature / load, video memory, busiest app...). The Settings palette now groups cards by category.
+- **Gaming template** (two pages): GPU / CPU / memory monitor, play-time timer, K/D/A tracker, Steam, Discord, Epic, Game Bar, clip hotkey, Twitch; page 2 has GPU temperature, video memory, win / loss streak. New cards for gamers: respawn and bomb timers, rank points, map / loadout picker, cheat sheet, stream timer.
+- Two new app logos (Epic Games, game controller).
+- **README in 11 languages** (English plus Turkish, German, French, Spanish, Brazilian Portuguese, Russian, Japanese, Korean, Hindi, Simplified Chinese) in `docs/translations/`; Arabic and Italian are open as good first issues (https://github.com/Dharma-09/dockly/issues/33, https://github.com/Dharma-09/dockly/issues/34).
+- New social preview image (Liquid glass look, the new logo) and a new 46-second demo video / GIF (Liquid glass, Claude approvals, Gaming, 100+ cards, System).
+
 ## 1.1.0 (2026-11-30)
 
 The biggest update since 1.0: one-command install on Windows, macOS and Linux, a new look (Liquid glass), a redesigned System page, stacked media players, the Claude agents thread, per-phone permissions, a watchdog with a tray icon, and much lighter on the PC and the phone.

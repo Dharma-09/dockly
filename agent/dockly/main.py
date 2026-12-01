@@ -34,7 +34,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
+from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import open_playlist, press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .paths import DATA, launch_argv
@@ -315,8 +315,11 @@ def _widget_types() -> set:
 
 # Which optional measurements each card needs. A phone page without a network / GPU / disk / process / battery card never
 # makes the PC measure them (the Settings editor's live preview, which can show a card before you save it, gets everything).
-_NEEDS = {"net": {"net", "sysmon", "sysdash"}, "gpu": {"gpu", "sysmon", "sysdash"}, "disks": {"disk", "sysmon", "sysdash"},
-          "procs": {"processes", "sysmon", "sysdash"}, "battery": {"battery", "sysdash"}}
+_NEEDS = {"net": {"net", "sysmon", "sysdash", "netdown", "netup", "netsession", "overview"},
+          "gpu": {"gpu", "sysmon", "sysdash", "gputemp", "gpuload", "vram", "loadbars", "statusdot"},
+          "disks": {"disk", "sysmon", "sysdash", "diskfree", "statusdot"},
+          "procs": {"processes", "sysmon", "sysdash", "topproc", "topmem"},
+          "battery": {"battery", "sysdash", "batterybig"}}
 _full_clients = {"n": 0}      # connected editors: while one is open, measure everything
 
 
@@ -917,6 +920,16 @@ async def admin_headers(request: Request, call_next):
 
 admin.add_middleware(GZipMiddleware, minimum_size=700)
 admin.include_router(router)
+
+
+@admin.get("/api/browsers")
+async def admin_browsers():
+    """Settings -> Browser button: this PC's default browser and which others are installed (for the picker + its logo)."""
+    def look():
+        have = set(browsers.installed())
+        return {"default": browsers.default_key(),
+                "items": [{"key": k, "label": b["label"], "installed": k in have} for k, b in browsers.BROWSERS.items()]}
+    return await asyncio.to_thread(look)
 
 
 @admin.get("/api/geo")

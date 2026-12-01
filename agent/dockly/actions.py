@@ -6,6 +6,7 @@ Kinds:
   command -> run a command (no shell)                   value: "python C:/scripts/backup.py"
   (url/app/command: a press focuses the window if it is already open; a long-press opens a new one. optional `match`:
    "proc:code" or "title:YouTube" says which window counts as "already open")
+  browser -> open a web browser                         value: "default" (this PC's default) | chrome | edge | firefox | brave | opera | vivaldi | safari | arc
   hotkey  -> press a key combo (needs pynput)           value: "ctrl+shift+m"
   media   -> media key (needs pynput)                   value: playpause | next | prev | volup | voldown | mute
   system  -> built-in system action                     value: lock | sleep
@@ -20,7 +21,7 @@ import time
 import webbrowser
 from urllib.parse import urlparse
 
-from . import browsertabs, winfocus
+from . import browsers, browsertabs, winfocus
 
 OS = platform.system()  # "Windows", "Darwin", "Linux"
 
@@ -251,6 +252,14 @@ def run_action(action: dict, new: bool = False) -> str:
         target = focus_target(action)
         if target and winfocus.focus(target):
             return "focused"
+    elif kind == "browser":
+        key = browsers.resolve(value)                     # "default" -> this PC's default browser
+        if key is None and value.strip().lower() not in ("", "default"):
+            raise ValueError(f"unknown browser: {value}")
+        if not new and winfocus.AVAILABLE and key and winfocus.focus("proc:" + browsers.proc_of(key)):
+            return "focused"
+        browsers.launch(key, new)
+        return "launched"
     if kind == "url":
         if not value.startswith(("http://", "https://")):
             raise ValueError("url must start with http:// or https://")

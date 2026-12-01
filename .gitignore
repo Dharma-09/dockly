@@ -26,3 +26,7 @@ agent/dockly.log
 idea.md
 agent/action-log.jsonl
 release-report.md
+
+# demo video + GIF: owner only, never pushed
+docs/img/dockly-demo.gif
+docs/img/dockly-demo.mp4
