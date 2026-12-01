@@ -561,3 +561,17 @@ def test_browser_button_focuses_or_launches_the_browser(monkeypatch):
     assert started == [("edge", True), ("firefox", False)]
     with pytest.raises(ValueError):
         actions.run_action({"kind": "browser", "value": "rm -rf"})
+
+
+def test_haptics_switch_is_saved_and_reaches_the_phone(phone, admin):
+    s = admin.get("/api/settings").json()
+    assert s["ui"]["haptics"] is True                                         # on by default
+    s["ui"]["haptics"] = False
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    assert phone.get("/api/layout").json()["ui"]["haptics"] is False
+    s = admin.get("/api/settings").json()
+    s["ui"]["haptics"] = "no"
+    assert admin.put("/api/settings", json=s).status_code == 400
+    s["ui"]["haptics"] = True
+    assert admin.put("/api/settings", json=s).status_code == 200

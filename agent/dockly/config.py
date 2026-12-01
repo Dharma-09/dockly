@@ -23,7 +23,7 @@ DEFAULT_CONFIG = {
     "grid": {"cols": 12, "rows": 6},
     "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy", "transparency": 50},
     "claude": {"approve": True, "approve_timeout": 60, "launch": True},   # phone control of Claude Code: both ON by default (switch off in Settings)
-    "ui": {"dim_after_min": 0, "island": True, "labels": True, "single_player": True, "eco": False},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
+    "ui": {"dim_after_min": 0, "island": True, "labels": True, "single_player": True, "eco": False, "haptics": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
     # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
     # big clock + weather + focus timer + What's Playing + Lock / Sleep (12 x 6 grid, same skeleton as every template).
     "pages": [
@@ -111,9 +111,11 @@ def validate_settings(body) -> dict:
     _need(isinstance(labels, bool), "ui.labels must be true/false")
     eco = ui_in.get("eco", False)
     _need(isinstance(eco, bool), "ui.eco must be true/false")
+    haptics = ui_in.get("haptics", True)
+    _need(isinstance(haptics, bool), "ui.haptics must be true/false")
     single = ui_in.get("single_player", True)
     _need(isinstance(single, bool), "ui.single_player must be true/false")
-    ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min"), "island": island, "labels": labels, "single_player": single, "eco": eco}
+    ui = {"dim_after_min": _int(ui_in.get("dim_after_min", 0), 0, 240, "ui.dim_after_min"), "island": island, "labels": labels, "single_player": single, "eco": eco, "haptics": haptics}
 
     cl_in = body.get("claude", {})
     _need(isinstance(cl_in, dict), "claude must be an object")
