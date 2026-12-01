@@ -15,6 +15,16 @@ Dockly runs on your own PC and network. This page explains how it protects you a
 `agent/config.json` (your layout and device tokens), `*.local.*` files, `agent/dockly.log` and the `private/` folder are git-ignored. Never commit them or paste tokens into issues.
 
 ## Reporting a vulnerability
-Please **do not open a public issue** for a security problem. Use GitHub's private reporting: **Security -> Report a vulnerability** on this repository. Include what you found, how to reproduce it and the impact. You will get a reply within a few days.
+Please **do not open a public issue or pull request** for a security problem. Use GitHub's private reporting: **Security -> Report a vulnerability** on this repository ([direct link](https://github.com/Dharma-09/dockly/security/advisories/new)). Include what you found, how to reproduce it and the impact.
+
+- You get a first reply within **3 days** and a fix plan or a fix within **14 days** for a confirmed problem.
+- We fix it privately, release, then publish an advisory and credit you (if you want).
+- Good-faith research on your own PC, phone and network is welcome. Do not test against other people's machines.
 
 Supported version: the latest release.
+
+## How the project itself is protected
+- **Reviews:** `main` accepts changes only through pull requests with a passing CI and a code-owner review. The installers, CI files and dependency lists are reviewed by the maintainer only.
+- **Checks on every pull request:** tests on Windows, macOS and Linux, lint, a secret / private-file / invisible-character scan, a dependency vulnerability review, CodeQL, and a check that a person (not an unattended bot) sent it. First-time contributors' workflows need a maintainer's approval before they run.
+- **Supply chain:** GitHub Actions are pinned to exact commits and updated by Dependabot; workflows get a read-only token by default; releases are built in CI with build provenance and published to PyPI with Trusted Publishing (no stored password).
+- **Secrets:** secret scanning with push protection is on, and CI scans every change for tokens and keys.

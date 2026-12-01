@@ -1,5 +1,11 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
   - name: Security problem
     url: https://github.com/Dharma-09/dockly/security/advisories/new
     about: Please report vulnerabilities privately, not as a public issue.
+  - name: Question or idea to talk through
+    url: https://github.com/Dharma-09/dockly/discussions
+    about: Ask questions and share setups in Discussions. Issues are for bugs and agreed work.
+  - name: Contributing guide
+    url: https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md
+    about: How to set up, what CI checks and how to open a pull request.

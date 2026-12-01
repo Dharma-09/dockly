@@ -1,9 +1,15 @@
 ## What does this change?
+<!-- Write this yourself, in a sentence or two: what and why. Link the issue: Closes #123 -->
 
 ## How did you test it?
-<!-- phone size(s), landscape/portrait, Windows version... -->
+<!-- Phone size(s), portrait / landscape, Windows / macOS / Linux, which tests you ran or added. Screenshots help for visual changes. -->
 
 ## Checklist
-- [ ] No secrets, tokens or personal files in the diff
-- [ ] Plain JS in `panel/` (no build step); tested at a small and a large phone size
-- [ ] README / guide updated if behaviour changed
+- [ ] I am a person, I read my own diff, and I ran this change (AI help is fine, an unattended bot is not)
+- [ ] I ran `python scripts/check.py` and it passes
+- [ ] No secrets, tokens, personal paths or private files in the diff
+- [ ] Plain JS only in `panel/` and `settings/` (no build step, no new npm dependency)
+- [ ] CHANGELOG.md has a line under "Unreleased", or: No user-visible change
+- [ ] Agent code has a test in `tests/`, or: No test needed (say why above)
+- [ ] README / docs updated if behaviour changed
+- [ ] Anything I added (images, sounds, fonts) is free to redistribute
