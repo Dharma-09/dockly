@@ -44,7 +44,8 @@
 /* launcher + fork sheet */
 .cc label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); min-width: 0; }
 .cc select, .cc input[type=text] { height: 38px; border-radius: 10px; border: 1px solid var(--glass-line); background: rgba(255,255,255,.07); color: var(--text); font-size: 14px; padding: 0 10px; min-width: 0; width: 100%; user-select: text; -webkit-user-select: text; }
-.cc select option { color: #111; }
+.cc select { color-scheme: dark; }
+.cc select option { background: #1a2036; color: #eef2fa; }
 .cc-grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .cc-sheet { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: rgba(11, 15, 23, .96); }
 .cc-sheet-t { font-size: 14px; } .cc-sheet-b { display: flex; gap: 8px; margin-top: auto; }

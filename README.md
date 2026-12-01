@@ -1,9 +1,11 @@
-<p align="center"><img src="docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
+<p align="center"><b>English</b> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.tr.md">Türkçe</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.de.md">Deutsch</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.fr.md">Français</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.es.md">Español</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ru.md">Русский</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ja.md">日本語</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ko.md">한국어</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.hi.md">हिन्दी</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.zh-CN.md">中文 (简体)</a><br>Want <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Arabic or Italian</a>? <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Translate it</a>, it is a good first issue.</p>
+
+<p align="center"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
 
 # Dockly: turn an old phone into a desk dashboard + control deck for your PC
 
 <p align="center">
-  <a href="https://dharma-09.github.io/dockly/"><img src="docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
+  <a href="https://dharma-09.github.io/dockly/"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
 </p>
 
 <p align="center">
@@ -20,10 +22,10 @@ A free Stream Deck alternative: an old phone dashboard for your PC, with a built
 
 
 <p align="center">
-  <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
+  <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-system-system.png" width="49%" alt="System page">
 </p>
 <p align="center">
-  <img src="docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
+  <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
 </p>
 
 ## Install (one command)
@@ -45,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | 
 That installs Dockly for your user (with [pipx](https://pipx.pypa.io), no admin rights), starts it in the background and opens the **Settings page** at `http://127.0.0.1:8766/settings/`. Prefer to do it by hand? `pipx install git+https://github.com/Dharma-09/dockly.git` and then `dockly start`.
 
 Then, in Settings:
-1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity or System) and press **Save**.
+1. **Pick a look:** press **Templates**, choose one (Desk, Entertainment, Coding, Claude Code, Productivity, System or Gaming) and press **Save**.
 2. **Connect your phone:** open the **Connect phone** tab, switch on **Allow phone over Wi-Fi** and press **Save & restart Dockly**. Scan the QR code with the phone's camera (same Wi-Fi). On an iPhone tap Share -> **Add to Home Screen** for a full-screen app; on Android open the link in Chrome and choose **Install app** (or use the Dockly Android app).
 
 Prefer pictures? Open the **[website](https://dharma-09.github.io/dockly/)**, and read the **[docs](https://dharma-09.github.io/dockly/docs.html)** for pairing, every widget, the Control Deck, Claude Code and troubleshooting.
@@ -87,10 +89,11 @@ Settings is always at `http://127.0.0.1:8766/settings/` on your PC. Your layout 
 
 | | |
 |---|---|
+| **Over 100 cards** | Clocks (flip, analog, binary, word, world), focus tools (Pomodoro, stopwatch, kitchen timer, breathing guide, habit streak, water and mood trackers, checklist), fun (dice, coin, wheel, quotes), animated backgrounds (matrix, aurora, fireplace, lava lamp...), handy tools (calculator, unit converter), 20 more PC readouts (GPU temperature, per-core CPU, speed, busiest app...) and **gaming** cards (play-time timer, K/D/A, win-loss streak, respawn and bomb timers). Add them from the Settings palette |
 | **Dashboard** | A flip clock (or classic digits), weather for where you are (a live sky: clouds drift by, rain and snow fall, a moon and stars at night), a month calendar like the iPhone one, a sand-timer focus timer and checklists |
 | **System monitor** | The **System** template shows everything at once: a CPU graph with every core, your busiest apps, Memory, GPU, Network, Disks and battery. Tap a tile for a full-screen view, tap again to go back |
 | **What's Playing** | Spotify, YouTube, VLC and more: drag the progress bar, skip, shuffle, repeat, and slide the volume up and down. Next/previous work for YouTube videos in your browser too. With two players open (Spotify and YouTube, say) the card becomes a **stack**: dots show how many, swipe sideways to pick which one you control, and starting one pauses the other. A **Playlists** button lists your Spotify and YouTube playlists (add them in the card's options) and plays one on the PC |
-| **App buttons** | Tap an app or website: if it's already open Dockly jumps straight to it, otherwise it opens. **Long-press** to open a new window or tab. Also hotkeys, media keys, lock and sleep |
+| **App buttons** | Tap an app or website: if it's already open Dockly jumps straight to it, otherwise it opens. **Long-press** to open a new window or tab. A **Browser** button opens your PC's default browser and shows its logo (pick another browser in Settings). Also hotkeys, media keys, lock and sleep |
 | **Claude Code sessions** | See which Claude Code sessions are working, which need you, and what Claude said last |
 | **Claude Code control** | The **Claude Code** template: every agent with its model and how full its context is, tokens used per session / last 5 hours / last 7 days, tap an agent to read its conversation (messages, tools used, model, context, branch) and open, fork or stop it, answer Claude's permission requests from the phone (Allow / Allow for session / Deny), and start or fork background sessions with the model, effort and permission mode you pick. Approving and starting are **on by default** for phones you paired (switch either off in Settings -> Look); Dockly adds its one hook entry to Claude Code when it starts, with a backup |
 | **GitHub** | Open pull requests (with review and CI status) and the latest commits of the repo you are working on |
@@ -117,7 +120,7 @@ A QR code works once and expires after 10 minutes. To remove a phone, or sign ev
 
 ## Privacy
 
-Everything runs on your own PC and network: no account, no cloud, no tracking. The weather card is fetched by your PC from [Open-Meteo](https://open-meteo.com), and when it follows your PC's location it asks a public IP-location service (ipwho.is, ipapi.co as a backup) for your city: turn that off in the card's options and pick a city to avoid it. The GitHub card uses your own `gh` login. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](SECURITY.md).
+Everything runs on your own PC and network: no account, no cloud, no tracking. The weather card is fetched by your PC from [Open-Meteo](https://open-meteo.com), and when it follows your PC's location it asks a public IP-location service (ipwho.is, ipapi.co as a backup) for your city: turn that off in the card's options and pick a city to avoid it. The GitHub card uses your own `gh` login. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](https://github.com/Dharma-09/dockly/blob/main/SECURITY.md).
 
 ## Problems?
 
@@ -142,4 +145,4 @@ If Dockly is useful to you, a ⭐ helps others find it.
 
 ## Contributing and license
 
-Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo) and the [Code of Conduct](CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](LICENSE).
+Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](https://github.com/Dharma-09/dockly/blob/main/LICENSE).
