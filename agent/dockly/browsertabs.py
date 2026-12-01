@@ -8,7 +8,6 @@ browser. The matching tab is selected directly (no stepping through tabs, no fli
 a per-site hint (see HINTS) or the action's own `match` text.
 """
 import re
-import time
 from urllib.parse import urlparse
 
 from . import webmedia, winfocus

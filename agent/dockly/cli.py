@@ -18,7 +18,7 @@ from . import __version__
 from .paths import DATA, IS_CHECKOUT, launch_argv, windowless_python
 
 HELP = __doc__
-STARTUP_LNK = lambda: Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Dockly.lnk"   # noqa: E731
+STARTUP_LNK = lambda: Path(os.environ.get("APPDATA", "")) / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup" / "Dockly.lnk"
 
 
 def _config() -> dict:

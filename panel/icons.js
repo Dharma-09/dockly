@@ -89,7 +89,6 @@
     apps:     { label: "Generic app", group: "Other", tint: "#d1d1d6", svg: S(`<g fill="${W}" stroke="none"><rect x="6" y="6" width="22" height="22" rx="6"/><rect x="36" y="6" width="22" height="22" rx="6"/><rect x="6" y="36" width="22" height="22" rx="6"/><rect x="36" y="36" width="22" height="22" rx="6"/></g>`) },
   };
 
-  const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   const escA = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   /** icon string -> HTML for one bare logo (sized by CSS: .app-ic fills its parent) */

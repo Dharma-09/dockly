@@ -15,7 +15,7 @@ _cache: dict = {}
 
 def _get(url: str, timeout: float = 8.0):
     req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:   # noqa: S310 - fixed https hosts only
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8", "replace"))
 
 

@@ -7,7 +7,6 @@ import sys
 import time
 import urllib.request
 import webbrowser
-from pathlib import Path
 
 import uvicorn
 
