@@ -71,11 +71,26 @@
     src.buffer = buf; hp.type = "highpass"; hp.frequency.value = 2500; ng.gain.value = 0.05;
     src.connect(hp); hp.connect(ng); ng.connect(out); src.start(t);
   }
-  window.DOCKLY_SOUND = () => {            // one soft press sound per button tap, nothing else
+  // Your own click: put an audio file at panel/click.local.mp3 (git-ignored, so it stays on this PC) and it is used instead
+  // of the built-in pop. Loaded once after the first touch; if the file is not there, the built-in pop plays.
+  let clip = null, clipTried = false;
+  function loadClip() {
+    if (clipTried || !ac) return;
+    clipTried = true;
+    fetch("/panel/click.local.mp3").then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+      .then((b) => new Promise((ok, no) => ac.decodeAudioData(b, ok, no)))
+      .then((buf) => { clip = buf; }).catch(() => {});
+  }
+  window.DOCKLY_SOUND = () => {            // one press sound per button tap, nothing else
     if (!soundOn || !audio()) return;
-    try { press(); } catch (e) {}
+    loadClip();
+    try {
+      if (!clip) return press();
+      const src = ac.createBufferSource(), g = ac.createGain();
+      src.buffer = clip; g.gain.value = 0.5; src.connect(g); g.connect(ac.destination); src.start();
+    } catch (e) {}
   };
-  document.addEventListener("pointerdown", () => { if (soundOn) audio(); }, { passive: true, capture: true });   // unlock on the first touch
+  document.addEventListener("pointerdown", () => { if (soundOn && audio()) loadClip(); }, { passive: true, capture: true });   // unlock on the first touch
 
   // a light tick for any tap (not for drags / swipes)
   let sx = 0, sy = 0, moved = false;
