@@ -60,7 +60,7 @@
   // transient so it feels clicked, not beeped. About 70 ms long, low volume.
   function press() {
     const t = ac.currentTime, out = ac.createGain();
-    out.gain.value = 0.9; out.connect(ac.destination);
+    out.gain.value = 0.4; out.connect(ac.destination);
     const o = ac.createOscillator(), g = ac.createGain();
     o.type = "sine"; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.05);
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
