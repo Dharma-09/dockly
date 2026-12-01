@@ -11,10 +11,21 @@
   const BACKGROUNDS = ["#0b0f17", "#000000", "#0d1117", "#120d1a", "#0c1512", "#161616", "#10131c", "#1a1020"];
   const KINDS = {
     url: { icon: "🌐", ph: "https://example.com" }, app: { icon: "🚀", ph: "notepad · code · spotify: · notion:" },
-    command: { icon: "⌨️", ph: 'wt claude · python C:/scripts/x.py' }, hotkey: { icon: "⌥", ph: "ctrl+shift+p" },
+    command: { icon: "⌨️", ph: 'wt claude · python C:/scripts/x.py' }, browser: { icon: "🧭" }, hotkey: { icon: "⌥", ph: "ctrl+shift+p" },
     media: { icon: "🎵", options: ["playpause", "next", "prev", "volup", "voldown", "mute"] },
     system: { icon: "⚙️", options: ["lock", "sleep"] },
   };
+
+  // Browser button: its logo + name come from the PC ("default" = this PC's default browser), never from the saved icon
+  let BR = { default: null, items: [] };
+  async function loadBrowsers() { try { BR = await (await fetch("/api/browsers")).json(); } catch {} }
+  const browserKey = (v) => (v && v !== "default" ? v : BR.default);
+  const browserName = (k) => ((BR.items.find((b) => b.key === k) || {}).label) || "Browser";
+  function shown(a) {
+    if (!a || a.kind !== "browser") return a;
+    const k = browserKey(a.value);
+    return { ...a, icon: k ? "ic:" + k : "ic:globe", label: a.label || browserName(k) };
+  }
 
   const uid = (p) => p + Math.random().toString(36).slice(2, 7);
   const curPage = () => cfg.pages[page];
@@ -39,7 +50,7 @@
     const layout = {
       grid: cfg.grid, theme: cfg.theme, ui: cfg.ui, pages: cfg.pages,
       actions: Object.fromEntries(Object.entries(cfg.actions).map(([k, a]) =>
-        [k, { label: a.label, icon: a.icon, repeat: a.kind === "media" && (a.value === "volup" || a.value === "voldown") }])),
+        [k, { label: shown(a).label, icon: shown(a).icon, repeat: a.kind === "media" && (a.value === "volup" || a.value === "voldown") }])),
     };
     f.contentWindow.postMessage({ type: "dockly-preview", layout, page }, location.origin);
   }
@@ -247,7 +258,7 @@
       el.dataset.id = w.id;
       el.style.left = `${(w.x / cols) * 100}%`; el.style.top = `${(w.y / rows) * 100}%`;
       el.style.width = `${(w.w / cols) * 100}%`; el.style.height = `${(w.h / rows) * 100}%`;
-      const a = w.type === "button" ? cfg.actions[w.opts.action] : null;
+      const a = w.type === "button" ? shown(cfg.actions[w.opts.action]) : null;
       const ico = a ? a.icon || "▶" : def.icon || "❓";
       const title = a ? a.label || "button" : (def.title || w.type).replace(/ \(.*\)/, "");
       const icoHtml = a ? `<div class="ico tile">${window.DOCKLY_ICON(ico)}</div>` : `<div class="ico">${esc(ico)}</div>`;
@@ -325,7 +336,7 @@
     if (!w) { box.innerHTML = `<p class="empty">Click a widget on the canvas to edit it, or add one from the palette.</p>`; return; }
     const def = W[w.type] || {};
     const actionOpts = Object.entries(cfg.actions).map(([id, a]) =>
-      `<option value="${esc(id)}" ${w.opts.action === id ? "selected" : ""}>${esc(a.icon || "")} ${esc(a.label)}</option>`).join("");
+      `<option value="${esc(id)}" ${w.opts.action === id ? "selected" : ""}>${a.kind === "browser" ? "🧭" : esc(a.icon || "")} ${esc(shown(a).label)}</option>`).join("");
     box.innerHTML = `
       <div class="ptitle"><span>${esc(def.icon || "")}</span> ${esc((def.title || w.type))}</div>
       <div class="grid4">
@@ -386,7 +397,7 @@
   function miniHtml(pre, pi) {
     const { cols, rows } = cfg.grid;
     return (pre.pages[pi] || pre.pages[0]).widgets.map((w) => {
-      const a = w.type === "button" ? pre.actions[w.opts.action] : null;
+      const a = w.type === "button" ? shown(pre.actions[w.opts.action]) : null;
       const icon = a ? a.icon : (W[w.type] || {}).icon || "";
       const big = !a && w.w * w.h >= 6;     // a large card gets its name written on it
       const inner = a ? window.DOCKLY_ICON(icon) : (big ? `<span class="mi">${esc(icon)}</span><em>${esc(((W[w.type] || {}).title || w.type).replace(/ \(.*\)/, ""))}</em>` : esc(icon));
@@ -487,6 +498,10 @@
   // ---------- actions ----------
   function valueControl(a) {
     const k = KINDS[a.kind] || {};
+    if (a.kind === "browser") {
+      const have = BR.items.filter((b) => b.installed || b.key === a.value);
+      return `<select data-f="value" title="Which browser this button opens"><option value="default" ${a.value === "default" ? "selected" : ""}>Default browser${BR.default ? " (" + esc(browserName(BR.default)) + ")" : ""}</option>${have.map((b) => `<option value="${esc(b.key)}" ${a.value === b.key ? "selected" : ""}>${esc(b.label)}</option>`).join("")}</select>`;
+    }
     if (k.options) return `<select data-f="value">${k.options.map((o) => `<option ${a.value === o ? "selected" : ""}>${o}</option>`).join("")}</select>`;
     return `<input data-f="value" value="${esc(a.value || "")}" placeholder="${esc(k.ph || "")}" />`;
   }
@@ -507,8 +522,8 @@
       return `
       <div class="act" data-id="${esc(id)}">
         <div class="act-top">
-          <button class="a-iconbtn" data-icon title="Change icon">${window.DOCKLY_ICON(a.icon || "")}</button>
-          <input class="act-name" data-f="label" value="${esc(a.label || "")}" placeholder="Button name" maxlength="40" />
+          <button class="a-iconbtn" data-icon title="${a.kind === "browser" ? "The browser's own logo" : "Change icon"}">${window.DOCKLY_ICON(shown(a).icon || "")}</button>
+          <input class="act-name" data-f="label" value="${esc(a.label || "")}" placeholder="${a.kind === "browser" ? esc(shown(a).label) : "Button name"}" maxlength="40" />
           <div class="btns"><button class="test" data-test title="Run this button now on the PC (saved version)">▶ Test</button><button data-del class="danger" title="Delete this button">✕</button></div>
         </div>
         <div class="act-row">
@@ -522,10 +537,10 @@
       const id = row.dataset.id;
       row.querySelectorAll("[data-f]").forEach((inp) => inp.oninput = inp.onchange = () => {
         const f = inp.dataset.f; cfg.actions[id][f] = inp.value;
-        if (f === "kind") { const k = KINDS[inp.value]; cfg.actions[id].value = k.options ? k.options[0] : ""; renderActions(); }
+        if (f === "kind") { const k = KINDS[inp.value]; cfg.actions[id].value = inp.value === "browser" ? "default" : k.options ? k.options[0] : ""; renderActions(); }
         renderEditor(); changed();
       });
-      row.querySelector("[data-icon]").onclick = () => openIconPicker(id);
+      row.querySelector("[data-icon]").onclick = () => (cfg.actions[id].kind === "browser" ? toast("A Browser button wears its browser's own logo") : openIconPicker(id));
       row.querySelector("[data-test]").onclick = () => testAction(id);
       row.querySelector("[data-del]").onclick = () => {
         const used = cfg.pages.some((p) => p.widgets.some((w) => w.type === "button" && w.opts.action === id));
@@ -762,7 +777,7 @@
   (async function init() {
     cfg = await fetchCfg();
     savedJson = JSON.stringify(cfg); serverRev = cfg._rev;
-    await loadUserTemplates();
+    await Promise.all([loadUserTemplates(), loadBrowsers()]);
     renderSwatches(); applyThemeToUi(); renderPalette();
     renderPages(); renderEditor(); renderProps(); renderActions();
     snapshot(); pollStatus();

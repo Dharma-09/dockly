@@ -34,7 +34,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
+from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import open_playlist, press_media_key, run_action
 from .config import ROOT, Config, is_repeatable
 from .paths import DATA, launch_argv
@@ -920,6 +920,16 @@ async def admin_headers(request: Request, call_next):
 
 admin.add_middleware(GZipMiddleware, minimum_size=700)
 admin.include_router(router)
+
+
+@admin.get("/api/browsers")
+async def admin_browsers():
+    """Settings -> Browser button: this PC's default browser and which others are installed (for the picker + its logo)."""
+    def look():
+        have = set(browsers.installed())
+        return {"default": browsers.default_key(),
+                "items": [{"key": k, "label": b["label"], "installed": k in have} for k, b in browsers.BROWSERS.items()]}
+    return await asyncio.to_thread(look)
 
 
 @admin.get("/api/geo")
