@@ -392,3 +392,42 @@ button, select, input, textarea { border-radius: 10px; }
 .act-log { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
 .act-row { display: grid; grid-template-columns: 46px 110px 1fr auto; gap: 8px; align-items: baseline; padding: 4px 8px; border-radius: 8px; background: rgba(255, 255, 255, .04); }
 .act-row span:first-child { color: var(--muted); } .act-row b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .act-row.bad { color: #ff8a95; }
+
+/* Narrow Settings windows keep all tabs visible and put the editor first in width. */
+@media (max-width: 900px) {
+  header { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; padding-inline: 14px; }
+  #tabs { grid-column: 1 / -1; grid-row: 2; width: 100%; flex-wrap: wrap; }
+  #tabs button { flex: 1 0 auto; min-height: 40px; }
+  .head-right { min-width: 0; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .tab { padding-inline: 14px; }
+}
+
+@media (max-width: 800px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .workspace > .side { position: static; min-width: 0; max-height: none; }
+  .workspace > .side.right { display: block; }
+  .palette { flex-direction: row; align-items: center; overflow-x: auto; padding-block: 2px 6px; }
+  .palette h5 { flex: none; margin: 0 6px; }
+  .pal { flex: none; }
+  .action-list { grid-template-columns: repeat(auto-fill, minmax(min(380px, 100%), 1fr)); }
+  .look-grid { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+}
+
+@media (max-width: 520px) {
+  #tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .head-right { gap: 4px; }
+  .head-right button { padding-inline: 8px; }
+  .page-head { align-items: flex-start; flex-direction: column; }
+  .seg { flex-wrap: wrap; }
+  .cards { grid-template-columns: minmax(0, 1fr); }
+  .dev { flex-wrap: wrap; }
+  .dev .nm { flex-basis: calc(100% - 24px); }
+  .act-log .act-row { grid-template-columns: 46px minmax(0, 1fr) minmax(0, 1fr); }
+  .act-log .act-row span { overflow-wrap: anywhere; }
+  .act-log .act-row em { grid-column: 2 / -1; }
+}
+
+@media (pointer: coarse) {
+  button, select, textarea, input:not([type="checkbox"]) { min-height: 40px; }
+  label:has(> input[type="checkbox"]) { min-height: 40px; }
+}
