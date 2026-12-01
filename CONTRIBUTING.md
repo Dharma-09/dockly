@@ -65,7 +65,7 @@ A user-visible change gets one line under **Unreleased** in [CHANGELOG.md](CHANG
 
 | Check | What it protects |
 |---|---|
-| **Pull request policy** | A **person** sent it (not an unattended bot), it has a real description and the "I am a person" box, a conventional title, a changelog line, tests for agent changes, and only maintainers touch the CI files, installers and dependencies |
+| **Pull request policy** | A **person** wrote it (no bot or AI-agent account, no AI signature in the commits or description), it has a real description and the "I am a person" box, a conventional title, a changelog line, tests for agent changes, and only maintainers touch the CI files, installers and dependencies |
 | **Lint** | `ruff` for Python (unused or undefined names, likely bugs), `eslint` for JavaScript, `node --check` for syntax |
 | **Repository hygiene** | No private files, no secrets or tokens, no invisible or garbled characters, no build tooling, no oversized files |
 | **Tests** on Ubuntu (Python 3.10 and 3.13), Windows and macOS | Pairing, authentication, the admin guard, settings validation, actions, and the pull request checks themselves |
@@ -78,8 +78,13 @@ The first time you contribute, a maintainer has to approve the workflow run. Tha
 ## Security-sensitive code
 Dockly can press keys, open apps and run commands on someone's PC. Changes to `agent/dockly/actions.py`, `config.py`, `main.py` (pairing and the admin guard), the installers and the CI files get extra care and are reviewed by the maintainer. If you find a vulnerability, **do not open a public issue or pull request**: follow [SECURITY.md](SECURITY.md).
 
-## Using AI tools
-AI help is fine. You are still the author: read every line, run it, and be ready to explain and fix it. Pull requests opened by unattended bots, or generated and submitted in bulk without a person checking them, are closed (CI enforces the "I am a person" check). Write your commit messages and descriptions yourself, in plain words.
+## AI-generated pull requests are not accepted
+Dockly wants changes written by a person who understands them and will still be around to maintain them. A pull request is rejected automatically (the **Pull request policy** check fails and it cannot be merged) when it carries a sign that an AI tool wrote it:
+- a `Co-Authored-By:` line naming an AI tool, or a "Generated with ..." line, in a commit or in the description
+- an AI agent as the author (Copilot, Devin, Claude, Codex and similar), or a branch name an agent creates (`copilot/...`, `codex/...`, `claude/...`)
+- an automated account, a throw-away account, or an empty description
+
+Looking something up or asking an assistant to explain an error is your own business, but the change you send must be yours: write the code, the commit messages and the description yourself, in plain words, and be ready to explain every line in review. Removing the signatures from an AI-written change does not make it acceptable, and a maintainer may close any pull request that is clearly machine-written.
 
 ## Review and merging
 - A maintainer reviews every pull request; expect a first answer within a few days. This is volunteer time, so please be patient and kind.
