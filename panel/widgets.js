@@ -561,6 +561,9 @@
         const r = await ctx.runAction(o.action, isNew ? { new: true } : undefined);
         clearTimeout(busy); el.classList.remove("busy");
         flash(r.ok, r.did === "focused" ? "focused" : "ok");
+        // the tap itself ticked once (see the click handler); this second buzz means "the PC did it": two light ticks = done, one long buzz = failed
+        // (100 ms later at the earliest: a PC that answers instantly must not land inside the tap's own tick, which iOS would swallow)
+        setTimeout(() => { if (navigator.vibrate) navigator.vibrate(r.ok ? [10, 45, 10] : [70, 50, 70]); }, 100);
       }
       el.addEventListener("click", (e) => {
         if (longFired) { longFired = false; return; }                           // the long press already did its thing
