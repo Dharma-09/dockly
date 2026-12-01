@@ -87,7 +87,7 @@
     try {
       if (!clip) return press();
       const src = ac.createBufferSource(), g = ac.createGain();
-      src.buffer = clip; g.gain.value = 0.5; src.connect(g); g.connect(ac.destination); src.start();
+      src.buffer = clip; g.gain.value = 0.2; src.connect(g); g.connect(ac.destination); src.start();
     } catch (e) {}
   };
   document.addEventListener("pointerdown", () => { if (soundOn && audio()) loadClip(); }, { passive: true, capture: true });   // unlock on the first touch
