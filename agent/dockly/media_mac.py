@@ -106,7 +106,7 @@ async def control(cmd: str, arg: float | None = None, sid: str | None = None) ->
     elif cmd == "seek" and arg is not None:
         src = f'tell application "{app}" to set player position to {float(arg)}'
     elif cmd == "shuffle":
-        src = f'tell application "Spotify" to set shuffling to not shuffling' if app == "Spotify" else 'tell application "Music" to set shuffle enabled to not shuffle enabled'
+        src = 'tell application "Spotify" to set shuffling to not shuffling' if app == "Spotify" else 'tell application "Music" to set shuffle enabled to not shuffle enabled'
     elif cmd == "repeat" and app == "Spotify":
         src = 'tell application "Spotify" to set repeating to not repeating'
     else:

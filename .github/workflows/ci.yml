@@ -1,38 +1,132 @@
+# CI: runs on every pull request and on every push to main / dev. All jobs run in parallel (about 2 minutes in total).
+# "CI passed" at the bottom is the ONE check that branch protection requires, so adding or renaming jobs never breaks the rule.
 name: CI
+
 on:
-  push: {branches: [main, dev]}
+  push:
+    branches: [main, dev]
   pull_request:
+  merge_group:
+  workflow_call:          # the release pipeline reuses this exact set of checks
+
+permissions:
+  contents: read          # read-only token: a pull request from a fork can never write anything
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true   # a new push cancels the older run of the same pull request
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
 jobs:
-  checks:
+  pr-policy:
+    name: Pull request policy (person, not a bot)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        with: {python-version: "3.12"}
+      - name: Who sent it, and does it follow the project?
+        run: python scripts/check_pr.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Nothing private, no secrets, no invisible characters in what this change adds
+        run: python scripts/check_repo.py --diff "${{ github.event.pull_request.base.sha }}"
+
+  lint:
+    name: Lint and repository hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: {fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020   # v4
+        with: {node-version: "20"}
+      - run: pip install ruff
+      - name: Python lint (unused code, undefined names, likely bugs)
+        run: ruff check agent tests scripts
+      - name: Python compiles
+        run: python -m compileall -q agent scripts tests
+      - name: JavaScript syntax
+        run: |
+          for f in panel/*.js settings/*.js docs/assets/*.js; do case "$f" in *.local.js) continue;; esac; node --check "$f" || exit 1; done
+      - name: JavaScript lint (undefined and unused names)
+        run: npx --yes eslint@9 -c tests/eslint.config.mjs --ignore-pattern "**/*.local.js" "panel/*.js" "settings/*.js" "docs/assets/*.js"
+      - name: No private files, no secrets, no build tooling, no oversized or garbled files
+        run: python scripts/check_repo.py
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]   # Windows, Linux and macOS: the tests and the installable package run on all three
-    runs-on: ${{ matrix.os }}
+        include:
+          - {os: ubuntu-latest, python: "3.10"}     # the oldest Python Dockly supports
+          - {os: ubuntu-latest, python: "3.13"}     # the newest
+          - {os: windows-latest, python: "3.12"}
+          - {os: macos-latest, python: "3.12"}
     defaults:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.11"}
-      - uses: actions/setup-node@v4
-        with: {node-version: "20"}
-      - name: Install requirements
-        run: pip install -r requirements-dev.txt
-      - name: Python compiles and the app imports
-        run: |
-          python -m compileall -q agent
-          cd agent && python -c "import dockly.main; print('dockly', dockly.__version__)"
-      - name: JavaScript syntax
-        run: |
-          for f in panel/*.js settings/*.js; do case "$f" in *.local.js) continue;; esac; node --check "$f" || exit 1; done
-      - name: Undefined names in the panel and settings JavaScript
-        run: npx --yes eslint@9 -c tests/eslint.config.mjs --ignore-pattern "**/*.local.js" "panel/*.js" "settings/*.js" "docs/assets/*.js"
-      - name: Agent tests (pairing, auth, admin guard, settings validation, config safety)
-        run: pytest -q
-      - name: No private files tracked
-        run: |
-          if git ls-files | grep -E '(\.local\.|^private/|agent/config\.json|\.log$)'; then echo "private file is tracked"; exit 1; fi
-      - name: The installable package (build the wheel, check its files, install it in a fresh venv and run it)
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        with: {python-version: "${{ matrix.python }}", cache: pip, cache-dependency-path: "requirements-dev.txt\nagent/requirements.txt"}
+      - run: pip install -r requirements-dev.txt
+      - name: The app imports
+        run: cd agent && python -c "import dockly.main; print('dockly', dockly.__version__)"
+      - name: Tests (pairing, auth, admin guard, settings validation, actions, PR checks)
+        run: python -m pytest -q --cov=agent/dockly --cov-report=term:skip-covered ${{ matrix.os == 'ubuntu-latest' && matrix.python == '3.13' && '--cov-fail-under=45' || '' }}
+
+  package:
+    name: Installable package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -r requirements-dev.txt
+      - name: Build the wheel, check its files, install it in a fresh venv and run it
         run: python scripts/check_wheel.py
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
+        with: {persist-credentials: false}
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48   # v4
+        with:
+          fail-on-severity: high          # a new dependency with a known serious vulnerability fails the pull request
+          comment-summary-in-pr: never    # the read-only token of a fork cannot comment anyway
+
+  ci-passed:
+    name: CI passed
+    if: always()
+    needs: [pr-policy, lint, test, package, dependency-review]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job must have succeeded (a skipped pull-request-only job is fine on a push)
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if echo '${{ join(needs.*.result, ' ') }}' | grep -E -q 'failure|cancelled'; then echo "A required job did not pass"; exit 1; fi

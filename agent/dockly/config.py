@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from . import browsers
-from .paths import ASSETS as ROOT, DATA  # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
+from .paths import DATA  # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
 
 CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or DATA / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
 

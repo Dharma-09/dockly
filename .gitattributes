@@ -1,0 +1,9 @@
+# Text files are stored with LF. Windows scripts keep CRLF.
+* text=auto
+*.sh text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.png binary
+*.jpg binary
+*.mp3 binary
+*.apk binary

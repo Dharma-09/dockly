@@ -54,3 +54,18 @@ exclude = ["**/*.local.*", "**/local_*.py", "**/logos.local/**", "**/__pycache__
 [tool.hatch.build.targets.sdist]
 include = ["agent/dockly", "panel", "settings", "README.md", "LICENSE", "pyproject.toml"]
 exclude = ["**/*.local.*", "**/local_*.py", "**/logos.local/**", "**/__pycache__/**"]
+
+[tool.ruff]
+line-length = 200                 # the code keeps short comments beside the line they explain; only real bugs are linted, not style
+target-version = "py310"
+extend-exclude = [".venv", "android", "docs"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "RUF100"]   # imports, undefined / unused names, likely bugs, dead "noqa" comments
+ignore = ["B904", "E702", "E731"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

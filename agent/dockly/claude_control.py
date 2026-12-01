@@ -290,7 +290,7 @@ def launch(cwd: str = "", model: str = "", effort: str = "", mode: str = "manual
             raise LaunchError("bad session id")
         src = next((x for x in _live_files() if x["sessionId"] == resume), None) or {}
         cwd = src.get("cwd") or cwd
-    norm = lambda x: os.path.normcase(os.path.normpath(x))   # noqa: E731  (C:/x, c:\x and C:\x\ are the same folder)
+    norm = lambda x: os.path.normcase(os.path.normpath(x))
     match = next((f for f in known_folders(50) if cwd and norm(f) == norm(cwd)), None)
     if not match:
         raise LaunchError("that folder is not one of your Claude Code project folders")

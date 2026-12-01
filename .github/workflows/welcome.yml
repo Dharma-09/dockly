@@ -1,0 +1,30 @@
+# A friendly first reply to someone's first issue or pull request, with the three links they need.
+# Static text only, no checkout, nothing from the issue or pull request is ever executed.
+name: Welcome
+
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  welcome:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: contains(fromJSON('["FIRST_TIME_CONTRIBUTOR","FIRST_TIMER"]'), github.event.issue.author_association || github.event.pull_request.author_association)
+    steps:
+      - uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b   # v7
+        with:
+          script: |
+            const isPr = !!context.payload.pull_request;
+            const number = (context.payload.pull_request || context.payload.issue).number;
+            const base = "https://github.com/" + context.repo.owner + "/" + context.repo.repo;
+            const body = isPr
+              ? "Welcome, and thank you for your first pull request! A few automatic checks run now (tests, lint, and a check that a person sent it). They need a maintainer to approve the first run. If one fails, the message says what to change; run `python scripts/check.py` on your PC to see the same checks. A maintainer will review it soon. Guide: " + base + "/blob/main/CONTRIBUTING.md"
+              : "Welcome, and thanks for opening your first issue! A maintainer will look at it soon. If you want to fix it yourself, " + base + "/blob/main/CONTRIBUTING.md shows how, step by step. Please do not post tokens or private files here.";
+            await github.rest.issues.createComment({owner: context.repo.owner, repo: context.repo.repo, issue_number: number, body});
