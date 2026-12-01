@@ -120,7 +120,7 @@
     $$("#densitySeg button").forEach((b) => b.classList.toggle("on", b.dataset.v === cfg.theme.density));
     $("#radius").value = cfg.theme.radius; $("#radiusVal").textContent = cfg.theme.radius + "px";
     const tr = cfg.theme.transparency ?? 50; $("#trans").value = tr; $("#transVal").textContent = tr + "%";
-    loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#singlePlayer").checked = cfg.ui.single_player !== false; $("#ecoOn").checked = !!cfg.ui.eco; $("#labelsOn").checked = cfg.ui.labels !== false;
+    loadClaude(); $("#dimSel").value = String(cfg.ui.dim_after_min); $("#islandOn").checked = cfg.ui.island !== false; $("#singlePlayer").checked = cfg.ui.single_player !== false; $("#ecoOn").checked = !!cfg.ui.eco; $("#labelsOn").checked = cfg.ui.labels !== false; $("#hapticsOn").checked = cfg.ui.haptics !== false;
   }
   $$("#cardSeg button").forEach((b) => b.onclick = () => { cfg.theme.card = b.dataset.v; applyThemeToUi(); changed(); });
   $$("#densitySeg button").forEach((b) => b.onclick = () => { cfg.theme.density = b.dataset.v; applyThemeToUi(); changed(); });
@@ -166,6 +166,7 @@
     await fetch("/api/claude/hook", { method: "DELETE" }); cfg.claude.approve = false; $("#ccApprove").checked = false; changed(); refreshHook(); toast("Removed. Click Save.");
   };
   $("#labelsOn").onchange = (e) => { cfg.ui.labels = e.target.checked; changed(); };
+  $("#hapticsOn").onchange = (e) => { cfg.ui.haptics = e.target.checked; changed(); };
   function renderSwatches() {
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
@@ -754,7 +755,7 @@
   async function fetchCfg() {
     const c = await (await fetch("/api/settings")).json();
     c.theme = { card: "glass", radius: 22, density: "cozy", ...c.theme };
-    c.ui = { dim_after_min: 0, island: true, labels: true, ...(c.ui || {}) };
+    c.ui = { dim_after_min: 0, island: true, labels: true, haptics: true, ...(c.ui || {}) };
     return c;
   }
   // A Settings tab left open goes stale when the layout changes elsewhere (another tab, a template applied by script),

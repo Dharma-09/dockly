@@ -42,7 +42,7 @@
     ["#densitySeg button", "Space between cards."],
     ["#radius", "How round the card corners are."],
     ["#dimSel", "Dim the phone to a dark clock when you are not using it, to save battery. Tap to wake."],
-    ["#labelsOn", "Show the button's name under its icon."], ["#islandOn", "A small now-playing pill at the top of the phone."],
+    ["#labelsOn", "Show the button's name under its icon."], ["#hapticsOn", "The phone vibrates when you tap a button and when the PC has done it."], ["#islandOn", "A small now-playing pill at the top of the phone."],
     ["#lan", "Lets a phone on your Wi-Fi connect. Save and restart Dockly after turning this on."],
     ["#newCode", "Make a fresh pairing code (each code works once for 10 minutes)."],
     ["#rotate", "Sign every phone out. They each need to pair again."],

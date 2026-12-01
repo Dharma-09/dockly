@@ -84,6 +84,7 @@
     const gs = (100 - Math.max(10, Math.min(90, t.transparency ?? 50))) / 50;
     root.setProperty("--gk", Math.min(1, gs).toFixed(3)); root.setProperty("--gd", (Math.max(0, gs - 1) * 0.3).toFixed(3));
     document.body.classList.toggle("nolabels", !!(layout.ui && layout.ui.labels === false)); // icon-only buttons = bigger logos
+    if (window.DOCKLY_HAPTICS) window.DOCKLY_HAPTICS(!(layout.ui && layout.ui.haptics === false));   // Settings -> Look -> Buzz on tap
     if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.configure(!(layout.ui && layout.ui.island === false));
     const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = t.background;
   }
