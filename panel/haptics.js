@@ -39,6 +39,44 @@
   // iOS: widgets call navigator.vibrate(...) and now it works. Android: the same call, but it obeys the off switch.
   navigator.vibrate = native ? (p) => (enabled ? native(p) : false) : haptic;
 
+  // ---- Button press sound: for phones where the buzz does not work (iPhone, iOS 26.5+) and for anyone who likes to hear it ----
+  // A tiny click made with Web Audio (no sound files). The first touch unlocks the audio; after that it can play any time.
+  // "ambient" keeps other audio playing and follows the silent switch.
+  let soundOn = localStorage.getItem("dockly-sound") !== "0", ac = null;
+  window.DOCKLY_SOUND_ON = (on) => { soundOn = localStorage.getItem("dockly-sound") !== "0" && on !== false; };
+  function audio() {
+    try {
+      if (!ac) {
+        const C = window.AudioContext || window.webkitAudioContext;
+        if (!C) return null;
+        ac = new C({ latencyHint: "interactive" });
+        if (navigator.audioSession) navigator.audioSession.type = "ambient";
+      }
+      if (ac.state !== "running") ac.resume().catch(() => {});
+      return ac;
+    } catch (e) { return null; }
+  }
+  // A soft, round "button press": a short low "pop" (pitch drops fast, like a finger on a key) plus a very quiet bright
+  // transient so it feels clicked, not beeped. About 70 ms long, low volume.
+  function press() {
+    const t = ac.currentTime, out = ac.createGain();
+    out.gain.value = 0.9; out.connect(ac.destination);
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = "sine"; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(190, t + 0.05);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.28, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + 0.09);
+    const n = Math.floor(ac.sampleRate * 0.012), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+    const src = ac.createBufferSource(), hp = ac.createBiquadFilter(), ng = ac.createGain();
+    src.buffer = buf; hp.type = "highpass"; hp.frequency.value = 2500; ng.gain.value = 0.05;
+    src.connect(hp); hp.connect(ng); ng.connect(out); src.start(t);
+  }
+  window.DOCKLY_SOUND = () => {            // one soft press sound per button tap, nothing else
+    if (!soundOn || !audio()) return;
+    try { press(); } catch (e) {}
+  };
+  document.addEventListener("pointerdown", () => { if (soundOn) audio(); }, { passive: true, capture: true });   // unlock on the first touch
+
   // a light tick for any tap (not for drags / swipes)
   let sx = 0, sy = 0, moved = false;
   document.addEventListener("pointerdown", (e) => { sx = e.clientX; sy = e.clientY; moved = false; }, { passive: true, capture: true });
