@@ -34,7 +34,6 @@ def _clean(s: str, n: int) -> str:
 
 
 def _parse(path: Path):
-    mtime = path.stat().st_mtime
     with open(path, "rb") as f:
         f.seek(0, 2)
         size = f.tell()

@@ -98,6 +98,6 @@ def test_start_then_stop_end_to_end(tmp_path):
         stopped = run_cli("stop", env=env).stdout
     assert "stopped" in stopped
     time.sleep(1)
-    with pytest.raises(Exception):
+    with pytest.raises(OSError):                                              # connection refused / timed out = really stopped
         urllib.request.urlopen(f"http://127.0.0.1:{admin_port}/api/health", timeout=2)
     assert (tmp_path / "dockly.log").exists()                                 # logs and config live in DOCKLY_HOME

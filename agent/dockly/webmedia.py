@@ -62,7 +62,7 @@ def skip(cmd: str, media_title: str) -> bool:
     key = _norm(media_title)[:24]
     if len(key) < 6:
         return False
-    is_yt = lambda t: key in _norm(t)   # noqa: E731
+    is_yt = lambda t: key in _norm(t)
     u = winfocus.user32
     back_to = u.GetForegroundWindow()
     target, back_tab, before_title = None, None, ""

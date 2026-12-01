@@ -43,7 +43,8 @@ def press_media_key(name: str):
         vk = _WIN_MEDIA_VK.get(name)
         if vk is None:
             raise ValueError(f"unknown media key: {name}")
-        import ctypes, time
+        import ctypes
+        import time
         user32 = ctypes.windll.user32
         KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP = 0x1, 0x2
         user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY, 0)
