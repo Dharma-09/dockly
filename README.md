@@ -1,11 +1,11 @@
-<p align="center"><b>English</b> · <a href="docs/translations/README.tr.md">Türkçe</a> · <a href="docs/translations/README.de.md">Deutsch</a> · <a href="docs/translations/README.fr.md">Français</a> · <a href="docs/translations/README.es.md">Español</a> · <a href="docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/translations/README.ru.md">Русский</a> · <a href="docs/translations/README.ja.md">日本語</a> · <a href="docs/translations/README.ko.md">한국어</a> · <a href="docs/translations/README.hi.md">हिन्दी</a> · <a href="docs/translations/README.zh-CN.md">中文 (简体)</a><br>Want <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Arabic or Italian</a>? <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Translate it</a>, it is a good first issue.</p>
+<p align="center"><b>English</b> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.tr.md">Türkçe</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.de.md">Deutsch</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.fr.md">Français</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.es.md">Español</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ru.md">Русский</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ja.md">日本語</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ko.md">한국어</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.hi.md">हिन्दी</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.zh-CN.md">中文 (简体)</a><br>Want <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Arabic or Italian</a>? <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Translate it</a>, it is a good first issue.</p>
 
-<p align="center"><img src="docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
 
 # Dockly: turn an old phone into a desk dashboard + control deck for your PC
 
 <p align="center">
-  <a href="https://dharma-09.github.io/dockly/"><img src="docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
+  <a href="https://dharma-09.github.io/dockly/"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/social-preview.png" alt="Dockly: an old phone as a desk dashboard and control deck" width="820"></a>
 </p>
 
 <p align="center">
@@ -20,14 +20,14 @@
 
 A free Stream Deck alternative: an old phone dashboard for your PC, with a built-in Claude Code monitor.
 
-<p align="center"><img src="docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
-<p align="center"><a href="docs/img/dockly-demo.mp4"><b>▶ Watch the demo video (MP4, about 3 MB)</b></a></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
+<p align="center"><a href="https://github.com/Dharma-09/dockly/raw/main/docs/img/dockly-demo.mp4"><b>▶ Watch the demo video (MP4, about 3 MB)</b></a></p>
 
 <p align="center">
-  <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
+  <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-system-system.png" width="49%" alt="System page">
 </p>
 <p align="center">
-  <img src="docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
+  <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-entertainment-entertainment.png" width="49%" alt="Entertainment page"> <img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/panel-productivity-calendar.png" width="49%" alt="Calendar page">
 </p>
 
 ## Install (one command)
@@ -122,7 +122,7 @@ A QR code works once and expires after 10 minutes. To remove a phone, or sign ev
 
 ## Privacy
 
-Everything runs on your own PC and network: no account, no cloud, no tracking. The weather card is fetched by your PC from [Open-Meteo](https://open-meteo.com), and when it follows your PC's location it asks a public IP-location service (ipwho.is, ipapi.co as a backup) for your city: turn that off in the card's options and pick a city to avoid it. The GitHub card uses your own `gh` login. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](SECURITY.md).
+Everything runs on your own PC and network: no account, no cloud, no tracking. The weather card is fetched by your PC from [Open-Meteo](https://open-meteo.com), and when it follows your PC's location it asks a public IP-location service (ipwho.is, ipapi.co as a backup) for your city: turn that off in the card's options and pick a city to avoid it. The GitHub card uses your own `gh` login. Only pair phones on networks you trust, or use Tailscale. Details in [SECURITY.md](https://github.com/Dharma-09/dockly/blob/main/SECURITY.md).
 
 ## Problems?
 
@@ -147,4 +147,4 @@ If Dockly is useful to you, a ⭐ helps others find it.
 
 ## Contributing and license
 
-Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo) and the [Code of Conduct](CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](LICENSE).
+Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](https://github.com/Dharma-09/dockly/blob/main/LICENSE).
