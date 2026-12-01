@@ -18,8 +18,6 @@
 
 A free Stream Deck alternative: an old phone dashboard for your PC, with a built-in Claude Code monitor.
 
-<p align="center"><img src="docs/img/dockly-demo.gif" width="820" alt="A short tour of Dockly: pages, volume slider, Claude sessions, calendar, system monitor"></p>
-<p align="center"><a href="docs/img/dockly-demo.mp4"><b>▶ Watch the demo video (MP4, about 1 MB)</b></a></p>
 
 <p align="center">
   <img src="docs/img/panel-coding-coding.png" width="49%" alt="Coding page"> <img src="docs/img/panel-system-system.png" width="49%" alt="System page">
