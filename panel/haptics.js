@@ -41,7 +41,7 @@
 
   // ---- Button press sound: for phones where the buzz does not work (iPhone, iOS 26.5+) and for anyone who likes to hear it ----
   // A tiny click made with Web Audio (no sound files). The first touch unlocks the audio; after that it can play any time.
-  // "ambient" keeps other audio playing and follows the silent switch.
+  // "playback" ignores the iPhone silent switch. A web page can never ignore the phone's media volume: that stays the loudness.
   let soundOn = localStorage.getItem("dockly-sound") !== "0", ac = null;
   window.DOCKLY_SOUND_ON = (on) => { soundOn = localStorage.getItem("dockly-sound") !== "0" && on !== false; };
   function audio() {
@@ -50,7 +50,7 @@
         const C = window.AudioContext || window.webkitAudioContext;
         if (!C) return null;
         ac = new C({ latencyHint: "interactive" });
-        if (navigator.audioSession) navigator.audioSession.type = "ambient";
+        if (navigator.audioSession) navigator.audioSession.type = "playback";   // iPhone: play even when the silent switch is on
       }
       if (ac.state !== "running") ac.resume().catch(() => {});
       return ac;
