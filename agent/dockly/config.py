@@ -8,7 +8,8 @@ import threading
 import time
 from pathlib import Path
 
-from .paths import ASSETS as ROOT, DATA   # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
+from . import browsers
+from .paths import ASSETS as ROOT, DATA  # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
 
 CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or DATA / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
 
@@ -47,7 +48,7 @@ DEFAULT_CONFIG = {
 }
 
 
-ACTION_KINDS = {"url", "app", "command", "hotkey", "media", "system"}
+ACTION_KINDS = {"url", "app", "command", "browser", "hotkey", "media", "system"}
 REPEAT_MEDIA = {"volup", "voldown"}
 
 
@@ -147,6 +148,9 @@ def validate_settings(body) -> dict:
         actions[aid] = {"label": _str(a.get("label", ""), 40, "label"), "icon": _str(a.get("icon", ""), 16, "icon"),
                         "kind": a["kind"], "value": _str(a.get("value", ""), 1000, "value"),
                         "match": _str(a.get("match", ""), 100, "match")}
+        if a["kind"] == "browser":
+            actions[aid]["value"] = (actions[aid]["value"] or "default").strip().lower()
+            _need(actions[aid]["value"] == "default" or actions[aid]["value"] in browsers.BROWSERS, f"action {aid}: unknown browser")
 
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
             "ui": ui, "claude": claude, "pages": pages, "actions": actions}
@@ -247,7 +251,15 @@ class Config:
             "ui": d.get("ui", DEFAULT_CONFIG["ui"]),
             "pages": d["pages"],
             # `repeat` tells the phone "holding this button should keep firing" (volume up/down).
-            "actions": {k: {"label": a.get("label", k), "icon": a.get("icon", ""), "repeat": is_repeatable(a),
-                              "multi": a.get("kind") in ("app", "url", "command")}  # long-press = open a new window/tab
-                        for k, a in d["actions"].items()},
+            "actions": {k: self._public_action(k, a) for k, a in d["actions"].items()},
         }
+
+    @staticmethod
+    def _public_action(key: str, a: dict) -> dict:
+        label, icon = a.get("label", key), a.get("icon", "")
+        if a.get("kind") == "browser":
+            # a Browser button always wears its browser's own logo; an empty name means "the browser's name"
+            b = browsers.describe(a.get("value", "default"))
+            label, icon = label or b["label"], b["icon"]
+        return {"label": label, "icon": icon, "repeat": is_repeatable(a),
+                "multi": a.get("kind") in ("app", "url", "command", "browser")}  # long-press = open a new window/tab

@@ -32,7 +32,7 @@
     ["#actKinds .kchip", "Show only this kind of button."],
     [".act .a-iconbtn", "Click to change this button's icon: pick a logo or type any emoji."],
     [".act .act-name", "The button's name. It shows under the icon on the phone (you can hide names in Look)."],
-    [".act select[data-f=kind]", "What the button does: open a website (url), start a program (app), run a command, press a hotkey, a media key, or lock/sleep the PC."],
+    [".act select[data-f=kind]", "What the button does: open a website (url), start a program (app), open a browser (browser), run a command, press a hotkey, a media key, or lock/sleep the PC."],
     [".act [data-f=value]", "What to open or run, for example https://github.com or code or ctrl+shift+p."],
     [".act [data-test]", "Run this button now on this PC to check that it works."],
     [".act [data-del]", "Delete this button."],

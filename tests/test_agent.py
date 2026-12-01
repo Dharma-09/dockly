@@ -525,3 +525,39 @@ def test_panel_index_stamps_asset_urls_and_versioned_files_are_cached_for_good(p
 def test_scripts_and_styles_declare_utf8(phone):
     for path in ("/panel/panel.js", "/panel/panel.css"):
         assert "charset=utf-8" in phone.get(path).headers["content-type"].lower()
+
+
+# ---- Browser button -------------------------------------------------------------------------------------------------
+def test_browser_button_wears_the_logo_of_the_default_browser(phone, admin, monkeypatch):
+    from dockly import browsers
+    monkeypatch.setattr(browsers, "default_key", lambda: "brave")
+    s = admin.get("/api/settings").json()
+    s["actions"]["br1"] = {"label": "", "icon": "ic:globe", "kind": "browser", "value": "default", "match": ""}
+    s["actions"]["br2"] = {"label": "Work", "icon": "", "kind": "browser", "value": "Firefox", "match": ""}
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    acts = phone.get("/api/layout").json()["actions"]
+    assert acts["br1"]["icon"] == "ic:brave" and acts["br1"]["label"] == "Brave" and acts["br1"]["multi"]   # follows the PC, name is automatic
+    assert acts["br2"]["icon"] == "ic:firefox" and acts["br2"]["label"] == "Work"                          # picked browser, own name
+    assert main.cfg.data["actions"]["br2"]["value"] == "firefox"                                          # stored normalised
+
+
+def test_browser_button_rejects_an_unknown_browser(admin):
+    s = admin.get("/api/settings").json()
+    s["actions"]["bad"] = {"label": "", "icon": "", "kind": "browser", "value": "notepad.exe", "match": ""}
+    assert admin.put("/api/settings", json=s).status_code == 400
+
+
+def test_browser_button_focuses_or_launches_the_browser(monkeypatch):
+    from dockly import actions, browsers
+    started = []
+    monkeypatch.setattr(browsers, "default_key", lambda: "edge")
+    monkeypatch.setattr(browsers, "launch", lambda key, new=False: started.append((key, new)))
+    monkeypatch.setattr(actions.winfocus, "AVAILABLE", True)
+    monkeypatch.setattr(actions.winfocus, "focus", lambda target: target == "proc:msedge")
+    assert actions.run_action({"kind": "browser", "value": "default"}) == "focused" and not started   # already open: jump to it
+    assert actions.run_action({"kind": "browser", "value": "default"}, new=True) == "launched"        # long-press: a new window
+    assert actions.run_action({"kind": "browser", "value": "firefox"}) == "launched"                  # not open: start it
+    assert started == [("edge", True), ("firefox", False)]
+    with pytest.raises(ValueError):
+        actions.run_action({"kind": "browser", "value": "rm -rf"})
