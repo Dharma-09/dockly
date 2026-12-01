@@ -32,7 +32,7 @@ TEXT_EXT = {".py", ".js", ".mjs", ".css", ".html", ".md", ".yml", ".yaml", ".tom
 # invisible characters that can hide code ("Trojan Source") or break text: bidi controls, zero-width, BOM in the middle, replacement char
 INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060\u00ad\ufffd]")
 MOJIBAKE = re.compile("(\u00c3[\u00a0-\u00bf]|\u00e2\u20ac|\u00c2[\u00a0-\u00bf])")
-SECRETS = [
+SUSPECT_PATTERNS = [
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
     ("Slack token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
@@ -57,7 +57,7 @@ def scan_text(path: str, text: str, errors: list[str]):
     for n, line in enumerate(text.splitlines(), 1):
         if ALLOW.search(line):
             continue
-        for name, rx in SECRETS:
+        for name, rx in SUSPECT_PATTERNS:
             if rx.search(line):
                 errors.append(f"{path}:{n}: looks like a secret ({name}). Remove it, rotate it if it was real, and keep it in an untracked file")
 
@@ -100,7 +100,7 @@ def check_diff(base: str, errors: list[str]):
                 errors.append(f"{path}: the change adds an invisible character (zero-width / bidi control). Remove it")
             if ALLOW.search(added):
                 continue
-            for name, rx in SECRETS:
+            for name, rx in SUSPECT_PATTERNS:
                 if rx.search(added):
                     errors.append(f"{path}: the change adds something that looks like a secret ({name})")
     for p in git("diff", "--name-only", "--diff-filter=AM", f"{base}...HEAD").splitlines():
