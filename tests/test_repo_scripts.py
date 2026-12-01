@@ -41,6 +41,33 @@ def test_bad_pull_requests_are_refused(kw, text):
     assert any(text in e for e in errors), errors
 
 
+AI_FOOTER = "Co-Authored-By: " + "Claude Sonnet <noreply@" + "anthropic.com>"
+NL = chr(10)
+
+
+@pytest.mark.parametrize("kw", [
+    dict(commit_messages=["fix: thing" + NL + NL + AI_FOOTER]),
+    dict(commit_messages=["fix: thing" + NL + NL + "Generated with [Claude Code](https://claude.com/claude-code)"]),
+    dict(commit_messages=["feat: x" + NL + NL + "Co-authored-by: GitHub Copilot <copilot@github.com>"]),
+    dict(body=GOOD_BODY + NL + chr(0x1f916) + " Generated with Cursor"),
+    dict(title="fix: tidy things, written by ChatGPT"),
+    dict(author="copilot-swe-agent", author_type="Bot"),
+    dict(author="Copilot", author_type="User"),
+    dict(head_ref="copilot/fix-123"),
+    dict(head_ref="claude/add-card"),
+])
+def test_ai_generated_pull_requests_are_rejected(kw):
+    errors, _ = run(**kw)
+    assert any("AI-generated" in e or "automated account" in e for e in errors), errors
+
+
+def test_normal_human_pull_requests_are_not_mistaken_for_ai():
+    errors, _ = run(commit_messages=["fix: keep the tab bar visible", "feat: add an air-quality card (main page)"], head_ref="fix/narrow-settings",
+                    title="feat: show the airplane mode state", body=GOOD_BODY + NL + "This uses the main grid and a plain chart.")
+    assert errors == []
+    assert run(author="claudia", head_ref="claudia-fix")[0] == []      # a real person whose name starts the same way
+
+
 def test_maintainers_dependabot_and_docs_are_not_blocked():
     assert run(association="OWNER", files=[".github/workflows/ci.yml"], acct=None)[0] == []
     assert run(author="dependabot[bot]", author_type="Bot", title="Bump x from 1 to 2", body="", files=["requirements-dev.txt"], commit_emails=["49+dependabot[bot]@users.noreply.github.com"], acct=None)[0] == []

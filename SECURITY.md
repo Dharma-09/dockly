@@ -25,6 +25,6 @@ Supported version: the latest release.
 
 ## How the project itself is protected
 - **Reviews:** `main` accepts changes only through pull requests with a passing CI and a code-owner review. The installers, CI files and dependency lists are reviewed by the maintainer only.
-- **Checks on every pull request:** tests on Windows, macOS and Linux, lint, a secret / private-file / invisible-character scan, a dependency vulnerability review, CodeQL, and a check that a person (not an unattended bot) sent it. First-time contributors' workflows need a maintainer's approval before they run.
+- **Checks on every pull request:** tests on Windows, macOS and Linux, lint, a secret / private-file / invisible-character scan, a dependency vulnerability review, CodeQL, and a check that a person (not a bot or an AI agent) wrote it. First-time contributors' workflows need a maintainer's approval before they run.
 - **Supply chain:** GitHub Actions are pinned to exact commits and updated by Dependabot; workflows get a read-only token by default; releases are built in CI with build provenance and published to PyPI with Trusted Publishing (no stored password).
 - **Secrets:** secret scanning with push protection is on, and CI scans every change for tokens and keys.

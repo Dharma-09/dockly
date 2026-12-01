@@ -5,7 +5,7 @@
 <!-- Phone size(s), portrait / landscape, Windows / macOS / Linux, which tests you ran or added. Screenshots help for visual changes. -->
 
 ## Checklist
-- [ ] I am a person, I read my own diff, and I ran this change (AI help is fine, an unattended bot is not)
+- [ ] I am a person and I wrote this change myself: it is not AI-generated, and I read my own diff and ran it
 - [ ] I ran `python scripts/check.py` and it passes
 - [ ] No secrets, tokens, personal paths or private files in the diff
 - [ ] Plain JS only in `panel/` and `settings/` (no build step, no new npm dependency)
