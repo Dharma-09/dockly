@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Over 100 cards** (`panel/widgets-more.js`, 95 new): analog / binary / word / world clocks, day-week-month-year progress, countdown, moon phase; Pomodoro, interval timer, stopwatch, kitchen timer, breathing guide, counters, habit streak, water and mood trackers, checklist, flash cards, scoreboard, break reminder, alarm; dice, coin, magic 8-ball, decision wheel, quotes, facts, jokes, password maker, team splitter; ten animated backgrounds; calculator, unit converter, tip calculator, Morse; 20 extra PC readouts (per-core bars, network speed and data used, GPU temperature / load, video memory, busiest app...). The Settings palette now groups cards by category.
+- **Gaming template** (two pages): GPU / CPU / memory monitor, play-time timer, K/D/A tracker, Steam, Discord, Epic, Game Bar, clip hotkey, Twitch; page 2 has GPU temperature, video memory, win / loss streak. New cards for gamers: respawn and bomb timers, rank points, map / loadout picker, cheat sheet, stream timer.
+- Two new app logos (Epic Games, game controller).
+- **README in 11 languages** (English plus Turkish, German, French, Spanish, Brazilian Portuguese, Russian, Japanese, Korean, Hindi, Simplified Chinese) in `docs/translations/`; Arabic and Italian are open as good first issues (https://github.com/Dharma-09/dockly/issues/33, https://github.com/Dharma-09/dockly/issues/34).
+- New social preview image (Liquid glass look, the new logo) and a new 46-second demo video / GIF (Liquid glass, Claude approvals, Gaming, 100+ cards, System).
+
 ## 1.1.0 (2026-11-30)
 
 The biggest update since 1.0: one-command install on Windows, macOS and Linux, a new look (Liquid glass), a redesigned System page, stacked media players, the Claude agents thread, per-phone permissions, a watchdog with a tray icon, and much lighter on the PC and the phone.

@@ -176,7 +176,9 @@
     const used = new Set(PAL_GROUPS.flatMap((g) => g[1]));
     const groups = PAL_GROUPS.map(([name, keys]) => [name, keys.filter((k) => W[k])]);
     const other = Object.keys(W).filter((k) => !used.has(k));
-    if (other.length) groups.push(["More", other]);
+    const cats = {};   // cards that bring their own category (widgets-more.js): one palette group per category
+    for (const k of other) (cats[W[k].cat || "More"] ||= []).push(k);
+    for (const c of Object.keys(cats)) groups.push([c, cats[c]]);
     const row = (k) => {
       const v = W[k], title = v.title.replace(/ \(.*\)/, ""), sz = v.size ? `${v.size.w}×${v.size.h}` : "";
       return `<button class="pal" data-type="${esc(k)}" title="${esc(v.title)}"><i>${esc(v.icon || "▫️")}</i><span>${esc(title)}</span><small>${sz}</small></button>`;
