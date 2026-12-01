@@ -1,0 +1,26 @@
+# Keeps dependencies and GitHub Actions up to date. Dependabot opens pull requests; CI and a maintainer review them like any other.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      python-dependencies: {patterns: ["*"], update-types: [minor, patch]}
+    commit-message: {prefix: "build(deps)"}
+    labels: [dependencies]
+  - package-ecosystem: pip
+    directory: "/agent"
+    schedule: {interval: weekly}
+    open-pull-requests-limit: 5
+    groups:
+      python-dependencies: {patterns: ["*"], update-types: [minor, patch]}
+    commit-message: {prefix: "build(deps)"}
+    labels: [dependencies]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule: {interval: weekly}
+    groups:
+      actions: {patterns: ["*"]}
+    commit-message: {prefix: "ci(deps)"}
+    labels: [dependencies, ci]
