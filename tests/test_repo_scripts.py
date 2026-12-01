@@ -58,10 +58,10 @@ def test_young_or_big_pull_requests_get_a_warning_not_a_failure():
 
 
 @pytest.mark.parametrize("line", [
-    'key = "AKIAABCDEFGHIJKLMNOP"',
+    'key = "AKIA' + 'ABCDEFGHIJKLMNOP"',
     'token = "ghp_' + "a" * 36 + '"',
-    "-----BEGIN OPENSSH PRIVATE KEY-----",
-    '"ingest_key": "nr8JOv5ESTME9LcsMVVnyPfQZAfAbCdEf"',
+    "-----BEGIN OPENSSH " + "PRIVATE KEY-----",
+    '"ingest_' + 'key": "nr8JOv5ESTME9LcsMVVnyPfQZAfAbCdEf"',
     'x = "sk-ant-' + "a1" * 20 + '"',
 ])
 def test_secrets_are_recognised(line):
@@ -81,9 +81,9 @@ def test_private_files_and_invisible_characters_are_recognised():
         assert check_repo.PRIVATE.search(p) or check_repo.PRIVATE_PATH.search(p), p
     for p in ["panel/panel.js", "agent/dockly/main.py", "docs/img/logo-512.png", "agent/requirements.txt"]:
         assert not (check_repo.PRIVATE.search(p) or check_repo.PRIVATE_PATH.search(p)), p
-    assert check_repo.INVISIBLE.search("if (isAdmin‮) {")
-    assert check_repo.INVISIBLE.search("a​b")
-    assert not check_repo.INVISIBLE.search("plain text, café, 日本語, ✓")
+    assert check_repo.INVISIBLE.search("if (isAdmin\u202e) {")
+    assert check_repo.INVISIBLE.search("a\u200bb")
+    assert not check_repo.INVISIBLE.search("plain text, caf\u00e9, \u65e5\u672c\u8a9e, \u2713")
 
 
 def test_the_repository_itself_passes_its_own_checks():

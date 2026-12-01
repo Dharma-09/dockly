@@ -30,8 +30,8 @@ MAX_BYTES = 2 * 1024 * 1024
 BIG_OK = {"docs/media/dockly-demo.mp4": 12 * 1024 * 1024}      # the demo video on the website: the only big file allowed
 TEXT_EXT = {".py", ".js", ".mjs", ".css", ".html", ".md", ".yml", ".yaml", ".toml", ".json", ".txt", ".ps1", ".sh", ".bat", ".kts", ".svg", ".webmanifest"}
 # invisible characters that can hide code ("Trojan Source") or break text: bidi controls, zero-width, BOM in the middle, replacement char
-INVISIBLE = re.compile("[‪-‮⁦-⁩​-‍⁠­�]")
-MOJIBAKE = re.compile("(Ã[ -¿]|â€|Â[ -¿])")
+INVISIBLE = re.compile("[\u202a-\u202e\u2066-\u2069\u200b-\u200d\u2060\u00ad\ufffd]")
+MOJIBAKE = re.compile("(\u00c3[\u00a0-\u00bf]|\u00e2\u20ac|\u00c2[\u00a0-\u00bf])")
 SECRETS = [
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     ("GitHub token", re.compile(r"\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b|\bgithub_pat_[A-Za-z0-9_]{40,}\b")),
