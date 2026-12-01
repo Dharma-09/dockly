@@ -1,0 +1,14 @@
+# Optional: run the quick checks automatically before every commit.   pip install pre-commit && pre-commit install
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.6.9
+    hooks:
+      - id: ruff
+  - repo: local
+    hooks:
+      - id: dockly-repo-checks
+        name: Dockly repository checks (private files, secrets, size)
+        entry: python scripts/check_repo.py
+        language: system
+        pass_filenames: false
+        always_run: true

@@ -1,4 +1,4 @@
-<p align="center"><b>English</b> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.tr.md">Türkçe</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.de.md">Deutsch</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.fr.md">Français</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.es.md">Español</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ru.md">Русский</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ja.md">日本語</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ko.md">한국어</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.hi.md">हिन्दी</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.zh-CN.md">中文 (简体)</a><br>Want <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Arabic or Italian</a>? <a href="https://github.com/Dharma-09/dockly/issues?q=is%3Aissue+is%3Aopen+label%3Atranslation">Translate it</a>, it is a good first issue.</p>
+<p align="center"><b>English</b> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.tr.md">Türkçe</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.de.md">Deutsch</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.fr.md">Français</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.es.md">Español</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.pt-BR.md">Português (Brasil)</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ru.md">Русский</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ja.md">日本語</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.ko.md">한국어</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.hi.md">हिन्दी</a> · <a href="https://github.com/Dharma-09/dockly/blob/main/docs/translations/README.zh-CN.md">中文 (简体)</a></p>
 
 <p align="center"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/logo-animated.svg" width="128" alt="Dockly logo: four tiles that shuffle and settle back"></p>
 
@@ -14,6 +14,11 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
   <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/PC-Windows%20%7C%20macOS%20%7C%20Linux-0078d4"> <img alt="iPhone and Android" src="https://img.shields.io/badge/phone-iPhone%20%7C%20Android-3ddc97">
   <img alt="No cloud, no account" src="https://img.shields.io/badge/cloud-none-3ddc97">
+</p>
+
+<p align="center">
+  <a href="https://dharma-09.github.io/dockly/#demo"><img src="https://raw.githubusercontent.com/Dharma-09/dockly/main/docs/img/dockly-demo-poster.jpg" width="80%" alt="Watch the Dockly demo video (1 minute 37 seconds)"></a><br>
+  <a href="https://dharma-09.github.io/dockly/#demo"><b>Watch the 90-second demo</b></a> (or <a href="https://github.com/Dharma-09/dockly/raw/main/docs/media/dockly-demo.mp4">download the MP4</a>)
 </p>
 
 **Put a spare phone on your desk and see everything at a glance: the time, weather, what's playing, your PC's CPU and memory, your Claude Code sessions and GitHub pull requests. Tap its big buttons to open apps, switch windows, control the volume, lock or sleep your PC.** Free, no account, nothing leaves your network.
@@ -145,4 +150,4 @@ If Dockly is useful to you, a ⭐ helps others find it.
 
 ## Contributing and license
 
-Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](https://github.com/Dharma-09/dockly/blob/main/LICENSE).
+Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo; run `python scripts/check.py` before you open a pull request) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](https://github.com/Dharma-09/dockly/blob/main/LICENSE).

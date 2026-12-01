@@ -1,0 +1,15 @@
+# Every pull request needs a review from a code owner (branch protection enforces it).
+# The most sensitive files are listed on their own so they can never change without the owner seeing them.
+*                          @Dharma-09
+/.github/                  @Dharma-09
+/scripts/                  @Dharma-09
+/install.ps1               @Dharma-09
+/install.sh                @Dharma-09
+/dockly.bat                @Dharma-09
+/dockly.sh                 @Dharma-09
+/pyproject.toml            @Dharma-09
+/agent/requirements.txt    @Dharma-09
+/agent/dockly/config.py    @Dharma-09
+/agent/dockly/actions.py   @Dharma-09
+/agent/dockly/main.py      @Dharma-09
+/SECURITY.md               @Dharma-09

@@ -36,8 +36,8 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import open_playlist, press_media_key, run_action
-from .config import ROOT, Config, is_repeatable
-from .paths import DATA, launch_argv
+from .config import Config, is_repeatable
+from .paths import ASSETS as ROOT, DATA, launch_argv
 from .metrics import Metrics
 
 cfg = Config()

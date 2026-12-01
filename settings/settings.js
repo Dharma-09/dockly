@@ -273,7 +273,7 @@
   function startDrag(e, w, resizing) {
     if (e.button !== 0) return;
     e.preventDefault();
-    const wasSel = selected === w.id; selected = w.id;
+    selected = w.id;
     const ed = $("#editor").getBoundingClientRect();
     const cw = ed.width / cfg.grid.cols, ch = ed.height / cfg.grid.rows;
     const start = { x: e.clientX, y: e.clientY, wx: w.x, wy: w.y, ww: w.w, wh: w.h };
