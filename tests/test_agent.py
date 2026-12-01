@@ -575,3 +575,17 @@ def test_haptics_switch_is_saved_and_reaches_the_phone(phone, admin):
     assert admin.put("/api/settings", json=s).status_code == 400
     s["ui"]["haptics"] = True
     assert admin.put("/api/settings", json=s).status_code == 200
+
+
+def test_tick_sound_switch_is_saved_and_reaches_the_phone(phone, admin):
+    s = admin.get("/api/settings").json()
+    assert s["ui"]["sound"] is True                                           # on by default
+    s["ui"]["sound"] = False
+    assert admin.put("/api/settings", json=s).status_code == 200
+    pair(phone, admin)
+    assert phone.get("/api/layout").json()["ui"]["sound"] is False
+    s = admin.get("/api/settings").json()                                     # fresh revision
+    s["ui"]["sound"] = "loud"
+    assert admin.put("/api/settings", json=s).status_code == 400
+    s["ui"]["sound"] = True
+    assert admin.put("/api/settings", json=s).status_code == 200

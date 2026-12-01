@@ -551,6 +551,7 @@
           timer = setTimeout(() => {
             longFired = true; el.classList.remove("pressing"); ripple(e);
             if (navigator.vibrate) navigator.vibrate([14, 40, 22]);
+            if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
             tapAnim(); fire(true);
           }, 520);
         });
@@ -568,6 +569,7 @@
       el.addEventListener("click", (e) => {
         if (longFired) { longFired = false; return; }                           // the long press already did its thing
         if (navigator.vibrate) navigator.vibrate(15);
+        if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
         tapAnim(); ripple(e); fire(false);
       });
     },
