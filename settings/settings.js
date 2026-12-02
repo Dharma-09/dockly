@@ -178,7 +178,7 @@
 
   // ---------- palette ----------
   const PAL_GROUPS = [
-    ["Time & weather", ["clock", "weather", "calendar", "timer"]],
+    ["Time & weather", ["clock", "worldclock", "weather", "calendar", "timer"]],
     ["PC status", ["sysmon", "cpu", "ram", "gpu", "net", "disk", "processes", "battery"]],
     ["Music", ["mediacontrol", "nowplaying"]],
     ["Work", ["claude", "github", "reminder", "notes"]],
@@ -324,7 +324,7 @@
   // ---------- inspector ----------
   function fieldHtml(f, w, def) {
     const val = w.opts[f.key] ?? (def.defaults || {})[f.key] ?? "";
-    if (f.type === "lines") return `<label>${esc(f.label)}<textarea data-opt="${f.key}" data-lines rows="5" placeholder="One item per line">${esc((Array.isArray(val) ? val : []).join("\n"))}</textarea></label>`;
+    if (f.type === "lines") return `<label>${esc(f.label)}<textarea data-opt="${f.key}" data-lines rows="5" placeholder="One item per line">${esc((Array.isArray(val) ? val : String(val).split("\n").filter(Boolean)).join("\n"))}</textarea></label>`;
     if (f.type === "select") return `<label>${esc(f.label)}<select data-opt="${f.key}">${(f.options || []).map(([v, n]) => `<option value="${esc(v)}" ${String(val) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`;
     if (f.type === "bool") return `<label class="check"><input type="checkbox" data-opt="${f.key}" ${val ? "checked" : ""}/> ${esc(f.label)}</label>`;
     if (f.type === "city") return `<label>${esc(f.label)}<div class="city-row"><input data-opt="${f.key}" value="${esc(val)}" placeholder="Type a city…"/><button data-find>Find</button></div></label>

@@ -250,6 +250,30 @@ body.portrait .weather .wx-art { width: clamp(70px, 52%, 150px); right: -8%; bot
 .cal .cal-grid .today { color: var(--on-accent, #fff); }
 
 /* ---------- reminder card: title + count, round check boxes, strike-through when done ---------- */
+/* World clocks: one row per city, text sized from the row height (--wc-f, set in widgets.js) */
+.wclk { padding: 12px 14px 10px; --wc-f: 22px; }
+.wclk .wc-list { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 4px; }
+.wclk .wc-row { flex: 1; min-height: 0; display: flex; align-items: center; gap: calc(var(--wc-f) * .45); border-top: 1px solid rgba(255, 255, 255, .08); }
+.wclk .wc-row:first-child { border-top: none; }
+.wclk .wc-dn { flex: none; width: calc(var(--wc-f) * .8); height: calc(var(--wc-f) * .8); color: #ffcf5a; font-style: normal; font-size: calc(var(--wc-f) * .6); font-weight: 700; display: flex; align-items: center; justify-content: center; }
+.wclk .wc-dn svg { width: 100%; height: 100%; fill: currentColor; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.wclk .wc-night .wc-dn { color: #b9c6ff; }
+.wclk .wc-night .wc-dn svg { stroke: none; }
+.wclk .wc-place { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.15; }
+.wclk .wc-place b { font-size: max(11px, calc(var(--wc-f) * .62)); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wclk .wc-place small { font-size: max(10px, calc(var(--wc-f) * .45)); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.wclk .wc-time { flex: none; font-size: var(--wc-f); font-weight: 300; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wclk .wc-time small { font-size: max(9px, .45em); font-weight: 600; margin-left: .25em; color: var(--muted); letter-spacing: 0; }
+.wclk .wc-night .wc-time { color: rgba(238, 242, 250, .78); }
+.wclk .wc-bad .wc-dn { color: var(--warn); }
+.wclk .wc-bad .wc-place small { color: var(--warn); }
+.wclk .wc-bad .wc-time { color: var(--muted); }
+.wclk .wc-empty { margin: auto; color: var(--muted); font-size: 13px; text-align: center; }
+.wclk.wc-tight .wc-place { flex-direction: row; align-items: baseline; gap: 6px; line-height: 1; }
+.wclk.wc-tight .wc-place b { flex: 0 1 auto; min-width: 0; }
+.wclk.wc-tight .wc-place small { flex: 1 1 0; min-width: 0; }
+.wclk.wc-tight .wc-time { line-height: 1; }
+
 .rem { padding: 14px 16px 12px; }
 .rem .rem-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .rem .rem-title { font-size: clamp(15px, calc(var(--vh, 1vh) * 5), 26px); font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
