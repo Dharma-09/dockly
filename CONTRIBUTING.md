@@ -61,7 +61,7 @@ Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`
 A user-visible change gets one line under **Unreleased** in [CHANGELOG.md](CHANGELOG.md). Docs, tests, CI and refactors do not need one (use a matching title type, or tick "No user-visible change" in the template).
 
 ## What CI checks, and how to run it yourself
-`python scripts/check.py` runs the lint, hygiene and test checks on your PC (add `--fast` to skip the tests). A pull request must pass **CI passed** before it can be merged:
+`python scripts/check.py` runs the lint, hygiene and test checks on your PC (add `--fast` to skip the tests). A pull request must pass **CI passed** and **Pull request policy** before it can be merged:
 
 | Check | What it protects |
 |---|---|
@@ -73,7 +73,7 @@ A user-visible change gets one line under **Unreleased** in [CHANGELOG.md](CHANG
 | **Dependency review** | A new dependency with a known serious vulnerability fails the pull request |
 | **CodeQL** (runs separately) | GitHub's scanner for injection, path traversal and similar problems |
 
-The first time you contribute, a maintainer has to approve the workflow run. That is a GitHub safety rule for first-time contributors and is normal.
+The policy check runs straight away, and again when you edit the title or description. On a pull request from a fork, the other checks wait until a maintainer approves the run. That is normal.
 
 ## Security-sensitive code
 Dockly can press keys, open apps and run commands on someone's PC. Changes to `agent/dockly/actions.py`, `config.py`, `main.py` (pairing and the admin guard), the installers and the CI files get extra care and are reviewed by the maintainer. If you find a vulnerability, **do not open a public issue or pull request**: follow [SECURITY.md](SECURITY.md).

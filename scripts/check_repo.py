@@ -87,9 +87,9 @@ def check_files(errors: list[str]):
             scan_text(p, text, errors)
 
 
-def check_diff(base: str, errors: list[str]):
+def check_diff(base: str, errors: list[str], head: str = "HEAD"):
     """Only what the pull request adds."""
-    diff = git("diff", "--unified=0", "--no-color", f"{base}...HEAD")
+    diff = git("diff", "--unified=0", "--no-color", f"{base}...{head}")
     path = "?"
     for line in diff.splitlines():
         if line.startswith("+++ b/"):
@@ -103,7 +103,7 @@ def check_diff(base: str, errors: list[str]):
             for name, rx in SUSPECT_PATTERNS:
                 if rx.search(added):
                     errors.append(f"{path}: the change adds something that looks like a secret ({name})")
-    for p in git("diff", "--name-only", "--diff-filter=AM", f"{base}...HEAD").splitlines():
+    for p in git("diff", "--name-only", "--diff-filter=AM", f"{base}...{head}").splitlines():
         if PRIVATE.search(p) or PRIVATE_PATH.search(p):
             errors.append(f"{p}: private file added by this change")
 
@@ -111,10 +111,11 @@ def check_diff(base: str, errors: list[str]):
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--diff", metavar="BASE", help="only scan what changed since BASE (a branch or commit)")
+    ap.add_argument("--head", default="HEAD", help="with --diff: the commit to scan, without checking it out")
     args = ap.parse_args()
     errors: list[str] = []
     if args.diff:
-        check_diff(args.diff, errors)
+        check_diff(args.diff, errors, args.head)
     else:
         check_files(errors)
     for e in errors:

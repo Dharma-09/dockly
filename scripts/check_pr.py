@@ -141,6 +141,7 @@ def evaluate(*, title: str, body: str, author: str, author_type: str, associatio
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", default=None, help="branch or commit the PR is compared against (default: from the event, else origin/main)")
+    ap.add_argument("--head", default=None, help="the pull request's last commit (default: from the event, else HEAD)")
     ap.add_argument("--title"), ap.add_argument("--body-file"), ap.add_argument("--author"), ap.add_argument("--association", default="NONE"), ap.add_argument("--head-ref", default="")
     args = ap.parse_args()
 
@@ -153,17 +154,18 @@ def main() -> int:
     user = pr.get("user", {})
     author = args.author or user.get("login", "")
     base = args.base or (pr.get("base", {}).get("sha")) or "origin/main"
+    head = args.head or pr.get("head", {}).get("sha") or "HEAD"   # in CI the checkout is main, so the commit comes from the event
     if not author:
         print("check_pr: no author given (use --author when running by hand)")
         return 2
 
-    files = [f for f in git("diff", "--name-only", f"{base}...HEAD").splitlines() if f]
+    files = [f for f in git("diff", "--name-only", f"{base}...{head}").splitlines() if f]
     numstat = []
-    for ln in git("diff", "--numstat", f"{base}...HEAD").splitlines():
+    for ln in git("diff", "--numstat", f"{base}...{head}").splitlines():
         a, d, name = ln.split("\t", 2)
         numstat.append((int(a) if a.isdigit() else 0, int(d) if d.isdigit() else 0, name))
-    emails = sorted(set(git("log", "--format=%ae%n%ce", f"{base}..HEAD").split()))
-    messages = [m for m in git("log", "--format=%B%x00", f"{base}..HEAD").split("\x00") if m.strip()]
+    emails = sorted(set(git("log", "--format=%ae%n%ce", f"{base}..{head}").split()))
+    messages = [m for m in git("log", "--format=%B%x00", f"{base}..{head}").split("\x00") if m.strip()]
     head_ref = pr.get("head", {}).get("ref", "") or args.head_ref
     maintainer = (pr.get("author_association") or args.association) in MAINTAINER_ASSOCIATIONS
     acct = None if maintainer or user.get("type") == "Bot" else account(author, os.environ.get("GITHUB_TOKEN"))
