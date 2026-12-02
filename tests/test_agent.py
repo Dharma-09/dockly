@@ -246,6 +246,22 @@ def test_oversized_and_malformed_bodies_are_refused(admin):
     assert admin.put("/api/templates/user", json=[1, 2]).status_code == 400
 
 
+def test_user_templates_are_checked_like_settings(admin, monkeypatch, tmp_path):
+    monkeypatch.setattr(main, "USER_TEMPLATES", tmp_path / "templates.local.json")
+    widget = {"type": "clock", "x": 0, "y": 0, "w": 4, "h": 2, "opts": {"seconds": True}}
+    good = {"desk": {"pages": [{"name": "Main", "widgets": [widget]}],
+                     "actions": {"sys-lock": {"label": "Lock PC", "icon": "ic:lock", "kind": "system", "value": "lock", "match": ""}}}}
+    assert admin.put("/api/templates/user", json=good).status_code == 200
+    assert admin.get("/api/templates/user").json() == good          # saved as sent, still without widget ids
+    for bad in ({"desk": {"pages": [{"name": "Main", "widgets": [{**widget, "w": "<img src=x onerror=alert(1)>"}]}], "actions": {}}},
+                {"desk": {"pages": "nope"}},
+                {"desk": {"pages": [{"name": "Main", "widgets": ["nope"]}], "actions": {}}},
+                {"<b>": good["desk"]}):
+        assert admin.put("/api/templates/user", json=bad).status_code == 400, bad
+    assert admin.get("/api/templates/user").json() == good          # a refused save changes nothing
+    assert admin.put("/api/templates/user", json={}).status_code == 200    # "back to the original" for the last one
+
+
 def test_query_values_cannot_inject_into_weather_media_or_github(phone, admin):
     code = admin.post("/api/pair/new").json()["code"]
     phone.post("/api/pair/claim", json={"code": code})

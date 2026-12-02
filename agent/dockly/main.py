@@ -36,7 +36,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
 from .actions import open_playlist, press_media_key, run_action
-from .config import Config, is_repeatable
+from .config import Config, is_repeatable, validate_user_templates
 from .paths import ASSETS as ROOT, DATA, launch_argv
 from .metrics import Metrics
 
@@ -1050,9 +1050,7 @@ async def put_user_templates(request: Request):
     if len(raw) > MAX_SETTINGS_BYTES:
         raise HTTPException(413, "too large")
     try:
-        data = json.loads(raw)
-        if not isinstance(data, dict) or not all(isinstance(v, dict) for v in data.values()):
-            raise ValueError("expected {template: {pages, actions}}")
+        data = validate_user_templates(json.loads(raw))
     except ValueError as e:
         raise HTTPException(400, str(e))
     tmp = USER_TEMPLATES.with_suffix(".tmp")

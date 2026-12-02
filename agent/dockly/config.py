@@ -160,6 +160,24 @@ def validate_settings(body) -> dict:
             "ui": ui, "claude": claude, "pages": pages, "actions": actions}
 
 
+def validate_user_templates(body) -> dict:
+    """Your own versions of the templates: {template key: {pages, actions}}. Their pages and actions end up in the layout,
+    so they get the same checks as settings. Template widgets carry no id (one is added when the template is applied)."""
+    _need(isinstance(body, dict) and len(body) <= 50, "templates must be an object (max 50)")
+    out = {}
+    for key, tpl in body.items():
+        _need(isinstance(key, str) and _ID.match(key), f"bad template key {key!r}")
+        _need(isinstance(tpl, dict) and isinstance(tpl.get("pages"), list), f"template {key}: expected {{pages, actions}}")
+        pages = [{**p, "widgets": [{**w, "id": "t"} if isinstance(w, dict) else w for w in p["widgets"]]}
+                 if isinstance(p, dict) and isinstance(p.get("widgets"), list) else p for p in tpl["pages"]]
+        clean = validate_settings({**DEFAULT_CONFIG, "pages": pages, "actions": tpl.get("actions", {})})
+        for page in clean["pages"]:
+            for widget in page["widgets"]:
+                del widget["id"]
+        out[key] = {"pages": clean["pages"], "actions": clean["actions"]}
+    return out
+
+
 class Config:
     def __init__(self):
         self._lock = threading.Lock()
