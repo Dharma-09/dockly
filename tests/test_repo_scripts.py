@@ -156,3 +156,14 @@ def test_the_policy_workflow_never_checks_out_the_pull_request():
     assert "pull_request_target" in text and "edited" in text
     assert "ref: \"${{ github.event.repository.default_branch }}\"" in text
     assert "git checkout" not in text and "git switch" not in text and "pip install" not in text
+
+
+def test_the_pull_request_template_works_with_the_policy_check():
+    template = (Path(check_pr.ROOT) / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
+    errors, _ = run(body=template)
+    assert any("I am a person" in e for e in errors) and any("own words" in e for e in errors), errors
+    filled = template.replace("## How did you test it?", "Keeps the tab bar visible on narrow settings windows." + NL + "## How did you test it?")
+    filled = filled.replace("[ ] I am a person", "[x] I am a person")
+    errors, _ = run(body=filled.replace("[ ] CHANGELOG.md", "[x] CHANGELOG.md"), files=["panel/widgets.js"])
+    assert any("CHANGELOG" in e for e in errors), errors     # ticking the changelog line is not the same as adding the line
+    assert run(body=filled.replace("[ ] No user-visible change", "[x] No user-visible change"), files=["panel/widgets.js"])[0] == []
