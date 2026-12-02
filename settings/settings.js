@@ -264,7 +264,7 @@
       const ico = a ? a.icon || "▶" : def.icon || "❓";
       const title = a ? a.label || "button" : (def.title || w.type).replace(/ \(.*\)/, "");
       const icoHtml = a ? `<div class="ico tile">${window.DOCKLY_ICON(ico)}</div>` : `<div class="ico">${esc(ico)}</div>`;
-      el.innerHTML = `<div class="in">${icoHtml}<div class="t">${esc(title)}</div><div class="s">${w.w}×${w.h}</div></div><div class="rz"></div>`;
+      el.innerHTML = `<div class="in">${icoHtml}<div class="t">${esc(title)}</div><div class="s">${esc(w.w)}×${esc(w.h)}</div></div><div class="rz"></div>`;
       el.addEventListener("pointerdown", (e) => startDrag(e, w, e.target.classList.contains("rz")));
       ed.appendChild(el);
     }
@@ -342,7 +342,7 @@
     box.innerHTML = `
       <div class="ptitle"><span>${esc(def.icon || "")}</span> ${esc((def.title || w.type))}</div>
       <div class="grid4">
-        ${["x", "y", "w", "h"].map((k) => `<label>${k.toUpperCase()}<input type="number" data-geo="${k}" value="${w[k]}" /></label>`).join("")}
+        ${["x", "y", "w", "h"].map((k) => `<label>${k.toUpperCase()}<input type="number" data-geo="${k}" value="${esc(w[k])}" /></label>`).join("")}
       </div>
       ${w.type === "button" ? `<label>Action<select id="pAction">${actionOpts}</select></label>
         <label class="check"><input type="checkbox" id="pLabel" ${w.opts.label === false ? "" : "checked"} /> Show label under the icon</label>
