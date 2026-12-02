@@ -722,7 +722,7 @@
         const [name, zone] = wcParse(line);
         try {
           return { name, zone, ok: true,
-            time: new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12, timeZone: zone }),
+            time: new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: o.hour12, timeZone: zone }),   // unset: the phone's own format
             wall: new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hour12: false, timeZone: zone }) };
         } catch { return { name, zone, ok: false }; }   // RangeError: not a time zone this browser knows
       });
@@ -755,7 +755,9 @@
       // size the text to the rows: a 4x2 card with three cities and a 4x4 card both look right, in landscape and portrait
       const fit = () => {
         const h = list.clientHeight, w = list.clientWidth; if (!h || !w) return;
-        const f = Math.max(13, Math.min((h / rows.length) * 0.5, w * 0.11, 44));
+        const row = h / rows.length, tight = row < 28;   // too short for two lines: name and difference share one
+        const f = tight ? Math.max(11, Math.min(row * 0.75, 15)) : Math.max(13, Math.min(row * 0.5, w * 0.11, 44));
+        el.classList.toggle("wc-tight", tight);
         el.style.setProperty("--wc-f", f + "px");
       };
       const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(list); fit();
