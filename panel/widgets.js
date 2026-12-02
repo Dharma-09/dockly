@@ -688,6 +688,86 @@
     },
   };
 
+  // ---------- World clocks: a few cities, their local time, day / night there and the gap to the phone's own time ----------
+  // Time zones come from the browser (Intl.DateTimeFormat): no network, no library. Redraws once a minute, on the minute.
+  const WC_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 2.5v2.6M12 18.9v2.6M2.5 12h2.6M18.9 12h2.6M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>';
+  const WC_MOON = '<svg viewBox="0 0 24 24"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>';
+  /** "London | Europe/London" (or the older "London=Europe/London", or just "Europe/London") -> [name, zone] */
+  const wcParse = (line) => {
+    const s = String(line).trim(), i = s.search(/[|=]/);
+    const name = (i < 0 ? s.split("/").pop().replace(/_/g, " ") : s.slice(0, i)).trim(), zone = (i < 0 ? s : s.slice(i + 1)).trim();
+    return [name || zone, zone];
+  };
+  /** wall-clock minutes since the epoch, as read in a time zone (parts: a formatter with year..minute, 24-hour) */
+  const wcWall = (fmt, now) => {
+    const p = {}; for (const x of fmt.formatToParts(now)) p[x.type] = x.value;
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) / 60000;   // % 24: some old WebViews say "24" at midnight
+  };
+  const wcGap = (min) => {   // +5 h, -3 h, +5:30 h, same time
+    if (!min) return "same time";
+    const a = Math.abs(min), h = Math.floor(a / 60), m = a % 60;
+    return `${min > 0 ? "+" : "-"}${h}${m ? ":" + String(m).padStart(2, "0") : ""} h`;
+  };
+
+  W.worldclock = {
+    title: "World clocks", icon: "🌍", size: { w: 4, h: 2 },
+    defaults: { zones: ["London | Europe/London", "New York | America/New_York", "Tokyo | Asia/Tokyo"] },
+    fields: [{ key: "label", label: "Title", type: "text", placeholder: "World clocks" },
+             { key: "zones", label: "Cities (one per line: Name | Time zone, e.g. Tokyo | Asia/Tokyo)", type: "lines" },
+             { key: "hour12", label: "12-hour clock", type: "bool" }],
+    mount(el, o) {
+      el.classList.add("wclk");
+      const raw = (Array.isArray(o.zones) ? o.zones : String(o.zones || "").split("\n")).map((s) => String(s).trim()).filter(Boolean);
+      const rows = raw.slice(0, 6).map((line) => {
+        const [name, zone] = wcParse(line);
+        try {
+          return { name, zone, ok: true,
+            time: new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12, timeZone: zone }),
+            wall: new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hour12: false, timeZone: zone }) };
+        } catch { return { name, zone, ok: false }; }   // RangeError: not a time zone this browser knows
+      });
+      el.innerHTML = `<div class="label">${esc(o.label || "World clocks")}</div><div class="wc-list"></div>`;
+      const list = el.querySelector(".wc-list");
+      if (!rows.length) { list.innerHTML = `<div class="wc-empty">Add cities in this card's options</div>`; return; }
+      list.innerHTML = rows.map((r) => r.ok
+        ? `<div class="wc-row"><i class="wc-dn"></i><div class="wc-place"><b>${esc(r.name)}</b><small></small></div><div class="wc-time"></div></div>`
+        : `<div class="wc-row wc-bad"><i class="wc-dn">?</i><div class="wc-place"><b>${esc(r.name)}</b><small>unknown zone: ${esc(r.zone)}</small></div><div class="wc-time">--:--</div></div>`).join("");
+      [...list.children].forEach((row, i) => { rows[i].el = row; });
+      const tick = () => {
+        const now = new Date(), localWall = Math.floor((now.getTime() - now.getTimezoneOffset() * 60000) / 60000);
+        for (const r of rows) {
+          if (!r.ok) continue;
+          const wall = wcWall(r.wall, now), gap = wall - localWall, hour = Math.floor((((wall % 1440) + 1440) % 1440) / 60);
+          const day = Math.floor(wall / 1440) - Math.floor(localWall / 1440), night = hour < 6 || hour >= 18;
+          const parts = r.time.formatToParts(now);
+          const t = parts.filter((x) => x.type !== "dayPeriod").map((x) => x.value).join("").trim();
+          const ap = parts.find((x) => x.type === "dayPeriod");
+          const sig = `${t}|${night}|${gap}|${day}`;
+          if (sig === r.sig) continue;   // only touch the DOM when something changed
+          r.sig = sig;
+          r.el.classList.toggle("wc-night", night);
+          r.el.querySelector(".wc-dn").innerHTML = night ? WC_MOON : WC_SUN;
+          r.el.querySelector(".wc-time").innerHTML = esc(t) + (ap ? `<small>${esc(ap.value)}</small>` : "");
+          r.el.querySelector(".wc-place small").textContent = wcGap(gap) + (day > 0 ? " · tomorrow" : day < 0 ? " · yesterday" : "");
+        }
+      };
+      tick();
+      // size the text to the rows: a 4x2 card with three cities and a 4x4 card both look right, in landscape and portrait
+      const fit = () => {
+        const h = list.clientHeight, w = list.clientWidth; if (!h || !w) return;
+        const f = Math.max(13, Math.min((h / rows.length) * 0.5, w * 0.11, 44));
+        el.style.setProperty("--wc-f", f + "px");
+      };
+      const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(list); fit();
+      let timer = null;   // once a minute, on the minute: no animation frame loop, nothing to do on an old phone
+      const loop = () => { tick(); timer = setTimeout(loop, 60000 - (Date.now() % 60000) + 50); };
+      timer = setTimeout(loop, 60000 - (Date.now() % 60000) + 50);
+      const wake = () => { if (!document.hidden) tick(); };   // the phone may have slept through a minute
+      document.addEventListener("visibilitychange", wake);
+      return () => { clearTimeout(timer); if (ro) ro.disconnect(); document.removeEventListener("visibilitychange", wake); };
+    },
+  };
+
   // ---------- Reminder: checklist. Items come from Settings; tick them on the phone; "+" adds your own ----------
   W.reminder = {
     title: "Reminder", icon: "✏️", size: { w: 4, h: 3 },

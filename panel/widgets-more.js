@@ -167,17 +167,7 @@ body.eco .card .mx-fx { display: none; }
     if (m > 30) h++; const hw = HW[h % 12];
     return [m === 0 ? `${hw} o'clock` : `${MW[m]} ${hw}`, "It's about", "Word clock", 0.3];
   }, 5000);
-  add("worldclock", {
-    title: "World clock", icon: "🌍", cat: "Time & date", size: { w: 4, h: 2 },
-    defaults: { zones: "London=Europe/London\nNew York=America/New_York\nTokyo=Asia/Tokyo" },
-    fields: [{ key: "zones", label: "Cities (one per line: Name=Region/City)", type: "lines" }],
-    mount(el, o) {
-      el.innerHTML = `<div class="label">World clock</div><div class="mx-list" style="margin-top:4px"></div>`;
-      const list = el.querySelector(".mx-list"), zs = lines(o.zones).slice(0, 6).map((l) => { const [n, z] = l.split("="); return [(n || "").trim(), (z || n || "").trim()]; });
-      const tick = () => { list.innerHTML = zs.map(([n, z]) => { let t = "?"; try { t = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: z }); } catch {} return `<div class="mx-item" style="cursor:default;justify-content:space-between"><span>${esc(n)}</span><b style="all:unset;font-weight:750;font-variant-numeric:tabular-nums">${esc(t)}</b></div>`; }).join(""); };
-      tick(); const iv = setInterval(tick, 5000); return () => clearInterval(iv);
-    },
-  });
+  // the World clocks card lives in widgets.js (W.worldclock)
   ticker("bigdate", "Big date", "📆", "Time & date", { w: 3, h: 2 }, [], () => { const d = new Date(); return [String(d.getDate()), `${DOW[d.getDay()]} · ${MON[d.getMonth()]} ${d.getFullYear()}`, "Today", 0.55]; }, 30000);
   const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
   ticker("weeknum", "Week number", "🗓️", "Time & date", { w: 2, h: 2 }, [], () => { const d = new Date(); return ["W" + isoWeek(d), `of 52 · day ${Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 864e5)}`, "Week", 0.4]; }, 60000);

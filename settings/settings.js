@@ -178,7 +178,7 @@
 
   // ---------- palette ----------
   const PAL_GROUPS = [
-    ["Time & weather", ["clock", "weather", "calendar", "timer"]],
+    ["Time & weather", ["clock", "worldclock", "weather", "calendar", "timer"]],
     ["PC status", ["sysmon", "cpu", "ram", "gpu", "net", "disk", "processes", "battery"]],
     ["Music", ["mediacontrol", "nowplaying"]],
     ["Work", ["claude", "github", "reminder", "notes"]],
