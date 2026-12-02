@@ -3,7 +3,7 @@
 Notes for the maintainer. Contributors do not need this; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Repository settings that matter (Settings on GitHub)
-- **Branch protection on `main`**: pull request required, 1 approving review from a code owner, the **CI passed** check required, conversations resolved, no force pushes, no deletions. Admins can bypass so the owner can merge their own pull requests.
+- **Branch protection on `main`**: pull request required, 1 approving review from a code owner, the **CI passed** and **Pull request policy (person, not a bot)** checks required, conversations resolved, no force pushes, no deletions. Admins can bypass so the owner can merge their own pull requests.
 - **Actions -> General**: workflow token read-only by default; "Require approval for all outside collaborators" before a fork's workflows run.
 - **Code security**: Dependabot alerts and security updates, secret scanning with push protection, private vulnerability reporting, code scanning (CodeQL is in `.github/workflows/codeql.yml`).
 - **Environments -> `pypi`**: add yourself as required reviewer so nothing is published by accident.

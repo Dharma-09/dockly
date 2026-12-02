@@ -1,4 +1,6 @@
 """The checks that guard pull requests are code too: test them, so a contributor (or a bot) cannot slip past a broken check."""
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -117,3 +119,40 @@ def test_the_repository_itself_passes_its_own_checks():
     errors: list[str] = []
     check_repo.check_files(errors)
     assert errors == []
+
+
+def test_a_pull_request_is_judged_without_checking_it_out(tmp_path, monkeypatch):
+    """CI runs the scripts from main, so they must read the pull request's commits while main stays checked out."""
+    def git(*args):
+        cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args]
+        return subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    git("commit", "-q", "--allow-empty", "-m", "chore: start")
+    base = git("rev-parse", "HEAD")
+    (tmp_path / "notes.txt").write_text('key = "AKIA' + 'ABCDEFGHIJKLMNOP"' + NL, encoding="utf-8")
+    git("add", "notes.txt")
+    git("commit", "-q", "-m", "docs: add notes" + NL + NL + AI_FOOTER)
+    head = git("rev-parse", "HEAD")
+    git("checkout", "-q", base)
+    monkeypatch.setattr(check_repo, "ROOT", tmp_path)
+    monkeypatch.setattr(check_pr, "ROOT", tmp_path)
+
+    errors: list[str] = []
+    check_repo.check_diff(base, errors, head)
+    assert any("notes.txt" in e for e in errors), errors
+
+    event = tmp_path / "event.json"
+    event.write_text(json.dumps({"pull_request": {"title": "docs: add notes", "body": GOOD_BODY, "author_association": "OWNER",
+                                                  "user": {"login": "alice", "type": "User"}, "base": {"sha": base}, "head": {"sha": head, "ref": "notes"}}}), encoding="utf-8")
+    monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    monkeypatch.setattr(sys, "argv", ["check_pr.py"])
+    assert check_pr.main() == 1     # the AI trailer is only in the pull request's commit, not in what is checked out
+
+
+def test_the_policy_workflow_never_checks_out_the_pull_request():
+    text = (Path(check_pr.ROOT) / ".github/workflows/pr-policy.yml").read_text(encoding="utf-8")
+    assert "pull_request_target" in text and "edited" in text
+    assert "ref: \"${{ github.event.repository.default_branch }}\"" in text
+    assert "git checkout" not in text and "git switch" not in text and "pip install" not in text

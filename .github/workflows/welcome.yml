@@ -25,6 +25,6 @@ jobs:
             const number = (context.payload.pull_request || context.payload.issue).number;
             const base = "https://github.com/" + context.repo.owner + "/" + context.repo.repo;
             const body = isPr
-              ? "Welcome, and thank you for your first pull request! A few automatic checks run now (tests, lint, and a check that a person sent it). They need a maintainer to approve the first run. If one fails, the message says what to change; run `python scripts/check.py` on your PC to see the same checks. A maintainer will review it soon. Guide: " + base + "/blob/main/CONTRIBUTING.md"
+              ? "Welcome, and thank you for your first pull request! A check that a person sent it runs now; tests and lint start once a maintainer approves the run. If one fails, the message says what to change; run `python scripts/check.py` on your PC to see the same checks. A maintainer will review it soon. Guide: " + base + "/blob/main/CONTRIBUTING.md"
               : "Welcome, and thanks for opening your first issue! A maintainer will look at it soon. If you want to fix it yourself, " + base + "/blob/main/CONTRIBUTING.md shows how, step by step. Please do not post tokens or private files here.";
             await github.rest.issues.createComment({owner: context.repo.owner, repo: context.repo.repo, issue_number: number, body});

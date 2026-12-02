@@ -38,4 +38,4 @@
 `test_agent.py` covers auth, pairing, validation and actions through the real FastAPI apps. `test_cli.py` starts and stops a real agent. `test_repo_scripts.py` tests the pull request checks. `conftest.py` gives every run a throw-away config, so tests never touch yours.
 
 ## CI and releases
-`.github/workflows/ci.yml` runs on every pull request; `codeql.yml` scans for vulnerabilities; `publish.yml` builds and publishes a release when a `vX.Y.Z` tag is pushed. The pull request checks live in `scripts/` so you can run them yourself.
+`.github/workflows/ci.yml` runs on every pull request; `pr-policy.yml` checks the pull request itself, using the scripts from `main`; `codeql.yml` scans for vulnerabilities; `publish.yml` builds and publishes a release when a `vX.Y.Z` tag is pushed. The pull request checks live in `scripts/` so you can run them yourself.

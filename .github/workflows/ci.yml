@@ -1,5 +1,5 @@
 # CI: runs on every pull request and on every push to main / dev. All jobs run in parallel (about 2 minutes in total).
-# "CI passed" at the bottom is the ONE check that branch protection requires, so adding or renaming jobs never breaks the rule.
+# Branch protection requires "CI passed" at the bottom (so adding or renaming jobs never breaks the rule) and the check in pr-policy.yml.
 name: CI
 
 on:
@@ -20,23 +20,6 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
-  pr-policy:
-    name: Pull request policy (person, not a bot)
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4
-        with: {fetch-depth: 0, persist-credentials: false}
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065   # v5
-        with: {python-version: "3.12"}
-      - name: Who sent it, and does it follow the project?
-        run: python scripts/check_pr.py
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - name: Nothing private, no secrets, no invisible characters in what this change adds
-        run: python scripts/check_repo.py --diff "${{ github.event.pull_request.base.sha }}"
-
   lint:
     name: Lint and repository hygiene
     runs-on: ubuntu-latest
@@ -123,7 +106,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [pr-policy, lint, test, package, dependency-review]
+    needs: [lint, test, package, dependency-review]
     runs-on: ubuntu-latest
     steps:
       - name: Every job must have succeeded (a skipped pull-request-only job is fine on a push)
