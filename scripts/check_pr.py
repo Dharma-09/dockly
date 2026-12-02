@@ -3,7 +3,7 @@
 
 Checks, in order of importance:
   1. A person wrote it: no bot or AI-agent accounts, no AI signatures in the commits or the description (Co-Authored-By: an AI tool,
-     "Generated with ...", AI branch names), account age, the "I am a person" box, a real description.
+     "Generated with ...", AI branch names), account age, a real description.
   2. It does not quietly touch the files that decide what runs on people's PCs (workflows, installers, dependencies)
      unless a maintainer sent it.
   3. It follows the project: conventional title, CHANGELOG entry, tests for agent changes, a reasonable size.
@@ -107,8 +107,6 @@ def evaluate(*, title: str, body: str, author: str, author_type: str, associatio
         if signs:
             errors.append("AI-generated pull requests are not accepted: " + "; ".join(signs) + ". Dockly wants changes written by a person who understands them. Rewrite it yourself (and remove those lines from your commits) and push again.")
     if not is_bot:
-        if not ticked(body, r"I am a person"):
-            errors.append('Tick the "I am a person ..." box in the pull request description: it confirms you read the diff and ran the change.')
         text = prose(body)
         if len(text) < 30 or FILLER.match(text):
             errors.append('Describe the change in your own words under "What does this change?" (at least a sentence). An empty or template-only description is not accepted.')

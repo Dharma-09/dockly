@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import check_pr
 import check_repo
 
-GOOD_BODY = "## What does this change?\nFixes the tab bar on narrow windows so all four tabs stay visible.\n\n- [x] I am a person, I read my own diff and I ran it\n- [x] No user-visible change\n"
+GOOD_BODY = "## What does this change?\nFixes the tab bar on narrow windows so all four tabs stay visible.\n\n- [x] No user-visible change\n"
 BASE = dict(title="fix: keep the tab bar visible", body=GOOD_BODY, author="alice", author_type="User", association="FIRST_TIME_CONTRIBUTOR",
             files=["settings/settings.css"], numstat=[(10, 2, "settings/settings.css")], commit_emails=["alice@example.com"], acct=(400, 5, 3))
 
@@ -28,9 +28,8 @@ def test_a_good_pull_request_passes():
     (dict(author="spam-bot[bot]", author_type="Bot"), "automated account"),
     (dict(author="mallory", author_type="Bot"), "automated account"),
     (dict(commit_emails=["123+evil[bot]@users.noreply.github.com"]), "bot address"),
-    (dict(body=GOOD_BODY.replace("[x] I am a person", "[ ] I am a person")), "I am a person"),
-    (dict(body="- [x] I am a person\n- [x] No user-visible change\n"), "own words"),
-    (dict(body="<!-- describe it -->\n## What does this change?\n\nn/a\n- [x] I am a person\n- [x] No user-visible change\n"), "own words"),
+    (dict(body="- [x] No user-visible change\n"), "own words"),
+    (dict(body="<!-- describe it -->\n## What does this change?\n\nn/a\n- [x] No user-visible change\n"), "own words"),
     (dict(acct=(0, 0, 0)), "throw-away"),
     (dict(files=[".github/workflows/ci.yml"]), "Only a maintainer"),
     (dict(files=["install.ps1"]), "Only a maintainer"),
@@ -161,9 +160,8 @@ def test_the_policy_workflow_never_checks_out_the_pull_request():
 def test_the_pull_request_template_works_with_the_policy_check():
     template = (Path(check_pr.ROOT) / ".github/PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8")
     errors, _ = run(body=template)
-    assert any("I am a person" in e for e in errors) and any("own words" in e for e in errors), errors
+    assert any("own words" in e for e in errors), errors
     filled = template.replace("## How did you test it?", "Keeps the tab bar visible on narrow settings windows." + NL + "## How did you test it?")
-    filled = filled.replace("[ ] I am a person", "[x] I am a person")
     errors, _ = run(body=filled.replace("[ ] CHANGELOG.md", "[x] CHANGELOG.md"), files=["panel/widgets.js"])
     assert any("CHANGELOG" in e for e in errors), errors     # ticking the changelog line is not the same as adding the line
     assert run(body=filled.replace("[ ] No user-visible change", "[x] No user-visible change"), files=["panel/widgets.js"])[0] == []

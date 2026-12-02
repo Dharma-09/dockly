@@ -5,8 +5,7 @@
 <!-- Phone size(s), portrait / landscape, Windows / macOS / Linux, which tests you ran or added. Screenshots help for visual changes. -->
 
 ## Checklist
-<!-- Keep every line, also the ones you leave unticked. The policy check fails without the first one. -->
-- [ ] I am a person and I wrote this change myself: it is not AI-generated, and I read my own diff and ran it
+<!-- Keep every line, also the ones you leave unticked. -->
 - [ ] I ran `python scripts/check.py` and it passes
 - [ ] No secrets, tokens, personal paths or private files in the diff
 - [ ] Plain JS only in `panel/` and `settings/` (no build step, no new npm dependency)

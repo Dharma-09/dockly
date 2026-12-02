@@ -65,7 +65,7 @@ A user-visible change gets one line under **Unreleased** in [CHANGELOG.md](CHANG
 
 | Check | What it protects |
 |---|---|
-| **Pull request policy** | A **person** wrote it (no bot or AI-agent account, no AI signature in the commits or description), it has a real description and the "I am a person" box, a conventional title, a changelog line, tests for agent changes, and only maintainers touch the CI files, installers and dependencies |
+| **Pull request policy** | A **person** wrote it (no bot or AI-agent account, no AI signature in the commits or description), it has a real description, a conventional title, a changelog line, tests for agent changes, and only maintainers touch the CI files, installers and dependencies |
 | **Lint** | `ruff` for Python (unused or undefined names, likely bugs), `eslint` for JavaScript, `node --check` for syntax |
 | **Repository hygiene** | No private files, no secrets or tokens, no invisible or garbled characters, no build tooling, no oversized files |
 | **Tests** on Ubuntu (Python 3.10 and 3.13), Windows and macOS | Pairing, authentication, the admin guard, settings validation, actions, and the pull request checks themselves |
