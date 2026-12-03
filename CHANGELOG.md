@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Arabic README** (`docs/translations/README.ar.md`) and an Arabic entry in every language bar.
 - **Saved templates are checked** like the rest of your settings: your own template versions are refused if a page, card or button in them is not valid, and Settings escapes card positions and sizes when it draws them.
 - **World clocks card** (Time & weather): two or three cities with their local time, a sun / moon for day or night there and the gap to the phone's own time ("+5 h", "-3 h · tomorrow"). Cities are `Name | Time zone`, one per line (the old `Name=Zone` lines still work); a misspelt zone shows "unknown zone" instead of breaking the card. Uses the browser's own time zone data, redraws once a minute and uses the phone's own 12 / 24-hour format until you set the **12-hour clock** option. Replaces the plain world clock from `widgets-more.js`; existing cards keep their cities, and Settings now shows them in the Cities box.
 - **Click sound** (Settings -> Look -> **Click sound**, on by default): a soft button-press sound when you tap a button, made with Web Audio (no sound files). It works on every phone, including iPhones where the buzz no longer does (iOS 26.5+); it plays at the phone's media volume, even when the iPhone's silent switch is on.
