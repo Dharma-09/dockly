@@ -6,4 +6,4 @@ pynput>=1.7   # optional: hotkeys (+ media keys on macOS/Linux). Remove if you d
 winsdk>=1.0.0b10; sys_platform == "win32"   # Now Playing + track controls on Windows
 pycaw>=20240210; sys_platform == "win32"   # master volume slider + mute on Windows
 pystray>=0.19; sys_platform == "win32"   # optional: a tray icon (open / restart / quit) while Dockly runs under dockly start
-pillow>=10; sys_platform == "win32"   # needed by the tray icon
+pillow>=13.0.0; sys_platform == "win32"   # needed by the tray icon
