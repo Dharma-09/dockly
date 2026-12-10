@@ -627,6 +627,10 @@
     try {
       const s = await (await fetch("/api/status")).json(), up = Math.max(0, Date.now() / 1000 - s.started);
       const t = up >= 86400 ? Math.floor(up / 86400) + " d " + Math.floor((up % 86400) / 3600) + " h" : up >= 3600 ? Math.floor(up / 3600) + " h " + Math.round((up % 3600) / 60) + " min" : Math.max(1, Math.round(up / 60)) + " min";
+      const hints = (s.media_support && s.media_support.hints) || [], note = $("#setupNote");
+      note.hidden = !hints.length;
+      note.replaceChildren(...(hints.length ? [Object.assign(document.createElement("b"), { textContent: "To get every feature on this PC:" })] : []),
+        ...hints.map((h) => Object.assign(document.createElement("div"), { textContent: "• " + h })));
       $("#agentInfo").textContent = `Dockly agent running for ${t}` + (s.supervised ? ` · kept alive automatically${s.restarts ? ` · restarted ${s.restarts}x (last: ${s.last_exit || "?"})` : ""}` : " · started without the watchdog (use dockly start to keep it alive)");
     } catch {}
   }
