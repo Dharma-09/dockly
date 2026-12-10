@@ -205,3 +205,43 @@ def test_mac_focus_by_app_does_not_launch_a_closed_app(monkeypatch):
     monkeypatch.setattr(winfocus, "_sh", lambda args, timeout=2.0: sent.append(args) or None)   # pgrep finds nothing
     assert not winfocus.focus("proc:Spotify")
     assert sent == [["pgrep", "-ix", "Spotify"]]                             # `activate` would have started it
+
+
+# ------------------------------------------------------------------ Settings tells you what to install
+def _hints(monkeypatch, system, np=True, vol=True, win=True, env=None):
+    from dockly import main
+    monkeypatch.setattr(main.platform, "system", lambda: system)
+    monkeypatch.setattr(main.nowplaying, "AVAILABLE", np)
+    monkeypatch.setattr(main.volume, "AVAILABLE", vol)
+    monkeypatch.setattr(main.winfocus, "AVAILABLE", win)
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.delenv("XDG_SESSION_TYPE", raising=False)
+    for k, v in (env or {}).items():
+        monkeypatch.setenv(k, v)
+    return main.setup_hints()
+
+
+def test_linux_with_every_tool_needs_no_hint(monkeypatch):
+    assert _hints(monkeypatch, "Linux", env={"XDG_SESSION_TYPE": "x11"}) == []
+
+
+def test_linux_names_each_missing_tool(monkeypatch):
+    hints = " ".join(_hints(monkeypatch, "Linux", np=False, vol=False, win=False))
+    assert "playerctl" in hints and "wpctl" in hints and "wmctrl" in hints
+
+
+def test_linux_wayland_explains_window_focus(monkeypatch):
+    assert any("Wayland" in h for h in _hints(monkeypatch, "Linux", env={"XDG_SESSION_TYPE": "wayland"}))
+
+
+def test_windows_gets_no_linux_hints(monkeypatch):
+    assert _hints(monkeypatch, "Windows", np=False, vol=False, win=False) == []
+
+
+def test_status_carries_the_hints(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from dockly import main
+    _hints(monkeypatch, "Linux", np=False)
+    st = TestClient(main.admin, base_url="http://127.0.0.1:8766", client=("127.0.0.1", 50000)).get("/api/status").json()
+    assert any("playerctl" in h for h in st["media_support"]["hints"]) and "window_focus" in st["media_support"]

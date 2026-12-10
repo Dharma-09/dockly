@@ -17,6 +17,7 @@ import re
 import io
 import json
 import os
+import platform
 import secrets
 import socket
 import subprocess
@@ -34,7 +35,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia
+from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia, winfocus
 from .actions import open_playlist, press_media_key, run_action
 from .config import Config, is_repeatable, validate_user_templates
 from .paths import ASSETS as ROOT, DATA, launch_argv
@@ -1096,13 +1097,33 @@ def restart():
     return {"ok": True}
 
 
+def setup_hints() -> list[str]:
+    """What is missing on this PC for the media, volume and window features, said as what to install (Linux and macOS).
+    Settings -> Connect phone shows these, so a missing tool is never a silent "not available"."""
+    system, hints = platform.system(), []
+    if system == "Linux":
+        if not nowplaying.AVAILABLE:
+            hints.append("What's Playing needs playerctl: sudo apt install playerctl (dnf / pacman: playerctl).")
+        if not volume.AVAILABLE:
+            hints.append("Volume needs wpctl (PipeWire), pactl (PulseAudio) or amixer (ALSA): sudo apt install wireplumber, pulseaudio-utils or alsa-utils.")
+        if not winfocus.AVAILABLE:
+            hints.append("Jumping to an open window needs wmctrl or xdotool: sudo apt install wmctrl.")
+        if os.environ.get("XDG_SESSION_TYPE", "").lower() == "wayland" or os.environ.get("WAYLAND_DISPLAY"):
+            hints.append("This is a Wayland session: jumping to an open window only reaches apps that run through XWayland; "
+                         "other buttons open the app again instead.")
+    elif system == "Darwin" and not nowplaying.AVAILABLE:
+        hints.append("What's Playing needs osascript, which is part of macOS: check that /usr/bin/osascript is there.")
+    return hints
+
+
 @admin.get("/api/status")
 def status():
     return {"started": STARTED["at"], "running_lan": STARTED["lan"], "running_port": STARTED["port"], "phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
             "last_seen": presence["last"], "version": __version__,
             "supervised": bool(os.environ.get("DOCKLY_SUPERVISED")), "restarts": int(os.environ.get("DOCKLY_RESTARTS", "0") or 0),
             "last_exit": os.environ.get("DOCKLY_LAST_EXIT", ""),
-            "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error}}
+            "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error,
+                              "window_focus": winfocus.AVAILABLE, "hints": setup_hints()}}
 
 
 @admin.get("/api/pair")
