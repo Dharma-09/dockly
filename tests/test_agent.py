@@ -445,6 +445,34 @@ def test_measurements_a_page_does_not_need_are_skipped():
     assert isinstance(full["net"]["up_bps"], int) and full["disks"] is not None
 
 
+def test_nvidia_smi_runs_without_a_console_and_backs_off_when_it_fails(monkeypatch):
+    """#53: on Windows every nvidia-smi call flashed a console window, and with the driver but no usable GPU it
+    was retried every 3 s forever."""
+    from dockly import metrics
+    calls = []
+
+    class Done:
+        stdout = ""
+
+    def fake_run(cmd, **kw):
+        calls.append(kw)
+        return Done()
+
+    monkeypatch.setattr(metrics.subprocess, "run", fake_run)
+    m = metrics.Metrics()
+    m._has_nvidia = True
+    clock = [1000.0]
+    monkeypatch.setattr(metrics.time, "time", lambda: clock[0])
+
+    assert m._gpu() is None and len(calls) == 1
+    assert calls[0]["creationflags"] == metrics.NOWIN
+    clock[0] += metrics.GPU_POLL_S + 1
+    assert m._gpu() is None and len(calls) == 1                    # failed: not asked again on the next poll
+    clock[0] += metrics.GPU_RETRY_S
+    m._gpu()
+    assert len(calls) == 2                                         # but it is retried later
+
+
 def test_panel_files_are_compressed_on_the_wire(phone):
     r = phone.get("/panel/panel.css", headers={"Accept-Encoding": "gzip"})
     assert r.status_code == 200 and r.headers.get("content-encoding") == "gzip"
