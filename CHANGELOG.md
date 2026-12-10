@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Safer Wi-Fi mode** (https://github.com/Dharma-09/dockly/issues/20): the panel no longer puts its token in URLs (the WebSocket sends it as a subprotocol, cover art uses the device cookie, and a phone on an old `?token=` link gets the cookie on its first request). The cookie is `Secure` over HTTPS. Settings -> Connect phone marks the Wi-Fi links **Unencrypted** and, when Tailscale is connected, marks it **Recommended** and uses it for the QR code.
 - **Fixed: a console window flashed every few seconds on Windows PCs with an NVIDIA driver** (https://github.com/Dharma-09/dockly/issues/53). `nvidia-smi` now runs without a window, and when it fails (driver installed but no usable GPU) Dockly asks it again only once a minute instead of every 3 seconds.
 - **Arabic README** (`docs/translations/README.ar.md`) and an Arabic entry in every language bar.
 - **Saved templates are checked** like the rest of your settings: your own template versions are refused if a page, card or button in them is not valid, and Settings escapes card positions and sizes when it draws them.

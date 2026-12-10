@@ -92,6 +92,57 @@ def test_a_stale_stored_token_does_not_lock_out_a_valid_cookie(phone, admin):
     assert stranger.get("/api/layout", headers={"x-dockly-token": "an-old-revoked-token"}).status_code == 401
 
 
+def _device_token(phone, admin):
+    pair(phone, admin)
+    return phone.cookies.get(main.COOKIE)
+
+
+def test_a_header_token_also_gets_the_device_cookie(phone, admin):
+    """An old "?token=" link or a Home Screen app signs in with a header once; after that the cookie carries it."""
+    token = _device_token(phone, admin)
+    fresh = TestClient(main.phone, base_url=PHONE_HOST)
+    r = fresh.get("/api/layout", headers={"x-dockly-token": token})
+    assert r.status_code == 200 and "httponly" in r.headers["set-cookie"].lower()
+    assert fresh.cookies.get(main.COOKIE) == token
+    assert "set-cookie" not in fresh.get("/api/layout").headers               # already has it: nothing to set
+    stranger = TestClient(main.phone, base_url=PHONE_HOST)
+    assert "set-cookie" not in stranger.get("/api/layout", headers={"x-dockly-token": "nope"}).headers
+
+
+def test_the_cookie_is_secure_over_https(admin):
+    tls = TestClient(main.phone, base_url="https://127.0.0.1:8765")
+    code = admin.post("/api/pair/new").json()["code"]
+    r = tls.post("/api/pair/claim", json={"code": code})
+    assert r.status_code == 200 and "secure" in r.headers["set-cookie"].lower()
+
+
+def test_the_cookie_is_not_secure_over_plain_http(phone, admin):
+    code = admin.post("/api/pair/new").json()["code"]
+    assert "secure" not in phone.post("/api/pair/claim", json={"code": code}).headers["set-cookie"].lower()
+
+
+def test_websocket_takes_the_token_as_a_subprotocol(phone, admin):
+    token = _device_token(phone, admin)
+    fresh = TestClient(main.phone, base_url=PHONE_HOST)
+    with fresh.websocket_connect("/ws", subprotocols=["dockly", "dockly-token." + token]) as ws:
+        assert ws.accepted_subprotocol == "dockly"
+        ws.receive_json()
+
+
+def test_websocket_refuses_a_bad_subprotocol_token(phone):
+    from starlette.websockets import WebSocketDisconnect
+    with pytest.raises(WebSocketDisconnect):
+        with phone.websocket_connect("/ws", subprotocols=["dockly", "dockly-token.not-a-real-token"]) as ws:
+            ws.receive_json()
+
+
+def test_websocket_still_takes_an_old_query_token(phone, admin):
+    token = _device_token(phone, admin)
+    fresh = TestClient(main.phone, base_url=PHONE_HOST)
+    with fresh.websocket_connect("/ws?token=" + token) as ws:
+        ws.receive_json()
+
+
 def test_only_the_hash_of_a_device_token_is_stored(phone, admin):
     pair(phone, admin)
     token = phone.cookies.get(main.COOKIE)
