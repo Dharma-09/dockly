@@ -67,7 +67,7 @@ Click **Code -> Download ZIP** and unzip it (or `git clone https://github.com/Dh
 | PC | Dashboard, Settings, layouts, buttons (apps, links, hotkeys, lock, sleep), Claude Code cards | Volume | What's Playing + controls | Jump to an open window |
 |---|---|---|---|---|
 | **Windows 10 / 11** | yes | yes | Spotify, YouTube in a browser, VLC... (all players, stacked) | yes (any app or browser tab) |
-| **macOS 12+** | yes | yes | Spotify and Apple Music (allow the one-time Automation prompt) | app activate (`proc:Name`) |
+| **macOS 12+** | yes | yes | Spotify and Apple Music, with Apple Music's cover art (allow the one-time Automation prompt) | apps (`proc:Name`) and window titles (`title:...`, needs Accessibility) |
 | **Linux** (X11 / Wayland) | yes | PipeWire, PulseAudio or ALSA | any MPRIS player through `playerctl` (`sudo apt install playerctl`) | X11 with `wmctrl` or `xdotool` |
 
 | Phone / tablet | Works with |
@@ -75,6 +75,8 @@ Click **Code -> Download ZIP** and unzip it (or `git clone https://github.com/Dh
 | **iPhone / iPad** | iOS / iPadOS 15 or newer (iPhone 6s and later), in Safari or as a Home Screen app |
 | **Android** | Android 7+ with a current Chrome (version 88+), as a web app, or the Dockly Android app (WebView, scans the QR code) |
 | **Anything else** | any recent browser: a Fire tablet, a laptop, an old netbook |
+
+**macOS permissions (one time).** The first time Dockly reads Spotify or Apple Music, macOS asks whether Terminal (or Python) may control it: click **OK** (System Settings -> Privacy & Security -> **Automation**). Jumping to a window by its title, and jumping to the terminal of a Claude Code session, needs **Accessibility**: add Terminal (or the app you start Dockly from) in System Settings -> Privacy & Security -> **Accessibility**. Without it, `proc:Name` buttons still bring the app forward.
 
 An older browser shows a short "too old" note instead of a black page. Windows is the most complete platform; the macOS and Linux parts are covered by automated tests on macOS and Ubuntu, and real-world reports are welcome (open an issue).
 
