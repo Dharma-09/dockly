@@ -6,6 +6,7 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
   let cfg = null, page = 0, selected = null, savedJson = "", serverRev = null, token = "";   // serverRev = layout revision the PC had when we last looked
+  let uploadedWallpapers = [];
 
   const ACCENTS = ["#4f9dff", "#7c5cff", "#ff5d8f", "#ff8a3d", "#ffc83d", "#3ddc97", "#2ee6d6", "#e8edf5"];
   const BACKGROUNDS = ["#0b0f17", "#000000", "#0d1117", "#120d1a", "#0c1512", "#161616", "#10131c", "#1a1020"];
@@ -14,7 +15,20 @@
     command: { icon: "⌨️", ph: 'wt claude · python C:/scripts/x.py' }, browser: { icon: "🧭" }, hotkey: { icon: "⌥", ph: "ctrl+shift+p" },
     media: { icon: "🎵", options: ["playpause", "next", "prev", "volup", "voldown", "mute"] },
     system: { icon: "⚙️", options: ["lock", "sleep"] },
+    gmail: { icon: "✉️", menu: "Gmail accounts", brand: "ic:gmail", label: "Gmail" },
+    teamviewer: { icon: "🖥️", menu: "TeamViewer favorites", brand: "ic:teamviewer", label: "TeamViewer" },
+    whatsapp: { icon: "💬", menu: "WhatsApp favorites", brand: "ic:whatsapp", label: "WhatsApp" },
   };
+  const SHORTCUT_FIELDS = {
+    gmail: { name: "Account name", example: "Work inbox", target: "Email address", type: "email", verb: "Open", empty: "No pinned inboxes yet." },
+    teamviewer: { name: "Shortcut name", example: "Office Mac", target: "TeamViewer ID", inputmode: "numeric", verb: "Connect", empty: "No pinned devices yet." },
+    whatsapp: { name: "Contact name", example: "Alex", target: "Phone number", placeholder: "+1 902 555 0100", type: "tel", verb: "Open chat", empty: "No pinned contacts yet." },
+  };
+  const WALLPAPERS = [
+    { id: "builtin", title: "Atlantic coast", url: "/panel/wallpapers/atlantic.jpg" },
+    { id: "mountains", title: "Violet mountains", url: "/panel/wallpapers/mountains.jpg" },
+    { id: "forest", title: "Glacial lake", url: "/panel/wallpapers/forest.jpg" },
+  ];
 
   // Browser button: its logo + name come from the PC ("default" = this PC's default browser), never from the saved icon
   let BR = { default: null, items: [] };
@@ -33,9 +47,10 @@
   const hueOf = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   let toastTimer = null;
-  function toast(msg, err) {
+  function toast(msg, err, duration = 2200) {
     const t = $("#toast"); t.textContent = msg; t.className = "show" + (err ? " err" : "");
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.className = ""), 2200);
+    clearTimeout(toastTimer);
+    if (duration) toastTimer = setTimeout(() => (t.className = ""), duration);
   }
 
   // ---------- change tracking + live preview ----------
@@ -50,9 +65,26 @@
     const layout = {
       grid: cfg.grid, theme: cfg.theme, ui: cfg.ui, pages: cfg.pages,
       actions: Object.fromEntries(Object.entries(cfg.actions).map(([k, a]) =>
-        [k, { label: shown(a).label, icon: shown(a).icon, repeat: a.kind === "media" && (a.value === "volup" || a.value === "voldown") }])),
+        [k, previewAction({ ...a, ...shown(a) })])),
     };
     f.contentWindow.postMessage({ type: "dockly-preview", layout, page }, location.origin);
+  }
+  function previewAction(a) {
+    const action = { label: a.label, icon: a.icon, multi: ["url", "app", "command"].includes(a.kind),
+      repeat: a.kind === "media" && (a.value === "volup" || a.value === "voldown") };
+    const value = String(a.value).toLowerCase().replace(/\/$/, "");
+    const group = KINDS[a.kind]?.menu ? a.kind
+      : a.kind === "url" && ["https://mail.google.com", "https://mail.google.com/mail"].includes(value) ? "gmail"
+      : a.kind === "app" && ["teamviewer", "com.teamviewer.teamviewer", "teamviewer10:"].includes(value) ? "teamviewer"
+      : null;
+    if (group) {
+      action.shortcut_group = group;
+      action.menu_title = KINDS[group].menu;
+      action.menu = cfg.shortcuts[group].filter((item) => item.label).map(({ id, label }) => ({ id, label }));
+      if (group === "gmail") action.menu.push({ id: "choose-account", label: "Google account chooser" });
+      if (group === "teamviewer") action.menu.unshift({ id: "teamviewer-account", label: "Open TeamViewer" });
+    }
+    return action;
   }
 
   // ---------- undo / redo ----------
@@ -68,7 +100,7 @@
   }
   function undo() { clearTimeout(histTimer); snapshot(); if (hi > 0) restore(hist[--hi]); }
   function redo() { clearTimeout(histTimer); if (hi < hist.length - 1) restore(hist[++hi]); }
-  function renderAll() { applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); }
+  function renderAll() { applyThemeToUi(); renderPages(); renderEditor(); renderProps(); renderActions(); renderShortcuts(); }
   $("#undo").onclick = undo; $("#redo").onclick = redo;
   document.addEventListener("keydown", (e) => {
     if (!(e.ctrlKey || e.metaKey) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
@@ -76,7 +108,11 @@
     if (k === "z" && !e.shiftKey) { e.preventDefault(); undo(); } else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); redo(); }
   });
   window.addEventListener("message", (e) => {
-    if (e.origin === location.origin && e.source === $("#preview").contentWindow && e.data && e.data.type === "dockly-preview-ready") sendPreview();
+    if (e.origin !== location.origin || e.source !== $("#preview").contentWindow) return;
+    if (e.data?.type === "dockly-preview-ready") sendPreview();
+    if (e.data?.type === "dockly-preview-shortcut") launchShortcut(e.data.group, e.data.choice, { call: e.data.call });
+    if (e.data?.type === "dockly-preview-main" && cfg && Object.hasOwn(cfg.actions, e.data.id)
+        && previewAction(cfg.actions[e.data.id]).shortcut_group) testAction(e.data.id);
   });
   window.addEventListener("beforeunload", (e) => {
     if (cfg && JSON.stringify(cfg) !== savedJson) { e.preventDefault(); e.returnValue = ""; }
@@ -99,7 +135,7 @@
     fitPreview(); setTimeout(sendPreview, 250);
   });
   window.addEventListener("resize", fitPreview);
-  if (window.ResizeObserver && $("#screen")) new ResizeObserver(fitPreview).observe($("#screen"));
+  if (window.ResizeObserver && $("#screen")) new ResizeObserver(() => requestAnimationFrame(fitPreview)).observe($("#screen"));
 
   // ---------- tabs ----------
   $$("#tabs button").forEach((b) => b.onclick = () => {
@@ -107,12 +143,14 @@
     $$(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + b.dataset.tab));
     if (b.dataset.tab === "connect") loadPairing();
     if (b.dataset.tab === "actions") renderActions();
+    if (b.dataset.tab === "look") loadWallpapers();
   });
 
   // ---------- appearance ----------
   function applyThemeToUi() {
     // The control panel always keeps Dockly's own colours (blue to violet). The accent you pick here is for the PHONE,
     // so it is only used in the live preview, never to colour this page's buttons.
+    renderWallpaper();
     $("#accent").value = cfg.theme.accent;
     $$("#accentSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.accent.toLowerCase()));
     $$("#bgSwatches .sw").forEach((s) => s.classList.toggle("on", s.dataset.c.toLowerCase() === cfg.theme.background.toLowerCase()));
@@ -172,9 +210,288 @@
     $("#accentSwatches").innerHTML = ACCENTS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $("#bgSwatches").innerHTML = BACKGROUNDS.map((c) => `<button class="sw" data-c="${c}" style="background:${c}" title="${c}"></button>`).join("");
     $$("#accentSwatches .sw").forEach((s) => s.onclick = () => { cfg.theme.accent = s.dataset.c; applyThemeToUi(); changed(); });
-    $$("#bgSwatches .sw").forEach((s) => s.onclick = () => { cfg.theme.background = s.dataset.c; applyThemeToUi(); changed(); });
+    $$("#bgSwatches .sw").forEach((s) => s.onclick = () => { cfg.theme.background = s.dataset.c; cfg.theme.wallpaper = "none"; applyThemeToUi(); changed(); });
   }
   $("#accent").oninput = (e) => { cfg.theme.accent = e.target.value; applyThemeToUi(); changed(); };
+
+  function renderWallpaper() {
+    const images = [...WALLPAPERS, ...uploadedWallpapers.map((id, i) => ({ id, title: `Uploaded photo ${i + 1}`, url: "/api/wallpaper/" + id }))];
+    const { wallpaper, wallpaper_dim, background } = cfg.theme;
+    const selected = images.find((image) => image.id === wallpaper);
+    const imageUrl = selected?.url || (/^[a-f0-9]{64}$/.test(wallpaper) ? "/api/wallpaper/" + wallpaper : "");
+    const root = document.documentElement.style;
+    root.setProperty("--deck-wallpaper", imageUrl ? `url("${imageUrl}")` : "none");
+    root.setProperty("--deck-background", background);
+    root.setProperty("--deck-shade", wallpaper_dim / 100);
+    $("#wallpaperDim").value = wallpaper_dim;
+    $("#wallpaperDim").disabled = !imageUrl;
+    $("#wallpaperDimValue").textContent = wallpaper_dim + "%";
+    $("#clearWallpaper").setAttribute("aria-pressed", wallpaper === "none");
+    $("#wallpaperGallery").innerHTML = images.map(({ id, url, title }) =>
+      `<button class="wallpaper-choice" data-wallpaper="${id}" aria-pressed="${id === wallpaper}"><img src="${url}" alt="" loading="lazy" /><span>${esc(title)}</span></button>`).join("");
+  }
+
+  async function loadWallpapers() {
+    try {
+      const response = await fetch("/api/wallpapers");
+      if (!response.ok) return;
+      uploadedWallpapers = (await response.json()).images.filter((id) => /^[a-f0-9]{64}$/.test(id));
+      renderWallpaper();
+    } catch {}
+  }
+  function selectWallpaper(id) { cfg.theme.wallpaper = id; renderWallpaper(); changed(); }
+  $("#wallpaperGallery").onclick = (e) => {
+    const button = e.target.closest("[data-wallpaper]");
+    if (button) {
+      selectWallpaper(button.dataset.wallpaper);
+      $("#wallpaperGallery button[aria-pressed=true]")?.focus({ preventScroll: true });
+    }
+  };
+  $("#clearWallpaper").onclick = () => selectWallpaper("none");
+  $("#wallpaperDim").oninput = (e) => {
+    cfg.theme.wallpaper_dim = +e.target.value;
+    $("#wallpaperDimValue").textContent = e.target.value + "%";
+    document.documentElement.style.setProperty("--deck-shade", cfg.theme.wallpaper_dim / 100);
+    changed();
+  };
+  $("#uploadWallpaper").onclick = () => $("#wallpaperFile").click();
+  $("#wallpaperFile").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    const button = $("#uploadWallpaper");
+    const url = URL.createObjectURL(file);
+    button.disabled = true;
+    button.textContent = "Uploading…";
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1800 / Math.max(image.naturalWidth, image.naturalHeight));
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      context.fillStyle = cfg.theme.background;
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      let data = canvas.toDataURL("image/jpeg", .86).split(",")[1];
+      if (data.length > 2_000_000) data = canvas.toDataURL("image/jpeg", .70).split(",")[1];
+      const response = await fetch("/api/wallpaper", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: data }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.detail || "Upload failed");
+      uploadedWallpapers = [result.id, ...uploadedWallpapers.filter((id) => id !== result.id)];
+      selectWallpaper(result.id);
+      toast("Photo ready. Save to update the phone.");
+    } catch (error) {
+      toast(error.name === "EncodingError" ? "Choose a JPEG, PNG or WebP image" : "Could not upload the photo: " + error.message, true);
+    } finally {
+      URL.revokeObjectURL(url);
+      button.disabled = false;
+      button.textContent = "Upload photo";
+    }
+  };
+
+  const shortcutRequests = new Set();
+
+  async function launchShortcut(group, id, { button, call } = {}) {
+    if (!cfg || !Object.hasOwn(SHORTCUT_FIELDS, group) || typeof id !== "string") return;
+    const teamviewer = group === "teamviewer";
+    const defaultChoice = (teamviewer && id === "teamviewer-account") || (group === "gmail" && id === "choose-account");
+    const item = cfg.shortcuts[group].find((entry) => entry.id === id);
+    if (!defaultChoice) {
+      const saved = JSON.parse(savedJson).shortcuts[group].find((entry) => entry.id === id);
+      if (!saved || !item || saved.label !== item.label || saved.target !== item.target) {
+        toast("Save this shortcut before opening it.", true);
+        return;
+      }
+    }
+    const key = `${group}/${id}`;
+    if (shortcutRequests.has(key)) return;
+    shortcutRequests.add(key);
+    if (button) button.disabled = true;
+    const label = item?.label || (teamviewer ? "TeamViewer" : "Google account chooser");
+    toast(teamviewer && item ? `Connecting to ${label}…` : `Opening ${label}…`, false, 0);
+    try {
+      const response = await fetch(`/api/shortcuts/${group}/${encodeURIComponent(id)}/open`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
+      });
+      if (!response.ok) throw new Error((await response.json()).detail || `Could not open ${label}.`);
+      if (group === "whatsapp" && (call === "voice" || call === "video")) {
+        toast(`Choose ${call} call in WhatsApp on your Mac`, false, 4800);
+      } else {
+        toast(teamviewer && item ? `Connection requested for ${label}`
+          : group === "whatsapp" ? `Opened chat with ${label}` : `Opened ${label}`);
+      }
+    } catch (error) {
+      toast(error instanceof TypeError ? "Could not reach Dockly." : error.message, true);
+    } finally {
+      shortcutRequests.delete(key);
+      if (button) button.disabled = false;
+    }
+  }
+
+  function renderShortcuts() {
+    for (const [group, fields] of Object.entries(SHORTCUT_FIELDS)) {
+      const el = $("#shortcuts-" + group);
+      const entries = cfg.shortcuts[group];
+      const { name, example, target, placeholder = target, type = "text", inputmode = type, verb, empty } = fields;
+      el.innerHTML = entries.map((item) => `<div class="shortcut-row" data-shortcut="${esc(item.id)}">
+        <label class="shortcut-field shortcut-name"><span>${name}</span>
+          <input data-field="label" placeholder="${example}" value="${esc(item.label)}" maxlength="40" />
+        </label>
+        <label class="shortcut-field"><span>${target}</span>
+          <input data-field="target" placeholder="${placeholder}" value="${esc(item.target)}" type="${type}" inputmode="${inputmode}" maxlength="254" />
+        </label>
+        <button class="shortcut-launch" type="button" data-open-shortcut aria-label="${verb} ${esc(item.label || "shortcut")}">${verb}</button>
+        <button class="ghost" type="button" data-remove-shortcut aria-label="Remove ${esc(item.label || "shortcut")}">×</button>
+      </div>`).join("") || `<p class="shortcut-empty muted">${empty}</p>`;
+      el.oninput = (e) => {
+        const field = e.target.dataset.field;
+        if (!field) return;
+        const row = e.target.closest("[data-shortcut]");
+        const item = entries.find(({ id }) => id === row.dataset.shortcut);
+        item[field] = e.target.value;
+        if (field === "label") {
+          row.querySelector("[data-open-shortcut]").setAttribute("aria-label", `${verb} ${item.label || "shortcut"}`);
+          row.querySelector("[data-remove-shortcut]").setAttribute("aria-label", `Remove ${item.label || "shortcut"}`);
+        }
+        changed();
+      };
+      el.onclick = (e) => {
+        const open = e.target.closest("[data-open-shortcut]");
+        if (open) return launchShortcut(group, open.closest("[data-shortcut]").dataset.shortcut, { button: open });
+        const remove = e.target.closest("[data-remove-shortcut]");
+        if (!remove) return;
+        const id = remove.closest("[data-shortcut]").dataset.shortcut;
+        cfg.shortcuts[group] = entries.filter((item) => item.id !== id);
+        renderShortcuts();
+        changed();
+      };
+      $("[data-add-shortcut=" + group + "]").disabled = entries.length >= 12;
+    }
+  }
+  $$("[data-add-shortcut]").forEach((button) => button.onclick = () => {
+    const group = button.dataset.addShortcut;
+    cfg.shortcuts[group].push({ id: uid("s"), label: "", target: "" });
+    renderShortcuts();
+    const field = group === "teamviewer" ? "target" : "label";
+    $(`#shortcuts-${group} .shortcut-row:last-child [data-field="${field}"]`).focus();
+    changed();
+  });
+
+  $("#teamviewerOpen").onclick = async (event) => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/teamviewer/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      if (!response.ok) throw new Error((await response.json()).detail || "Could not open TeamViewer.");
+      toast("Opened TeamViewer");
+    } catch (error) {
+      toast(error instanceof TypeError ? "Could not reach Dockly." : error.message, true);
+    } finally { button.disabled = false; }
+  };
+
+  const teamviewerPicker = $("#teamviewerPicker");
+  const teamviewerLookup = $("#teamviewerLookup");
+  const teamviewerToken = $("#teamviewerToken");
+  const teamviewerStatus = $("#teamviewerPickerStatus");
+  const teamviewerSearch = $("#teamviewerSearch");
+  const teamviewerList = $("#teamviewerDevices");
+  let teamviewerRequest = null, teamviewerDevices = [];
+
+  function renderTeamviewerDevices() {
+    const query = teamviewerSearch.value.trim().toLocaleLowerCase();
+    const entries = cfg.shortcuts.teamviewer;
+    const existing = new Set(entries.map((entry) => entry.target.replace(/[\s-]/g, "")));
+    teamviewerList.replaceChildren();
+    for (const device of teamviewerDevices) {
+      if (!device.label.toLocaleLowerCase().includes(query)) continue;
+      const row = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = device.label;
+      const pin = document.createElement("button");
+      pin.type = "button";
+      pin.textContent = existing.has(device.target) ? "Added" : "Add";
+      pin.disabled = existing.has(device.target) || entries.length >= 12;
+      pin.setAttribute("aria-label", (existing.has(device.target) ? "Added " : "Add ") + device.label);
+      pin.onclick = () => {
+        cfg.shortcuts.teamviewer.push({ id: uid("s"), label: device.label, target: device.target });
+        renderShortcuts();
+        renderTeamviewerDevices();
+        const next = teamviewerList.querySelector("button:not(:disabled)") || $("#teamviewerPickerDone");
+        next.focus({ preventScroll: true });
+        teamviewerStatus.textContent = `Added ${device.label}. Save to update your phone.`;
+        changed();
+      };
+      row.append(name, pin);
+      teamviewerList.append(row);
+    }
+    if (!teamviewerList.children.length) {
+      const empty = document.createElement("li");
+      empty.textContent = query ? "No devices match your search." : "No devices are visible to this token.";
+      teamviewerList.append(empty);
+    }
+  }
+
+  $("#teamviewerImport").onclick = () => {
+    teamviewerLookup.hidden = false;
+    teamviewerStatus.textContent = "";
+    $("#teamviewerResults").hidden = true;
+    teamviewerPicker.showModal();
+    teamviewerToken.focus();
+  };
+  $("#teamviewerPickerClose").onclick = $("#teamviewerPickerDone").onclick = () => teamviewerPicker.close();
+  teamviewerPicker.addEventListener("close", () => {
+    teamviewerRequest?.abort();
+    teamviewerRequest = null;
+    teamviewerLookup.querySelector("button").disabled = false;
+    teamviewerToken.value = "";
+    teamviewerSearch.value = "";
+    teamviewerDevices = [];
+    teamviewerList.replaceChildren();
+  });
+  teamviewerSearch.addEventListener("input", renderTeamviewerDevices);
+  teamviewerLookup.onsubmit = async (event) => {
+    event.preventDefault();
+    if (teamviewerRequest) return;
+    const token = teamviewerToken.value.trim();
+    if (!token) return;
+    const request = teamviewerRequest = new AbortController();
+    const submit = event.submitter || teamviewerLookup.querySelector("button");
+    submit.disabled = true;
+    teamviewerToken.value = "";
+    teamviewerStatus.textContent = "Loading your TeamViewer devices…";
+    try {
+      const response = await fetch("/api/teamviewer/devices", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }), signal: request.signal, cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || "Could not load TeamViewer devices.");
+      if (request.signal.aborted) return;
+      teamviewerDevices = result.devices;
+      renderTeamviewerDevices();
+      teamviewerLookup.hidden = true;
+      $("#teamviewerResults").hidden = false;
+      teamviewerStatus.textContent = result.incomplete ? "Some devices could not be loaded."
+        : cfg.shortcuts.teamviewer.length >= 12 ? "All 12 favorite slots are in use." : "";
+      teamviewerSearch.focus();
+    } catch (error) {
+      if (!request.signal.aborted) {
+        teamviewerStatus.textContent = error instanceof TypeError ? "Could not reach Dockly. Try again." : error.message;
+        teamviewerToken.focus();
+      }
+    } finally {
+      if (teamviewerRequest === request) {
+        teamviewerRequest = null;
+        submit.disabled = false;
+      }
+    }
+  };
 
   // ---------- palette ----------
   const PAL_GROUPS = [
@@ -504,6 +821,7 @@
       const have = BR.items.filter((b) => b.installed || b.key === a.value);
       return `<select data-f="value" title="Which browser this button opens"><option value="default" ${a.value === "default" ? "selected" : ""}>Default browser${BR.default ? " (" + esc(browserName(BR.default)) + ")" : ""}</option>${have.map((b) => `<option value="${esc(b.key)}" ${a.value === b.key ? "selected" : ""}>${esc(b.label)}</option>`).join("")}</select>`;
     }
+    if (k.menu) return `<button class="shortcut-link" data-shortcut-link>Manage ${esc(k.menu.toLowerCase())}</button>`;
     if (k.options) return `<select data-f="value">${k.options.map((o) => `<option ${a.value === o ? "selected" : ""}>${o}</option>`).join("")}</select>`;
     return `<input data-f="value" value="${esc(a.value || "")}" placeholder="${esc(k.ph || "")}" />`;
   }
@@ -532,6 +850,7 @@
           <select data-f="kind" title="What the button does">${Object.keys(KINDS).map((k) => `<option value="${k}" ${a.kind === k ? "selected" : ""}>${KINDS[k].icon} ${k}</option>`).join("")}</select>
           ${valueControl(a)}
         </div>
+        ${["app", "url", "command"].includes(a.kind) ? `<label>Focus match <input data-f="match" value="${esc(a.match || "")}" placeholder="title:Project or proc:Finder" maxlength="100" /></label>` : ""}
         <div class="a-id" title="id: ${esc(id)}">${where.length ? "On: " + where.map(esc).join(", ") : "Not on any page yet"}</div>
       </div>`;
     }).join("") || `<p class="muted" style="padding:14px 2px">${all.length ? "No button matches your search." : "No buttons yet. Press <b>New button</b> or pick a template in the Layout tab."}</p>`;
@@ -539,10 +858,16 @@
       const id = row.dataset.id;
       row.querySelectorAll("[data-f]").forEach((inp) => inp.oninput = inp.onchange = () => {
         const f = inp.dataset.f; cfg.actions[id][f] = inp.value;
-        if (f === "kind") { const k = KINDS[inp.value]; cfg.actions[id].value = inp.value === "browser" ? "default" : k.options ? k.options[0] : ""; renderActions(); }
+        if (f === "kind") {
+          const k = KINDS[inp.value], action = cfg.actions[id];
+          action.value = inp.value === "browser" ? "default" : k.options ? k.options[0] : "";
+          if (k.brand) { action.icon = k.brand; action.label = k.label; }
+          renderActions();
+        }
         renderEditor(); changed();
       });
-      row.querySelector("[data-icon]").onclick = () => (cfg.actions[id].kind === "browser" ? toast("A Browser button wears its browser's own logo") : openIconPicker(id));
+      row.querySelector("[data-icon]").onclick = () => (cfg.actions[id].kind === "browser" ? toast("A Browser button wears its browser’s own logo") : openIconPicker(id));
+      row.querySelector("[data-shortcut-link]")?.addEventListener("click", () => $('#tabs [data-tab="shortcuts"]').click());
       row.querySelector("[data-test]").onclick = () => testAction(id);
       row.querySelector("[data-del]").onclick = () => {
         const used = cfg.pages.some((p) => p.widgets.some((w) => w.type === "button" && w.opts.action === id));
@@ -671,10 +996,38 @@
     tsInfo = p.tailscale;
     $("#lan").checked = cfg.lan_enabled;
     updateLanNote();
-    await loadDevices(); newCode();
+    await Promise.all([loadDevices(), loadApprovalPairing()]); newCode();
     return p;
   }
-  setInterval(() => { if ($("#tab-connect").classList.contains("on")) loadDevices(); }, 4000);
+  async function loadApprovalPairing() {
+    try {
+      const response = await fetch("/api/codex/approvals", { cache: "no-store" });
+      if (!response.ok) throw Error();
+      const state = await response.json();
+      $("#approvalConnectControls").hidden = !state.enabled;
+      $("#approvalConnectStatus").textContent = state.enabled
+        ? `${state.devices} ${state.devices === 1 ? "phone" : "phones"} paired for approvals · ${state.transport === "http" ? "local network" : "HTTPS"}.`
+        : "Start Dockly with an approval listener to pair this phone.";
+      $("#forgetApprovers").disabled = !state.devices;
+    } catch {
+      $("#approvalConnectControls").hidden = true;
+      $("#approvalConnectStatus").textContent = "Could not check secure pairing.";
+    }
+  }
+  $("#forgetApprovers").onclick = async () => {
+    if (!confirm("Forget phones paired for Codex approvals? Pending requests will return to Codex.")) return;
+    try {
+      const response = await fetch("/api/codex/approvals/forget", { method: "POST" });
+      if (!response.ok) throw Error();
+      await loadApprovalPairing();
+    } catch { toast("Could not forget approval phones.", true); }
+  };
+  setInterval(() => {
+    if ($("#tab-connect").classList.contains("on")) {
+      loadDevices();
+      loadApprovalPairing();
+    }
+  }, 4000);
   $("#newCode").onclick = newCode;
   $$("#qrVia button").forEach((b) => b.onclick = () => { qrVia = b.dataset.via; qrViaChosen = true; $$("#qrVia button").forEach((x) => x.classList.toggle("on", x === b)); showQr(); });
   // What this running agent actually listens on (a Wi-Fi switch only takes effect after a restart).
@@ -704,8 +1057,8 @@
   }
   $("#lan").onchange = (e) => { cfg.lan_enabled = e.target.checked; changed(); updateLanNote(); };
   $("#rotate").onclick = async () => {
-    if (!confirm("Sign out ALL phones? Each one will have to pair again with a new code.")) return;
-    await fetch("/api/token/rotate", { method: "POST" }); lastDeviceCount = -1; await loadPairing(); loadPreview(); toast("All phones signed out");
+    if (!confirm("Sign out dashboard phones? Each one will have to pair again with a new code.")) return;
+    await fetch("/api/token/rotate", { method: "POST" }); lastDeviceCount = -1; await loadPairing(); loadPreview(); toast("Dashboard phones signed out");
   };
   $$("[data-copy]").forEach((b) => b.onclick = async () => {
     const inp = $("#" + b.dataset.copy);
@@ -765,7 +1118,8 @@
   // Fetch the saved settings. Older config files don't have the newer appearance keys yet.
   async function fetchCfg() {
     const c = await (await fetch("/api/settings")).json();
-    c.theme = { card: "glass", radius: 22, density: "cozy", ...c.theme };
+    c.theme = { card: "glass", radius: 22, density: "cozy", wallpaper: "builtin", wallpaper_dim: 22, ...c.theme };
+    c.shortcuts = { gmail: [], teamviewer: [], whatsapp: [], ...(c.shortcuts || {}) };
     c.ui = { dim_after_min: 0, island: true, labels: true, haptics: true, sound: true, ...(c.ui || {}) };
     return c;
   }
@@ -790,8 +1144,24 @@
     cfg = await fetchCfg();
     savedJson = JSON.stringify(cfg); serverRev = cfg._rev;
     await Promise.all([loadUserTemplates(), loadBrowsers()]);
+    const { host_os: host, builtin_actions: builtins = {} } = cfg;
+    if (host === "Darwin") {
+      KINDS.app.ph = "Music · Terminal · com.apple.finder";
+      KINDS.command.ph = "python3 /path/to/example.py";
+      KINDS.hotkey.ph = "cmd+shift+p";
+      const system = PRESETS.findIndex((preset) => preset.key === "system");
+      PRESETS[system] = window.DOCKLY_SYSTEM_PRESET(true);
+      for (const preset of PRESETS) {
+        for (const [key, changes] of Object.entries(builtins)) {
+          if (preset.actions[key]) preset.actions[key] = { ...preset.actions[key], ...changes };
+        }
+      }
+    } else {
+      const controls = PRESETS.findIndex((preset) => preset.key === "controls");
+      if (controls >= 0) PRESETS.splice(controls, 1);
+    }
     renderSwatches(); applyThemeToUi(); renderPalette();
-    renderPages(); renderEditor(); renderProps(); renderActions();
+    renderPages(); renderEditor(); renderProps(); renderActions(); renderShortcuts();
     snapshot(); pollStatus();
     // deep links (also used to take the documentation screenshots): ?tab=actions  ?templates=1  ?demo=1
     const qp = new URLSearchParams(location.search);

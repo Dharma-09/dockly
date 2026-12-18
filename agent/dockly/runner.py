@@ -24,7 +24,7 @@ _app = None
 
 
 async def serve():
-    admin, cfg, phone, start_background = _app
+    admin, approvals, cfg, phone, start_background = _app
     asyncio.get_running_loop().set_exception_handler(_quiet_disconnects)
     start_background()   # optional extensions start their background pollers here, not only after the first phone connects
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
@@ -35,7 +35,27 @@ async def serve():
         # settings editor: never leaves this computer
         uvicorn.Server(uvicorn.Config(admin, host="127.0.0.1", port=admin_port, log_level="warning")),
     ]
-    await asyncio.gather(*(s.serve() for s in servers))
+    listener = None
+    if approvals:
+        cert, key = os.environ.get("DOCKLY_APPROVALS_CERT"), os.environ.get("DOCKLY_APPROVALS_KEY")
+        if approvals.port in (port, admin_port):
+            raise RuntimeError("Codex approvals need a separate port")
+        options = {}
+        if approvals.secure:
+            if not cert or not key:
+                raise RuntimeError("HTTPS approvals need a TLS certificate and private key")
+            options = {"ssl_certfile": os.path.expanduser(cert), "ssl_keyfile": os.path.expanduser(key)}
+        review = uvicorn.Config(approvals.app, host=approvals.bind, port=approvals.port, log_level="warning",
+                                proxy_headers=False, **options)
+        review.load()
+        listener = await approvals.start()
+        servers.append(uvicorn.Server(review))
+        print(f"  Codex approvals : {approvals.origin}/", flush=True)
+    try:
+        await asyncio.gather(*(server.serve() for server in servers))
+    finally:
+        if listener:
+            await approvals.stop(listener)
 
 
 def _health_ok(admin_port: int, timeout: float = 2.0) -> bool:
@@ -124,9 +144,9 @@ def main(argv: list[str] | None = None) -> None:
         _log_file = open(DATA / "dockly.log", "a", encoding="utf-8", buffering=1)
         sys.stdout = sys.stdout or _log_file
         sys.stderr = sys.stderr or _log_file
-    from .main import admin, cfg, phone, start_background   # imported here so --help and `dockly stop` stay instant
+    from .main import admin, approvals, cfg, phone, start_background   # imported here so --help and `dockly stop` stay instant
     global _app
-    _app = (admin, cfg, phone, start_background)
+    _app = (admin, approvals, cfg, phone, start_background)
     port, admin_port = cfg.data["port"], cfg.data["admin_port"]
 
     def _port_busy(p):

@@ -15,7 +15,8 @@
     <nav id="tabs">
       <button data-tab="layout" class="on">🧩 Layout</button>
       <button data-tab="actions">🎛️ Control Deck</button>
-      <button data-tab="look">🎨 Look</button>
+      <button data-tab="shortcuts">Shortcuts</button>
+      <button data-tab="look">Appearance</button>
       <button data-tab="connect">📱 Connect phone</button>
     </nav>
     <div class="head-right">
@@ -68,10 +69,67 @@
         <h4>Live preview
           <span class="seg sm" id="orientSeg"><button data-v="land" class="on" title="Landscape">▭</button><button data-v="port" title="Portrait">▯</button></span></h4>
         <div class="phone"><div class="screen" id="screen"><iframe id="preview" title="phone preview"></iframe></div></div>
+        <p class="hint">Right-click an app with a menu to open a saved shortcut.</p>
         <h4>Selected card</h4>
         <div id="props" class="props"></div>
       </aside>
     </div>
+  </section>
+
+    </div>
+  </section>
+
+  <section id="tab-shortcuts" class="tab">
+    <div class="page-head"><div><h2>Shortcuts</h2><p class="muted">Save your shortcuts to open them here or from the hold menu on your phone.</p></div></div>
+    <div class="shortcut-grid">
+      <section class="box">
+        <div class="shortcut-heading"><h3>Gmail accounts</h3><button data-add-shortcut="gmail">Add account</button></div>
+        <div id="shortcuts-gmail"></div>
+        <p class="muted small">Use the name you want on your phone and the email address signed in on your Mac.</p>
+      </section>
+      <section class="box">
+        <div class="shortcut-heading"><h3>TeamViewer favorites</h3></div>
+        <p class="muted small">In TeamViewer, select a computer in <strong>Devices</strong> and copy its ID to add it here.</p>
+        <div class="teamviewer-actions">
+          <button id="teamviewerOpen" class="primary" type="button">Open TeamViewer
+            <svg aria-hidden="true" viewBox="0 0 24 24"><use href="/panel/vendor/lucide/sprite.svg#arrow-up-right"></use></svg>
+          </button>
+          <button type="button" data-add-shortcut="teamviewer">Add copied device</button>
+        </div>
+        <div id="shortcuts-teamviewer"></div>
+        <details class="teamviewer-import-options">
+          <summary>Import multiple favorites</summary>
+          <p class="muted small">Available for TeamViewer accounts with API access.</p>
+          <button id="teamviewerImport" type="button">Import favorites</button>
+        </details>
+      </section>
+      <section class="box">
+        <div class="shortcut-heading"><h3>WhatsApp favorites</h3><button type="button" data-add-shortcut="whatsapp">Add contact</button></div>
+        <p class="muted small">Enter a number with its country code. Open the chat on your Mac, then choose voice or video in WhatsApp.</p>
+        <div id="shortcuts-whatsapp"></div>
+      </section>
+    </div>
+    <dialog id="teamviewerPicker" class="teamviewer-picker" aria-labelledby="teamviewerPickerTitle">
+      <div class="shortcut-heading"><h3 id="teamviewerPickerTitle">Import TeamViewer favorites</h3>
+        <button type="button" class="ghost" id="teamviewerPickerClose" aria-label="Close import">×</button>
+      </div>
+      <form id="teamviewerLookup">
+        <p class="muted small">Load devices using a personal TeamViewer script token with device-list read access. Dockly uses it for this lookup and clears it afterward.</p>
+        <p class="small"><a href="https://www.teamviewer.com/en-us/global/support/knowledge-base/teamviewer-remote/for-developers/use-the-teamviewer-api/" target="_blank" rel="noopener noreferrer">Create a token on a supported TeamViewer plan</a></p>
+        <label for="teamviewerToken">Script token</label>
+        <div class="teamviewer-lookup-row">
+          <input type="password" id="teamviewerToken" required maxlength="512" autocomplete="off" spellcheck="false" />
+          <button class="primary" type="submit">Load devices</button>
+        </div>
+      </form>
+      <p id="teamviewerPickerStatus" class="muted small" role="status"></p>
+      <div id="teamviewerResults" hidden>
+        <label for="teamviewerSearch">Search devices</label>
+        <input id="teamviewerSearch" type="search" autocomplete="off" placeholder="Device name" />
+        <ul id="teamviewerDevices" class="teamviewer-device-list" aria-label="TeamViewer devices"></ul>
+        <div class="teamviewer-picker-footer"><button class="primary" id="teamviewerPickerDone" type="button">Done</button></div>
+      </div>
+    </dialog>
   </section>
 
   <!-- ================= ACTIONS TAB ================= -->
@@ -89,6 +147,22 @@
   <!-- ================= LOOK TAB ================= -->
   <section id="tab-look" class="tab">
     <div class="wrapw narrow">
+      <div class="box wallpaper-box">
+        <div class="wallpaper-preview" id="wallpaperPreview" aria-hidden="true"></div>
+        <div class="wallpaper-options">
+          <h3>Wallpaper</h3>
+          <div class="wallpaper-actions">
+            <button id="uploadWallpaper" class="primary">Upload photo</button>
+            <input type="file" id="wallpaperFile" accept="image/jpeg,image/png,image/webp" hidden />
+            <button id="clearWallpaper">Solid colour</button>
+          </div>
+          <div class="wallpaper-gallery" id="wallpaperGallery" aria-label="Choose wallpaper"></div>
+          <div class="field"><label class="flabel" for="wallpaperDim">Photo shading <b id="wallpaperDimValue"></b></label>
+            <input type="range" id="wallpaperDim" min="0" max="80" />
+          </div>
+        </div>
+      </div>
+
       <div class="page-head"><div><div class="eyebrow">Appearance</div><h2>Look &amp; feel</h2><p class="muted">Colours and behaviour for the whole phone panel. Changes show in the live preview on the Layout tab.</p></div></div>
       <div class="look-grid">
         <div class="box">
@@ -204,6 +278,14 @@
         <button id="rotate" class="danger">Sign out ALL phones</button>
         <div id="setupNote" class="note" hidden></div>
         <p class="muted small" id="agentInfo" style="margin-top:10px"></p>
+        <div class="ts-box">
+          <div class="ts-head"><b>Codex approvals</b></div>
+          <p id="approvalConnectStatus" class="muted small" role="status">Checking secure pairing…</p>
+          <div id="approvalConnectControls" hidden>
+            <p class="small">Run <code>python3 scripts/codex_permission_hook.py --pair</code> in the Dockly folder on your Mac. Open the link it prints on your phone.</p>
+            <button id="forgetApprovers" class="danger">Forget approval phones</button>
+          </div>
+        </div>
       </div>
       <div class="box">
         <div class="box-title"><h3>Recent activity</h3></div>
@@ -252,12 +334,13 @@
   </div>
 
 <footer class="foot"><span>Dockly runs on this PC. Nothing here leaves your network.</span><span><a href="https://dharma-09.github.io/dockly/" target="_blank" rel="noopener">Guide</a> · <a href="https://github.com/Dharma-09/dockly" target="_blank" rel="noopener">GitHub</a></span></footer>
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-atomic="true"></div>
   <script src="../panel/icons.js"></script>
   <script src="../panel/icons.local.js"></script>
   <script src="../panel/widgets.js"></script>
   <script src="../panel/widgets-more.js"></script>
   <script src="../panel/claude.js"></script>
+  <script src="../panel/controls.js"></script>
   <script src="../panel/widgets.local.js"></script>
   <script src="presets.js"></script>
   <script src="presets.local.js"></script>

@@ -441,3 +441,144 @@ button, select, input, textarea { border-radius: 10px; }
   button, select, textarea, input:not([type="checkbox"]) { min-height: 40px; }
   label:has(> input[type="checkbox"]) { min-height: 40px; }
 }
+/* Clear glass settings shell and configurable wallpaper gallery */
+:root {
+  color-scheme: dark;
+  --bg: #101827; --panel: rgba(17,27,43,.56); --panel2: rgba(235,244,255,.08);
+  --line: rgba(235,244,255,.18); --text: #f6f8fc; --muted: #bdc9dc; --r: 22px;
+}
+body {
+  background: linear-gradient(145deg, rgba(10,17,31,.62), rgba(13,21,37,.91)), var(--deck-wallpaper, none) center / cover;
+  background-color: var(--bg); background-attachment: fixed;
+}
+header {
+  gap: 20px; min-height: 68px; padding: 10px clamp(14px, 3vw, 38px);
+  background: rgba(19,29,45,.72); border-bottom-color: rgba(255,255,255,.16);
+  -webkit-backdrop-filter: blur(23px) saturate(125%); backdrop-filter: blur(23px) saturate(125%);
+}
+nav { border-radius: 16px; background: rgba(5,11,24,.25); }
+nav button { white-space: nowrap; border-radius: 12px; }
+nav button.on { background: linear-gradient(150deg, rgba(255,255,255,.24), rgba(255,255,255,.07)); border-color: var(--line); box-shadow: inset 0 1px 0 rgba(255,255,255,.19); }
+button, select, input, textarea { border-radius: 11px; }
+button:focus-visible, select:focus-visible { outline: 2px solid #e2f0ff; outline-offset: 2px; }
+.primary {
+  border: 1px solid rgba(236,246,255,.65); border-radius: 13px;
+  color: #101e35; background: linear-gradient(160deg, #fff, #b8d5ff);
+  box-shadow: inset 0 1px 1px #fff, 0 6px 18px rgba(0,0,0,.16);
+}
+.tab { padding: 26px clamp(14px, 3vw, 38px) 42px; max-width: 1700px; margin: auto; }
+.page-head { align-items: center; margin-bottom: 22px; }
+.page-head h2 { font-size: clamp(24px, 3vw, 34px); letter-spacing: -.045em; }
+.side, .canvas-wrap, .box, .modal-card, .onboard {
+  border-radius: var(--r);
+  background: linear-gradient(150deg, rgba(222,238,255,.10), rgba(222,238,255,.025)), var(--panel);
+  border: 1px solid var(--line); border-top-color: rgba(255,255,255,.36);
+  -webkit-backdrop-filter: blur(12px) saturate(119%); backdrop-filter: blur(12px) saturate(119%);
+  box-shadow: 0 14px 34px rgba(5,12,24,.18), inset 0 1px 0 rgba(255,255,255,.12);
+}
+.modal-card { background-color: #1a2437; }
+.tpl-btn { justify-content: space-between; }
+.tpl-btn span { font-size: 17px; }
+.onboard .ob-text, .shortcut-heading, .wallpaper-actions { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.onboard h3 { margin: 0; }
+.shortcut-grid, .appearance-grid { display: grid; gap: 18px; align-items: start; }
+.shortcut-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.appearance-grid { grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr); max-width: 1220px; }
+.wallpaper-box { overflow: hidden; padding: 0; }
+.wallpaper-preview {
+  aspect-ratio: 2.35; background: linear-gradient(rgba(5,11,24,var(--deck-shade,.22)),rgba(5,11,24,var(--deck-shade,.22))),
+    var(--deck-wallpaper, none) center / cover;
+  background-color: var(--deck-background, #0b0f17);
+  border-bottom: 1px solid var(--line);
+}
+.wallpaper-options { padding: 19px 20px; }
+.wallpaper-actions { justify-content: flex-start; margin: 12px 0; }
+.wallpaper-actions [aria-pressed="true"] { border-color: #fff; }
+.wallpaper-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 9px; }
+.wallpaper-gallery + .field { margin-top: 14px; }
+.wallpaper-choice { padding: 0; overflow: hidden; text-align: left; font-size: 11px; }
+.wallpaper-choice img { width: 100%; display: block; aspect-ratio: 1.8; object-fit: cover; }
+.wallpaper-choice span { display: block; padding: 6px 8px; }
+.wallpaper-choice[aria-pressed="true"] { border-color: #d9eaff; box-shadow: 0 0 0 1px #d9eaff; }
+.appearance-controls .field { margin-top: 15px; }
+.appearance-controls .seg button { white-space: nowrap; }
+.shortcut-heading { margin-bottom: 12px; }
+.shortcut-row { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) auto 32px; align-items: end; gap: 7px; margin: 8px 0; }
+.shortcut-field { display: grid; gap: 4px; min-width: 0; }
+.shortcut-field span { font-size: 11px; color: var(--muted); }
+.shortcut-row [data-remove-shortcut] { font-size: 16px; padding: 0; }
+.shortcut-row > button { min-height: 36px; }
+.shortcut-launch { color: #d9edff; background: rgba(var(--accent-rgb), .15); border-color: rgba(var(--accent-rgb), .28); white-space: nowrap; }
+.shortcut-launch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shortcut-row input { width: 100%; }
+.shortcut-empty { padding: 12px; border: 1px dashed var(--line); border-radius: 13px; }
+.shortcut-link { text-align: left; }
+.act .a-id { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.act .a-id label { display: inline-flex; align-items: center; gap: 7px; }
+.act .a-id input { padding: 3px 7px; font-size: 11px; }
+@media (max-width: 950px) {
+  header { flex-wrap: wrap; gap: 8px; }
+  header nav { order: 2; width: 100%; max-width: 100%; overflow-x: auto; }
+  .side { top: 111px; }
+  .shortcut-grid, .appearance-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 590px) {
+  .workspace, .cards { grid-template-columns: minmax(0, 1fr); }
+  .workspace .side { position: static; max-height: none; display: block; }
+  .workspace .center { grid-row: 1; }
+  .pagebar { flex-wrap: wrap; }
+  .phone-chip { display: none; }
+  .tab { padding-top: 17px; }
+}
+@media (max-width: 420px) {
+  .shortcut-row { grid-template-columns: minmax(0, 1fr) auto 32px; }
+  .shortcut-row .shortcut-name { grid-column: 1 / -1; }
+}
+
+.teamviewer-actions, .teamviewer-lookup-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 11px 0 13px;
+}
+.teamviewer-actions .primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.teamviewer-actions svg { width: 15px; height: 15px; }
+.teamviewer-import-options { margin-top: 14px; color: var(--muted); }
+.teamviewer-import-options summary { width: fit-content; cursor: pointer; }
+.teamviewer-import-options p { margin: 7px 0; }
+.teamviewer-picker {
+  width: min(470px, calc(100% - 30px));
+  max-height: calc(100dvh - 32px);
+  padding: 18px;
+  color: var(--text);
+  border: 1px solid #d7ebff57;
+  border-top-color: #ebf5ff82;
+  border-radius: var(--r);
+  background: linear-gradient(145deg, #2e4157, #142137 70%);
+  box-shadow: 0 16px 54px #070e21a6, inset 0 1px 0 #e9f5ff23;
+}
+.teamviewer-picker::backdrop { background: #060e20a1; }
+.teamviewer-picker a { color: #c6e6ff; }
+.teamviewer-lookup-row { flex-wrap: nowrap; margin-top: 5px; }
+.teamviewer-lookup-row input { flex: 1; min-width: 0; }
+.teamviewer-lookup-row button { flex: none; white-space: nowrap; }
+#teamviewerPickerStatus:empty { display: none; }
+#teamviewerSearch { display: block; width: 100%; margin: 4px 0 8px; }
+.teamviewer-device-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; max-height: min(43vh, 310px); overflow: auto; }
+.teamviewer-device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: #d0e7ff0b;
+}
+.teamviewer-device-list li span { min-width: 0; overflow-wrap: anywhere; }
+.teamviewer-device-list button { flex: none; min-width: 57px; }
+.teamviewer-picker-footer { display: flex; justify-content: flex-end; margin-top: 13px; }

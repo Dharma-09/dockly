@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Codex approvals · Dockly</title>
+  <link rel="stylesheet" href="/review.css">
+  <script src="/review.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="brand">Dockly</span><h1>Codex approvals</h1></header>
+    <nav id="queue" aria-label="Pending approvals" hidden>
+      <button id="previous" type="button" aria-label="Previous request"></button>
+      <span id="position" aria-live="polite"></span>
+      <button id="next" type="button" aria-label="Next request"></button>
+    </nav>
+    <section id="requests" aria-label="Pending requests"></section>
+    <p id="notice" role="status">Connecting to Dockly…</p>
+  </main>
+</body>
+</html>

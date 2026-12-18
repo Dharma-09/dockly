@@ -1,0 +1,136 @@
+.volume-speaker { touch-action: none; }
+.volume-hud { width: min(288px, calc(100% - 24px)); }
+.volume-hud b { max-width: min(38vw, 175px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Keep a fixed gap below the 46px collapsed approval pill so incoming alerts don't move the controls. */
+.controls-deck .grid { padding-top: calc(max(8px, env(safe-area-inset-top)) + 54px); }
+body.portrait.controls-deck .grid { grid-auto-rows: minmax(45px, auto); }
+body.portrait.controls-deck .grid > .btn { min-height: 84px; }
+
+.control-toggle { appearance: none; color: inherit; font: inherit; }
+.control-toggle:disabled { opacity: .55; cursor: default; }
+.card.btn.control-toggle.single-row { flex-direction: row; gap: 6px; }
+.card.btn.control-toggle.single-row .icon { width: 23px; height: 23px; }
+.card.btn.control-toggle.single-row .name { margin-top: 0; }
+.control-toggle[aria-pressed="true"] .icon {
+  border-color: #ffd2df8c;
+  color: #ffe7ef;
+  box-shadow: inset 0 1px 2px #fff7, inset 0 -3px 7px #ec83ab55, 0 0 14px #ffc7db42;
+}
+.night-shift .app-ic { animation: none; }
+.night-moon { fill: transparent; }
+.night-star { opacity: 0; }
+.night-shift[aria-pressed="true"] .icon {
+  color: #ffe4b5; border-color: #ffdea99c;
+  background: radial-gradient(ellipse at 22% 0, #ffe7bc5c, transparent 65%), linear-gradient(150deg, #bd7c573b, #4230458f);
+  box-shadow: inset 0 1px 2px #fff7, inset 0 -3px 7px #ffc48749, 0 0 13px #f7af682e;
+}
+.night-shift[aria-pressed="true"] .night-moon { fill: currentColor; }
+.night-shift[aria-pressed="true"] .night-star { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .night-moon { transition: fill .2s ease; }
+  .night-star { transition: opacity .2s ease; }
+}
+
+.controls-card { --control-light: #b4deff; --control-glow: #5087e344; gap: clamp(7px, 2vh, 16px); }
+body[data-card="glass"] .card.controls-card {
+  background: radial-gradient(ellipse at 4% 0, var(--control-glow), transparent 64%), var(--glass);
+}
+.control-head { display: flex; align-items: center; gap: 9px; min-width: 0; flex: none; }
+.control-head h2 { font-size: 15px; font-weight: 680; letter-spacing: -.02em; }
+.control-icon {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 10px;
+  color: var(--control-light); background: linear-gradient(145deg, #fff3, #89b8ff14);
+  border: 1px solid #f2f8ff45; box-shadow: inset 0 1px 1px #fff4;
+}
+.control-link, .compact-control {
+  color: inherit; font: inherit; cursor: pointer; border: 1px solid #e4f2ff42; background: #cce3ff16;
+  box-shadow: inset 0 1px 0 #fff2; min-height: 33px;
+}
+.controls-card button:focus-visible, .compact-control:focus-visible, .sound-target:focus-visible, .audio-slider:focus-visible { outline: 2px solid #d0eaff; outline-offset: 2px; }
+.controls-card button:disabled, .compact-control:disabled, .sound-target:disabled, .audio-slider:disabled { opacity: .49; cursor: default; }
+.controls-card button[hidden] { display: none; }
+.control-link { display: inline-grid; place-items: center; border-radius: 10px; padding: 0 7px; margin-left: auto; font-size: 11px; }
+
+body[data-card] .card:is(.sound-bars, .control-button-card) {
+  padding: 0; background: transparent; border-color: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.control-button-card { overflow: visible; }
+.sound-rows { display: grid; gap: 5px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.sound-row {
+  display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(42px, 1fr) 44px; align-items: center;
+  gap: 7px; min-height: 40px; padding: 2px 8px; border-radius: 13px; border: 1px solid #e2f2ff43;
+  background: radial-gradient(ellipse at 8% 0, #d8efff23, transparent 60%), linear-gradient(130deg, #5975a15c, #0b18366e);
+  -webkit-backdrop-filter: blur(12px) saturate(138%); backdrop-filter: blur(12px) saturate(138%);
+  box-shadow: inset 0 1px 1px #f5fcff47, inset 0 -3px 6px -4px #cfe4ff9e;
+}
+.sound-row.selected { border-color: #c8dcff9c; background: linear-gradient(130deg, #777abd86, #17294e96); }
+.sound-target {
+  appearance: none; display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 34px;
+  padding: 0; border: 0; border-radius: 6px; color: #eef6ff; background: transparent; cursor: pointer;
+  text-align: left; font: inherit; font-size: 12px;
+}
+.sound-target span, .bluetooth-device strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sound-target .glyph { flex: none; font-size: 14px; color: #b9d6f5; }
+.sound-row.selected .sound-target .glyph { color: #e1e5ff; filter: drop-shadow(0 0 5px #b5bbffb8); }
+.sound-row output { display: block; min-width: 0; text-align: right; color: #e4eefc; font-size: 11px; font-variant-numeric: tabular-nums; }
+.audio-slider { appearance: none; -webkit-appearance: none; min-width: 0; width: 100%; height: 31px; background: transparent; touch-action: none; }
+.audio-slider::-webkit-slider-runnable-track {
+  height: 5px; border-radius: 8px; background: linear-gradient(90deg, #b6bbff var(--fill, 0%), #d5e9ff2b var(--fill, 0%));
+}
+.audio-slider::-webkit-slider-thumb {
+  appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5px; border-radius: 50%;
+  background: #f2f7ff; box-shadow: 0 2px 6px #070e28a1, 0 0 0 1px #bcbfff;
+}
+.audio-slider::-moz-range-track { height: 5px; border-radius: 8px; background: #d5e9ff2b; }
+.audio-slider::-moz-range-progress { height: 5px; border-radius: 8px; background: #b6bbff; }
+.audio-slider::-moz-range-thumb { width: 15px; height: 15px; border-radius: 50%; border: 0; background: #f2f7ff; }
+.compact-control {
+  display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: min(100%, 45px);
+  min-height: 35px; border-radius: 13px; padding: 0 6px; color: #f1f7ff; font-size: 12px; font-weight: 660;
+  background: linear-gradient(145deg, #7b91b65c, #273c59a8); border-top-color: #eef6ff92;
+  -webkit-backdrop-filter: blur(12px) saturate(145%); backdrop-filter: blur(12px) saturate(145%);
+}
+.compact-control .glyph { flex: none; width: 15px; height: 15px; }
+.compact-control.btn { position: relative; }
+.compact-control.btn .name { min-width: 0; margin: 0; font: inherit; }
+.compact-control .app-ic { display: grid; place-items: center; width: 15px; height: 15px; }
+.compact-control i {
+  display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  color: #eef5ff; background: #c8dbff30; box-shadow: inset 0 1px 1px #fff4;
+}
+.compact-control i:has([data-ic="sound"]) { background: #bea9ff3b; }
+.compact-control i:has([data-ic="display"]) { background: #89e2ea38; }
+@media (max-width: 359px), (max-width: 620px) and (orientation: landscape) {
+  .compact-control { gap: 4px; font-size: 11px; padding: 0 4px; }
+  .compact-control i { width: 21px; height: 21px; }
+}
+
+@media (max-height: 360px) and (orientation: landscape) {
+  .controls-deck .sound-rows { gap: 4px; }
+  .controls-deck .sound-row { min-height: 37px; padding-block: 1px; }
+  .controls-deck .sound-target { min-height: 32px; }
+}
+
+.bluetooth-card { --control-glow: #2e9ad846; --control-light: #b7e8ff; align-self: start; max-height: 100%; gap: 7px; }
+.bluetooth-card .control-link { margin-left: 3px; }
+.bluetooth-rows { overflow: auto; min-height: 0; overscroll-behavior: contain; touch-action: pan-y; }
+.bluetooth-rows > p { color: var(--muted); font-size: 12px; }
+.bluetooth-device { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid #e3f2ff24; }
+.bluetooth-device:last-child { border-bottom: 0; }
+.bluetooth-device > div:first-child { overflow: hidden; min-width: 0; }
+.bluetooth-device strong { display: block; font-size: 12px; font-weight: 650; }
+.bluetooth-device small { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; }
+.device-batteries { display: flex; gap: 3px; flex: none; }
+.device-charge {
+  min-width: 34px; padding: 4px; border-radius: 7px; text-align: center; color: #cbfae8; background: #48b99433;
+  border: 1px solid #acffe34f; font-size: 11px; font-variant-numeric: tabular-nums; line-height: 1.05;
+}
+.device-charge small { margin: 0 0 2px; color: inherit; font-size: 9px; }
+.device-charge.low { color: #ffdfa5; background: #bb85423d; border-color: #ffca833d; }
+@media (max-height: 370px) and (orientation: landscape) {
+  .controls-card { padding: 8px 10px; gap: 5px; }
+  .control-head h2 { font-size: 13px; }
+  .bluetooth-device { padding: 4px 0; }
+}

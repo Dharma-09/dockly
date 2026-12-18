@@ -25,6 +25,9 @@ from . import browsers, browsertabs, winfocus
 
 OS = platform.system()  # "Windows", "Darwin", "Linux"
 
+if OS == "Darwin":
+    from . import macos, volume
+
 try:
     from pynput.keyboard import Controller, Key
     _kb = Controller()
@@ -34,6 +37,7 @@ except Exception:  # pynput missing or no display (headless Linux)
 
 # Windows virtual-key codes for the media keys
 _WIN_MEDIA_VK = {"playpause": 0xB3, "next": 0xB0, "prev": 0xB1, "stop": 0xB2, "mute": 0xAD, "voldown": 0xAE, "volup": 0xAF}
+_key_lock = threading.Lock()
 
 
 def press_media_key(name: str):
@@ -51,11 +55,20 @@ def press_media_key(name: str):
         time.sleep(0.03)  # some players ignore a zero-length key press
         user32.keybd_event(vk, 0, KEYEVENTF_EXTENDEDKEY | KEYEVENTF_KEYUP, 0)
         return
+    if OS == "Darwin":
+        if name in {"volup", "voldown"}:
+            volume.step(6 if name == "volup" else -6)
+            return
+        if name == "mute":
+            if not volume.set_mute():
+                raise RuntimeError("Could not mute the Mac’s current audio output")
+            return
+        macos.require_accessibility()
     key = _media_key(name)
     if key is None:
         raise RuntimeError("media keys need pynput (pip install pynput)")
-    _kb.press(key)
-    _kb.release(key)
+    with _key_lock:
+        _kb.tap(key)
 
 
 def _media_key(name):
@@ -80,11 +93,12 @@ def _parse_key(token):
 def _hotkey(combo):
     if not _kb:
         raise RuntimeError("pynput not available - install it with: pip install pynput")
+    if OS == "Darwin":
+        macos.require_accessibility()
     keys = [_parse_key(k) for k in combo.split("+")]
-    for k in keys:
-        _kb.press(k)
-    for k in reversed(keys):
-        _kb.release(k)
+    with _key_lock:
+        with _kb.pressed(*keys):
+            pass
 
 
 def _launch_app(value):
@@ -96,10 +110,9 @@ def _launch_app(value):
             os.startfile(v)
         else:
             subprocess.Popen(["cmd", "/c", "start", "", v], creationflags=0x08000000)  # PATH lookups like "code"; no console window
-    elif OS == "Darwin":
-        subprocess.Popen(["open", "-a", value])
     else:
-        subprocess.Popen(shlex.split(value), start_new_session=True)
+        argv = ["xdg-open", value] if re.match(r"^[a-z][a-z\d+.-]*:", value, re.I) else shlex.split(value)
+        subprocess.Popen(argv, start_new_session=True)
 
 
 # ---- Playlists (the "Playlists" button of the media cards) ------------------------------------------------------------
@@ -150,7 +163,8 @@ def _open_url(url: str, new: bool):
 #      sleep request for 45 s (the clock keeps counting while the PC sleeps, so this also covers the wake-up).
 #   2. forceCritical=True makes Windows suspend without letting apps prepare, which looks like a crash. We ask politely.
 _sleep_lock = threading.Lock()
-_sleep_at = 0.0
+_sleep_at = float("-inf")
+_sleep_clock = time.monotonic if OS == "Darwin" else time.time
 
 
 def _suspend_now():
@@ -167,19 +181,19 @@ def _suspend_now():
             if not dll.SetSuspendState(False, False, False):
                 print("sleep failed, Windows error", ctypes.get_last_error(), flush=True)
         elif OS == "Darwin":
-            subprocess.run(["pmset", "sleepnow"], check=False)
+            macos.run_native("/usr/bin/pmset", "sleepnow", timeout=15)
         else:
             subprocess.run(["systemctl", "suspend"], check=False)
     except Exception as e:
         print("sleep failed:", e, flush=True)
     finally:
-        _sleep_at = time.time()                             # restart the 45 s window from the moment we wake up
+        _sleep_at = _sleep_clock()
 
 
 def _sleep_pc():
     global _sleep_at
     with _sleep_lock:
-        now = time.time()
+        now = _sleep_clock()
         if now - _sleep_at < 45:
             return                                          # double tap, or a request replayed after waking: ignore
         _sleep_at = now
@@ -195,7 +209,7 @@ def _system(value):
             if not ctypes.windll.user32.LockWorkStation():
                 raise RuntimeError(f"LockWorkStation failed (error {ctypes.GetLastError()})")
         elif OS == "Darwin":
-            subprocess.Popen(["pmset", "displaysleepnow"])
+            _hotkey("ctrl+cmd+q")
         else:
             subprocess.Popen(["loginctl", "lock-session"])
     elif value == "sleep":
@@ -245,6 +259,20 @@ def run_action(action: dict, new: bool = False) -> str:
     """Run one action. Plain press: if the app/site is already open, bring ITS window forward instead of launching another
     (returns "focused"). new=True (long-press): always open a new window/tab. Returns what happened."""
     kind, value = action.get("kind"), action.get("value", "")
+    if kind == "whatsapp":
+        if OS == "Darwin":
+            try:
+                if value:
+                    macos.run_native("/usr/bin/open", "-b", "net.whatsapp.WhatsApp", "--", f"whatsapp://send?phone={value}")
+                else:
+                    macos.launch_app("net.whatsapp.WhatsApp", False)
+                return "launched"
+            except (OSError, RuntimeError):
+                pass
+        kind, value = "url", f"https://wa.me/{value}" if value else "https://web.whatsapp.com/"
+    if OS == "Darwin" and kind in ("app", "url", "command") and not new and action.get("match"):
+        if macos.focus(action["match"]):
+            return "focused"
     if kind == "url" and not new and winfocus.AVAILABLE:
         # a website: switch to the tab that already has it open (any browser window), else fall through and open a new tab
         if browsertabs.focus_site(value, action.get("match", "")):
@@ -264,9 +292,14 @@ def run_action(action: dict, new: bool = False) -> str:
     if kind == "url":
         if not value.startswith(("http://", "https://")):
             raise ValueError("url must start with http:// or https://")
+        if OS == "Darwin":
+            return macos.open_url(value, new)
         _open_url(value, new)
     elif kind == "app":
-        _launch_app(_NEW_WINDOW.get(value.strip().lower(), value) if new else value)
+        if OS == "Darwin":
+            macos.launch_app(value.strip(), new)
+        else:
+            _launch_app(_NEW_WINDOW.get(value.strip().lower(), value) if new else value)
     elif kind == "command":
         subprocess.Popen(_split_command(_NEW_WINDOW.get(value.strip().lower(), value) if new else value))
     elif kind == "hotkey":

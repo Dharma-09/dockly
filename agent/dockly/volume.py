@@ -1,15 +1,17 @@
-"""PC master volume + mute (Windows, via pycaw / Core Audio). Every call degrades to None/False elsewhere.
-Called from worker threads, so each call initialises COM for its own thread."""
+"""Master volume and mute on Windows and macOS."""
 import platform
 import re
 import shutil
 import subprocess
 import sys
 import time
+import threading
 from contextlib import contextmanager
 
+OS = platform.system()
+
 try:
-    if platform.system() != "Windows":
+    if OS != "Windows":
         raise ImportError
     # comtypes defaults to a single-threaded COM apartment for the main thread. winsdk (Now Playing) needs the
     # multithreaded one: with an STA main thread its async calls never complete and the whole stream freezes.
@@ -22,7 +24,10 @@ except Exception:  # not Windows / pycaw missing
 
 _SYSTEM = platform.system()
 AVAILABLE = comtypes is not None
+if OS == "Darwin":
+    from .macos import applescript
 last_error = ""   # last failure, for debugging (shown by /api/status)
+_lock = threading.Lock()
 
 
 # ---- macOS (osascript) and Linux (wpctl / pactl / amixer): small command-line backends ----
@@ -125,6 +130,7 @@ _cache = {"t": 0.0, "v": None}
 def get():
     """{"level": 0-100, "muted": bool} or None. Opening the audio device costs real CPU, so a reading is reused for 1 s
     (our own changes clear it, so the phone still sees them at once)."""
+    global last_error
     if not AVAILABLE:
         return None
     if time.monotonic() - _cache["t"] < 1.0 and _cache["v"] is not None:
@@ -136,9 +142,9 @@ def get():
         with _endpoint() as v:
             _cache["v"] = {"level": round(v.GetMasterVolumeLevelScalar() * 100), "muted": bool(v.GetMute())}
             _cache["t"] = time.monotonic()
+            last_error = ""
             return _cache["v"]
     except Exception as e:
-        global last_error
         last_error = f"{type(e).__name__}: {e}"
         return None
 
@@ -148,8 +154,9 @@ def set_level(percent: float) -> bool:
         return False
     _cache["t"] = 0.0
     if _SYSTEM != "Windows":
-        cur = _cli_get() or {}
-        return _cli_set(level=max(0, min(100, percent)), mute=False if (percent > 0 and cur.get("muted")) else None)
+        with _lock:
+            cur = _cli_get() or {}
+            return _cli_set(level=max(0, min(100, percent)), mute=False if (percent > 0 and cur.get("muted")) else None)
     try:
         with _endpoint() as v:
             v.SetMasterVolumeLevelScalar(max(0.0, min(1.0, float(percent) / 100)), None)
@@ -166,12 +173,23 @@ def set_mute(on: bool | None = None) -> bool:
         return False
     _cache["t"] = 0.0
     if _SYSTEM != "Windows":
-        if on is None:
-            on = not bool((_cli_get() or {}).get("muted"))
-        return _cli_set(mute=bool(on))
+        with _lock:
+            if on is None:
+                on = not bool((_cli_get() or {}).get("muted"))
+            return _cli_set(mute=bool(on))
     try:
         with _endpoint() as v:
             v.SetMute(int(not v.GetMute()) if on is None else int(on), None)
         return True
     except Exception:
         return False
+
+
+def step(amount: int):
+    """Adjust macOS output volume by one keyboard step, including on repeated taps."""
+    with _lock:
+        _cache["t"] = 0.0
+        applescript(f"set levelNow to (output volume of (get volume settings)) + ({amount})\n"
+                    "if levelNow > 100 then set levelNow to 100\n"
+                    "if levelNow < 0 then set levelNow to 0\n"
+                    "set volume output volume levelNow without output muted")

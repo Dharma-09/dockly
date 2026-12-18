@@ -57,6 +57,49 @@ Then, in Settings:
 
 Prefer pictures? Open the **[website](https://dharma-09.github.io/dockly/)**, and read the **[docs](https://dharma-09.github.io/dockly/docs.html)** for pairing, every widget, the Control Deck, Claude Code and troubleshooting.
 
+### Run on macOS
+
+From a terminal in the project folder, run `bash dockly.sh`. Dockly uses Python 3.10 or later and installs its dependencies into a local virtual environment. Settings opens at `http://127.0.0.1:8766/settings/`.
+
+- **Pair a phone.** In **Connect phone**, enable Wi-Fi, save, then restart Dockly. Generate a new one-time link and open it on the phone on the same Wi-Fi. Android can also use `bash scripts/usb.sh` with `adb`.
+- **Control this Mac.** Use app names or bundle IDs, such as `Terminal` or `com.apple.Music`. macOS templates provide Finder, Activity Monitor, System Settings, and Mac editor shortcuts. Give the terminal or launcher Accessibility access for Lock, keyboard shortcuts, and window-title matching. macOS may ask for Automation access to Music, Spotify, Terminal, Finder, or your browser the first time Dockly controls it.
+- **Play music.** The Music and Spotify apps support play/pause, previous/next, seeking, shuffle, repeat, and artwork when the playing track exposes it. Install [nowplaying-cli](https://formulae.brew.sh/formula/nowplaying-cli) for system-wide Now Playing metadata, browser players, and streamed tracks that the Music scripting interface cannot describe. Volume availability depends on whether the current sound output supports software volume.
+
+### Customize the deck
+
+- Open **Appearance** to choose a wallpaper, upload a JPEG, PNG or WebP, adjust photo shading, or change the card style. Save to update paired phones. Uploaded photos remain available in the local gallery.
+- Open **Shortcuts** to pin Gmail inboxes or TeamViewer devices. Open the TeamViewer app, select a computer in **Devices**, and copy its ID. Use **Add copied device** to paste it and save the favorite. On a supported plan, **Import favorites** loads devices with a personal script token that has device-list read access. Dockly uses it for one lookup and saves only the favorites you select. Hold either button on the phone to pick a destination.
+- Add the **Codex** template from **Layout → Browse templates** to browse projects and workspaces, check running or waiting chats, open recent local chats, and find pending approvals.
+- Add the **System** template to see CPU, memory, available storage, GPU and network activity. Sort the process list by CPU or resident memory. On macOS the dock opens Activity Monitor, Finder, System Settings, Terminal, Disk Utility and Console.
+- On the phone dashboard, swipe up or down with two fingers to adjust output volume. Tap with three fingers to toggle mute.
+
+### Review Codex requests in Dockly
+
+Dockly uses Codex's [PermissionRequest hook](https://learn.chatgpt.com/docs/hooks#permissionrequest) for new requests from trusted local Codex projects. Requests already shown in Codex stay there. If the phone is unpaired, the hook times out, or Dockly loses its connection, Codex handles the request through its regular approval flow.
+
+1. For local Wi-Fi, configure the Mac's private IP and a separate port, then restart Dockly. The listener accepts requests from that subnet.
+
+   ```bash
+   python3 scripts/codex_permission_hook.py --configure-local http://192.168.1.20:8767
+   ./dockly.sh
+   ```
+
+   For HTTPS, use a certificate the phone trusts, such as a [Tailscale HTTPS certificate](https://tailscale.com/kb/1153/enabling-https) for the Mac's tailnet name.
+
+   ```bash
+   DOCKLY_APPROVALS_URL=https://your-mac.example:8767 \
+   DOCKLY_APPROVALS_CERT=/path/to/certificate.pem \
+   DOCKLY_APPROVALS_KEY=/path/to/private-key.pem \
+   ./dockly.sh
+   ```
+
+2. In a Mac terminal, run `python3 scripts/codex_permission_hook.py --pair` from the Dockly folder. Open the one-time link on your phone in its browser. This gives that browser access to review requests. Ordinary dashboard pairing uses a separate credential.
+3. Run `python3 /absolute/path/to/dockly/scripts/codex_permission_hook.py --install-project` from the Git project you want connected. Review and trust the new hook in Codex **Settings → Hooks** or with `/hooks` in the CLI. To opt in across local projects, use `--install-user` instead.
+4. When the dashboard and review listener share the same local IP, the **Dynamic Island** opens automatically for new approvals. Tap the pill to reopen a collapsed request, or open **Codex → Approvals**. Read the reason Codex provided and the full command, patch, or tool input. Tap **Approve once**, **Deny**, or **Review in Codex** within 90 seconds. **Review in Codex** returns the request to Codex for its native choices. To remove access, open **Connect phone → Codex approvals**.
+
+The **Activity** view reads running and waiting chats from the local Codex App Server. Start the local daemon with `codex app-server daemon start` and run terminal sessions on it with `codex --remote unix://`. Dockly reads the private Unix socket. Sessions run through the Codex app's own Remote Control connection use that app for live activity and approvals. **Projects** and **Recent** can still show local history when the local App Server is unavailable. The template also shows read-only [usage limits](https://learn.chatgpt.com/docs/app-server#6-rate-limits-chatgpt).
+
+
 <details><summary>Installing from the source folder instead (developers)</summary>
 
 Click **Code -> Download ZIP** and unzip it (or `git clone https://github.com/Dharma-09/dockly`), then double-click **`dockly.bat`** on Windows or run `./dockly.sh` on macOS / Linux. It creates its own Python environment on the first run.

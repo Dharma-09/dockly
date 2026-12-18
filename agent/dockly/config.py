@@ -2,13 +2,14 @@
 import copy
 import json
 import os
+import platform
 import re
 import secrets
 import threading
 import time
 from pathlib import Path
 
-from . import browsers
+from . import browsers, shortcuts
 from .paths import DATA  # ROOT = where panel/ and settings/ are; DATA = where your files go (see paths.py)
 
 CONFIG_PATH = Path(os.environ.get("DOCKLY_CONFIG") or DATA / "config.json")   # DOCKLY_CONFIG: use another file (tests, 2nd instance)
@@ -21,7 +22,8 @@ DEFAULT_CONFIG = {
     "devices": [],         # paired phones: {id, name, hash (sha256 of its token), created, last_seen}
     "legacy_phone_token": False,  # old "token in the link" mode for the phone port. Off for new installs (pair with the QR / code instead)
     "grid": {"cols": 12, "rows": 6},
-    "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy", "transparency": 50},
+    "theme": {"accent": "#4f9dff", "background": "#0b0f17", "card": "glass", "radius": 22, "density": "cozy", "transparency": 50, "wallpaper": "builtin", "wallpaper_dim": 22},
+    "shortcuts": {group: [] for group in shortcuts.GROUPS},
     "claude": {"approve": True, "approve_timeout": 60, "launch": True},   # phone control of Claude Code: both ON by default (switch off in Settings)
     "ui": {"dim_after_min": 0, "island": True, "labels": True, "single_player": True, "eco": False, "haptics": True, "sound": True},   # phone: idle dim (min, 0 = never), Now Playing island, names under icons
     # Fresh installs start with the same "Main / Desk" layout as the Templates gallery:
@@ -30,11 +32,15 @@ DEFAULT_CONFIG = {
         {
             "name": "Main",
             "widgets": [
-                {"id": "w1", "type": "clock", "x": 0, "y": 0, "w": 8, "h": 4, "opts": {"seconds": True}},
-                {"id": "w2", "type": "weather", "x": 8, "y": 0, "w": 4, "h": 2,
+                {"id": "w1", "type": "clock", "x": 0, "y": 0, "w": 6, "h": 4, "opts": {"seconds": True}},
+                {"id": "w2", "type": "weather", "x": 6, "y": 0, "w": 3, "h": 2,
                  "opts": {"auto": True}},   # follows this PC's location
-                {"id": "w3", "type": "timer", "x": 8, "y": 2, "w": 4, "h": 2, "opts": {"minutes": 25}},
-                {"id": "w4", "type": "nowplaying", "x": 0, "y": 4, "w": 8, "h": 2, "opts": {}},
+                {"id": "w3", "type": "timer", "x": 9, "y": 0, "w": 3, "h": 2, "opts": {"minutes": 25}},
+                {"id": "w7", "type": "button", "x": 6, "y": 2, "w": 2, "h": 2, "opts": {"action": "pro-gmail"}},
+                {"id": "w8", "type": "button", "x": 8, "y": 2, "w": 2, "h": 2, "opts": {"action": "app-teamviewer"}},
+                {"id": "w9", "type": "button", "x": 10, "y": 2, "w": 2, "h": 2, "opts": {"action": "ent-applemusic"}},
+                {"id": "w4", "type": "nowplaying", "x": 0, "y": 4, "w": 6, "h": 2, "opts": {}},
+                {"id": "w10", "type": "button", "x": 6, "y": 4, "w": 2, "h": 2, "opts": {"action": "app-whatsapp"}},
                 {"id": "w5", "type": "button", "x": 8, "y": 4, "w": 2, "h": 2, "opts": {"action": "sys-lock"}},
                 {"id": "w6", "type": "button", "x": 10, "y": 4, "w": 2, "h": 2, "opts": {"action": "sys-sleep"}},
             ],
@@ -44,11 +50,15 @@ DEFAULT_CONFIG = {
     "actions": {
         "sys-lock": {"label": "Lock PC", "icon": "ic:lock", "kind": "system", "value": "lock"},
         "sys-sleep": {"label": "Sleep", "icon": "ic:moon", "kind": "system", "value": "sleep"},
+        "pro-gmail": {"label": "Gmail", "icon": "ic:gmail", "kind": "gmail", "value": ""},
+        "app-teamviewer": {"label": "TeamViewer", "icon": "ic:teamviewer", "kind": "teamviewer", "value": ""},
+        "app-whatsapp": {"label": "WhatsApp", "icon": "ic:whatsapp", "kind": "whatsapp", "value": ""},
+        "ent-applemusic": {"label": "Apple Music", "icon": "ic:applemusic", "kind": "url", "value": "https://music.apple.com/"},
     },
 }
 
 
-ACTION_KINDS = {"url", "app", "command", "browser", "hotkey", "media", "system"}
+ACTION_KINDS = {"url", "app", "command", "browser", "hotkey", "media", "system", *shortcuts.GROUPS}
 REPEAT_MEDIA = {"volup", "voldown"}
 
 
@@ -78,6 +88,35 @@ def _str(v, max_len, what):
     return v
 
 
+def validate_shortcuts(data):
+    _need(isinstance(data, dict), "shortcuts must be an object")
+    groups = {}
+    for group in shortcuts.GROUPS:
+        entries = data.get(group, [])
+        _need(isinstance(entries, list) and len(entries) <= 12, f"{group} supports up to 12 shortcuts")
+        clean = []
+        seen_ids = {"choose-account", shortcuts.SELECT_TEAMVIEWER_DEVICE}
+        for entry in entries:
+            _need(isinstance(entry, dict), f"invalid {group} shortcut")
+            key = _str(entry.get("id"), 32, "shortcut id")
+            _need(_ID.fullmatch(key) and key not in seen_ids, f"invalid or duplicate {group} shortcut id")
+            label = _str(entry.get("label"), 40, "shortcut label").strip()
+            target = _str(entry.get("target"), 254, "shortcut destination").strip()
+            _need(label, "enter a name for each shortcut")
+            if group == "gmail":
+                _need(re.fullmatch(r"[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+", target), "enter a Gmail account email address")
+            elif group == "teamviewer":
+                target = shortcuts.teamviewer_id(target)
+                _need(target is not None, "enter a TeamViewer ID with 6 to 12 digits")
+            else:
+                target = shortcuts.whatsapp_number(target)
+                _need(target is not None, "enter a WhatsApp number with its country code")
+            clean.append({"id": key, "label": label, "target": target})
+            seen_ids.add(key)
+        groups[group] = clean
+    return groups
+
+
 def validate_settings(body) -> dict:
     """Whitelist + type-check everything the editor sends. Unknown keys are dropped.
     Settings can define commands that run on this PC, so nothing is trusted as-is."""
@@ -99,9 +138,12 @@ def validate_settings(body) -> dict:
     card, density = theme.get("card", "glass"), theme.get("density", "cozy")
     _need(card in CARD_STYLES, f"theme.card must be one of {sorted(CARD_STYLES)}")
     _need(density in DENSITIES, f"theme.density must be one of {sorted(DENSITIES)}")
+    wallpaper = _str(theme.get("wallpaper", "builtin"), 64, "wallpaper")
+    _need(wallpaper in {"builtin", "mountains", "forest", "none"} or re.fullmatch(r"[a-f0-9]{64}", wallpaper), "invalid wallpaper")
     theme = {"accent": theme["accent"], "background": theme["background"], "card": card,
              "radius": _int(theme.get("radius", 22), 0, 40, "theme.radius"), "density": density,
-             "transparency": _int(theme.get("transparency", 50), 10, 90, "theme.transparency")}   # how see-through glass cards are (%)
+             "transparency": _int(theme.get("transparency", 50), 10, 90, "theme.transparency"),
+             "wallpaper": wallpaper, "wallpaper_dim": _int(theme.get("wallpaper_dim", 22), 0, 80, "wallpaper shading")}   # how see-through glass cards are (%)
 
     ui_in = body.get("ui", {})
     _need(isinstance(ui_in, dict), "ui must be an object")
@@ -157,6 +199,7 @@ def validate_settings(body) -> dict:
             _need(actions[aid]["value"] == "default" or actions[aid]["value"] in browsers.BROWSERS, f"action {aid}: unknown browser")
 
     return {"port": port, "admin_port": admin_port, "lan_enabled": lan, "grid": grid, "theme": theme,
+            "shortcuts": validate_shortcuts(body.get("shortcuts", {})),
             "ui": ui, "claude": claude, "pages": pages, "actions": actions}
 
 
@@ -267,13 +310,19 @@ class Config:
     def public_layout(self):
         """What the phone is allowed to see: layout + action labels, never commands."""
         d = self.data
+        actions = d["actions"]
+        if platform.system() == "Darwin":
+            from .macos import adapt_action
+
+            actions = {k: adapt_action(k, action) for k, action in actions.items()}
         return {
             "grid": d["grid"],
             "theme": d["theme"],
             "ui": d.get("ui", DEFAULT_CONFIG["ui"]),
             "pages": d["pages"],
             # `repeat` tells the phone "holding this button should keep firing" (volume up/down).
-            "actions": {k: self._public_action(k, a) for k, a in d["actions"].items()},
+            "actions": {k: {**self._public_action(k, a), **shortcuts.menu_for(a, d.get("shortcuts", {}))}
+                        for k, a in actions.items()},
         }
 
     @staticmethod

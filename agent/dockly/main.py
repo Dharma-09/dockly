@@ -13,11 +13,12 @@ Because the phone port has no settings routes at all, a paired (or stolen) phone
 import asyncio
 import hashlib
 import hmac
-import re
 import io
 import json
+import math
 import os
 import platform
+import re
 import secrets
 import socket
 import subprocess
@@ -31,18 +32,28 @@ import qrcode
 import qrcode.image.svg
 from starlette.middleware.gzip import GZipMiddleware
 from fastapi import APIRouter, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
-from . import browsers, claude_control, claude_sessions, github, nowplaying, tailscale, volume, weather, webmedia, winfocus
+from . import (
+    audio_controls, browsers, claude_control, claude_sessions, codex_approvals, codex_chats, github,
+    nowplaying, shortcuts, tailscale, teamviewer, volume, wallpaper, weather, webmedia, winfocus,
+)
 from .actions import open_playlist, press_media_key, run_action
 from .config import Config, is_repeatable, validate_user_templates
 from .paths import ASSETS as ROOT, DATA, launch_argv
 from .metrics import Metrics
 
+OS = platform.system()
+if OS == "Darwin":
+    from . import device_controls, macos
+
 cfg = Config()
 metrics = Metrics()
+approvals = codex_approvals.from_environment()
+if approvals and not approvals.secure:
+    approvals.frame_origin = f"http://{urlparse(approvals.origin).hostname}:{cfg.data['port']}"
 LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 MAX_SETTINGS_BYTES = 256 * 1024
 
@@ -258,7 +269,7 @@ def get_layout(request: Request):
 
 _snap = {"t": 0.0, "data": None}
 _snap_lock = asyncio.Lock()
-_media = {"t": 0.0, "media": None, "volume": None}
+_media = {"t": 0.0, "volume_at": 0.0, "media": None, "volume": None}
 _media_lock = asyncio.Lock()
 _wakers: set[asyncio.Event] = set()   # one per connected WebSocket: set() = "send an update right now"
 
@@ -295,11 +306,13 @@ async def get_media_state():
                 _media["media"] = {**plist[0], "players": plist} if plist else None
             except asyncio.TimeoutError:
                 _media["media"] = None
-            try:
-                _media["volume"] = ({"level": 60, "muted": False} if os.environ.get("DOCKLY_NO_MEDIA")   # demo mode (screenshots)
-                                    else await asyncio.wait_for(asyncio.to_thread(volume.get), 1.5))
-            except asyncio.TimeoutError:
-                _media["volume"] = None
+            if OS != "Darwin" or time.monotonic() - _media["volume_at"] > 0.5:
+                try:
+                    _media["volume"] = ({"level": 60, "muted": False} if os.environ.get("DOCKLY_NO_MEDIA")   # demo mode (screenshots)
+                                        else await asyncio.wait_for(asyncio.to_thread(volume.get), 1.5))
+                except asyncio.TimeoutError:
+                    _media["volume"] = None
+                _media["volume_at"] = time.monotonic()
             _media["t"] = time.monotonic()
         return _media["media"], _media["volume"]
 
@@ -310,6 +323,7 @@ def after_command(delay: float = 0.3):
     async def _go():
         await asyncio.sleep(delay)
         _media["t"] = 0.0
+        _media["volume_at"] = 0.0
         for ev in list(_wakers):
             ev.set()
     asyncio.get_running_loop().create_task(_go())
@@ -338,7 +352,7 @@ def _want() -> set | None:
 
 def _media_needed() -> bool:
     """A What's Playing card, or the island pill, is the only reason to ask Windows what is playing."""
-    if _full_clients["n"] > 0 or cfg.data.get("ui", {}).get("island", True):
+    if _full_clients["n"] > 0 or cfg.data.get("ui", {}).get("island", True) or "audiocontrol" in _widget_types():
         return True
     return bool(_widget_types() & {"nowplaying", "mediacontrol"})
 
@@ -403,6 +417,51 @@ async def get_snapshot():
 async def get_metrics(request: Request):
     require_token(request)
     return await get_snapshot()
+
+
+def _require_codex_deck(request):
+    dev = require_token(request)
+    if request.app is phone and not any(widget["type"] == "codex" for page in cfg.data["pages"] for widget in page["widgets"]):
+        raise HTTPException(404, "add a Codex chats widget to this deck")
+    return dev
+
+
+def _approval_state():
+    return {"url": approvals.origin if approvals else None, "count": approvals.count() if approvals else 0,
+            "frame_origin": approvals.frame_origin if approvals else None,
+            "arrival": approvals.latest_arrival if approvals else None}
+
+
+@router.get("/api/codex/chats")
+async def get_codex_chats(request: Request):
+    _require_codex_deck(request)
+    chats = await codex_chats.chats()
+    return JSONResponse({**chats, "approvals": _approval_state()}, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/api/codex/limits")
+async def get_codex_limits(request: Request):
+    require_token(request)
+    if request.app is phone and not any(w["type"] == "codexlimits" for p in cfg.data["pages"] for w in p["widgets"]):
+        raise HTTPException(404, "add a Codex usage limits widget to this deck")
+    return JSONResponse(await codex_chats.usage_limits(), headers={"Cache-Control": "no-store"})
+
+
+@router.post("/api/codex/chats/{chat_id}/open")
+async def open_codex_chat(chat_id: str, request: Request):
+    dev = _require_codex_deck(request)
+    need_role(dev, "buttons")
+    if not action_limiter.allow(dev["id"]):
+        raise HTTPException(429, "too many actions, slow down")
+    deck = await codex_chats.chats()
+    lists = [deck["chats"], deck.get("activity", []), *(project["chats"] for project in deck.get("projects", []))]
+    if not any(chat["id"] == chat_id for chats in lists for chat in chats):
+        raise HTTPException(404, "chat is no longer shown on the Codex deck")
+    try:
+        await asyncio.to_thread(run_action, {"kind": "app", "value": f"codex://threads/{chat_id}"})
+    except (OSError, RuntimeError) as e:
+        raise HTTPException(503, str(e))
+    return {"ok": True}
 
 
 @router.get("/api/weather")
@@ -572,9 +631,11 @@ async def _transport(cmd: str, arg: float | None = None, sid: str | None = None)
 
 
 @router.post("/api/action/{action_id}")
-async def post_action(action_id: str, request: Request, new: bool = False):
+async def post_action(action_id: str, request: Request, new: bool = False, choice: str | None = None):
     dev = require_token(request)
     action = cfg.data["actions"].get(action_id)
+    if action:
+        action = shortcuts.resolve(action, cfg.data.get("shortcuts", {}), choice)
     if not action:
         raise HTTPException(404, "unknown action")
     role = dev.get("role", "full")
@@ -586,11 +647,16 @@ async def post_action(action_id: str, request: Request, new: bool = False):
     if not is_repeatable(action):
         log_action(dev, action.get("label", action_id), action.get("kind", ""), "ok")
     try:
+        if OS == "Darwin":
+            action = macos.adapt_action(action_id, action)
         if action.get("kind") == "media" and action.get("value") in TRANSPORT:
             await _transport(action["value"])
             after_command()
         else:
-            did = await asyncio.to_thread(run_action, action, new)
+            open_new = new or (choice is not None and choice != shortcuts.SELECT_TEAMVIEWER_DEVICE)
+            did = await asyncio.to_thread(run_action, action, open_new)
+            if action.get("kind") == "media":
+                after_command(0.05)
             return {"ok": True, "did": did}
     except Exception as e:
         raise HTTPException(500, str(e))
@@ -623,32 +689,98 @@ async def post_media(cmd: str, request: Request, pos: float | None = None, sid: 
     """Built-in transport controls for the Now Playing widget / island: prev | next | playpause | seek?pos=seconds."""
     dev = require_token(request)
     need_role(dev, "buttons")
-    if cmd not in TRANSPORT | {"seek", "shuffle", "repeat"} or (cmd == "seek" and pos is None):
+    if cmd not in TRANSPORT | {"seek", "shuffle", "repeat"} or (cmd == "seek" and (pos is None or not math.isfinite(pos))):
         raise HTTPException(400, "unknown media command")
     if not media_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
-    ok = await _transport(cmd, pos, sid[:120] or None)
+    try:
+        ok = await _transport(cmd, pos, sid[:120] or None)
+    except RuntimeError as e:
+        raise HTTPException(503, str(e))
     after_command()
     return {"ok": ok}
 
 
+@router.get("/api/audio/targets")
+def audio_targets(request: Request):
+    require_token(request)
+    output = device_controls.output_name() if OS == "Darwin" else None
+    return {"output": output, "targets": audio_controls.targets()}
+
+
+@router.get("/api/controls/devices")
+def controls_devices(request: Request):
+    require_token(request)
+    if OS != "Darwin":
+        return {"bluetooth": None, "night_shift": None, "mac": False}
+    return {"bluetooth": device_controls.bluetooth_devices(), "night_shift": device_controls.night_shift(), "mac": True}
+
+
+@router.post("/api/controls/night-shift")
+async def change_night_shift(request: Request, enabled: bool | None = None):
+    dev = require_token(request)
+    need_role(dev, "buttons")
+    if enabled is None:
+        raise HTTPException(422, "Choose whether Night Shift is enabled")
+    if OS != "Darwin":
+        raise HTTPException(404, "Night Shift is available on macOS.")
+    if not action_limiter.allow(dev["id"]):
+        raise HTTPException(429, "Too many actions. Try again shortly.")
+    try:
+        state = await asyncio.to_thread(device_controls.night_shift, enabled)
+    except RuntimeError as error:
+        raise HTTPException(503, str(error)) from error
+    return {"ok": state == enabled, "night_shift": state}
+
+
+@router.post("/api/controls/settings/{pane}")
+async def open_controls_settings(request: Request, pane: str):
+    dev = require_token(request)
+    need_role(dev, "buttons")
+    panes = {"bluetooth": "com.apple.BluetoothSettings", "displays": "com.apple.Displays-Settings.extension"}
+    if OS != "Darwin" or pane not in panes:
+        raise HTTPException(404, "Settings pane unavailable.")
+    if not action_limiter.allow(dev["id"]):
+        raise HTTPException(429, "Too many actions. Try again shortly.")
+    try:
+        await asyncio.to_thread(macos.launch_app, "x-apple.systempreferences:" + panes[pane], False)
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(503, "Could not open System Settings on the Mac.") from error
+    return {"ok": True}
+
+
 @router.post("/api/volume")
-async def post_volume(request: Request, level: float | None = None, mute: str | None = None):
-    """Master volume: ?level=0-100 sets it, ?mute=on|off|toggle mutes. Uses the repeat budget (slider drags)."""
+async def post_volume(request: Request, level: float | None = None, mute: str | None = None, target: str = audio_controls.MAC):
+    """Adjust the Mac output or a currently selected Apple Music destination."""
     dev = require_token(request)
     need_role(dev, "buttons")
     if not repeat_limiter.allow(dev["id"]):
         raise HTTPException(429, "too many requests")
     if level is None and mute is None:
         raise HTTPException(400, "need level or mute")
+    if (level is not None and not math.isfinite(level)) or mute not in (None, "on", "off", "toggle"):
+        raise HTTPException(400, "invalid volume level or mute setting")
+    if level is not None:
+        level = max(0.0, min(100.0, level))
+    if target != audio_controls.MAC:
+        try:
+            state = await asyncio.to_thread(audio_controls.change, target, round(level) if level is not None else None, mute)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from error
+        except LookupError as error:
+            raise HTTPException(409, str(error)) from error
+        except RuntimeError as error:
+            raise HTTPException(503, str(error)) from error
+        return {"ok": True, "volume": state}
     ok = True
     if level is not None:
-        ok = await asyncio.to_thread(volume.set_level, max(0.0, min(100.0, level)))
+        ok = await asyncio.to_thread(volume.set_level, level)
     if mute is not None:
         ok = await asyncio.to_thread(volume.set_mute, {"on": True, "off": False}.get(mute)) and ok
     _snap["t"] = 0.0  # next sample reflects the change immediately
     after_command(0.05)
-    return {"ok": ok}
+    state = await asyncio.to_thread(volume.get) if mute is not None and ok else None
+    return {"ok": ok, "volume": state}
 
 
 @router.get("/api/nowplaying/art")
@@ -660,11 +792,24 @@ def now_playing_art(request: Request, id: int = 0, sid: str = ""):
     return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=3600"})
 
 
+@router.get("/api/wallpaper/{image_id}")
+def get_wallpaper(image_id: str, request: Request):
+    if request.app is not admin:
+        require_token(request)
+        if cfg.data["theme"].get("wallpaper") != image_id:
+            raise HTTPException(404, "wallpaper not found")
+    path = wallpaper.path_for(image_id)
+    if not path or not path.is_file():
+        raise HTTPException(404, "wallpaper not found")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"})
+
+
 def _media_sig(m, vol):
     """What a phone needs to redraw: ignores the position (phones extrapolate it themselves)."""
     if not m:
         return ("none", (vol or {}).get("level"), (vol or {}).get("muted"))
-    return (m["title"], m["artist"], m["playing"], m["duration"], m["art"], m["can_next"], m["can_prev"], m["can_seek"],
+    return (m["title"], m["artist"], m.get("app"), m["playing"], m["duration"], m["art"], m["can_next"], m["can_prev"], m["can_seek"],
             m.get("shuffle"), m.get("repeat"), (vol or {}).get("level"), (vol or {}).get("muted"),
             tuple((p["sid"], p["title"], p["playing"], p["art"], p.get("shuffle"), p.get("repeat")) for p in m.get("players", [])))
 
@@ -759,7 +904,7 @@ async def ws_metrics(ws: WebSocket):
                 if changed.get("media") is not None or first:
                     last_media_at = now
                 changed["ts"] = data.get("ts")
-                await ws.send_json({"type": "metrics", "data": changed, "delta": not first, "v": cfg.version, "build": build_id()})
+                await ws.send_json({"type": "metrics", "data": changed, "delta": not first, "v": cfg.version, "build": build_id(), "approvals": _approval_state()})
                 m = data.get("media")
                 last_full, last_sig, last_pos, last_pos_at = now, _media_sig(m, data.get("volume")), (m or {}).get("position", 0.0), now
             elif _media_needed():
@@ -971,7 +1116,67 @@ def get_settings():
     for k in ("token", "devices", "legacy_phone_token"):   # never leave the PC through the editor
         data.pop(k, None)
     data["_rev"] = cfg.version   # the editor sends this back; a save from an out-of-date copy is refused (see put_settings)
+    data["host_os"] = OS
+    if OS == "Darwin":
+        data["builtin_actions"] = {key: changes for key, (_, changes) in macos.BUILTIN_ACTIONS.items()}
+        data["actions"] = {key: macos.adapt_action(key, action) for key, action in data["actions"].items()}
     return data
+
+
+@admin.post("/api/teamviewer/open")
+async def open_teamviewer(request: Request):
+    if request.headers.get("content-type", "").partition(";")[0].lower() != "application/json":
+        raise HTTPException(415, "JSON body required")
+    if not action_limiter.allow():
+        raise HTTPException(429, "Too many actions. Try again shortly.")
+    try:
+        await asyncio.to_thread(run_action, {"kind": "app", "value": shortcuts.TEAMVIEWER}, False)
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(503, "Could not open the TeamViewer app.") from error
+    return {"ok": True}
+
+
+@admin.post("/api/shortcuts/{group}/{shortcut_id}/open")
+async def open_shortcut(request: Request, group: str, shortcut_id: str):
+    if request.headers.get("content-type", "").partition(";")[0].lower() != "application/json":
+        raise HTTPException(415, "JSON body required")
+    if group not in shortcuts.GROUPS:
+        raise HTTPException(404, "Shortcut not found.")
+    action = shortcuts.resolve({"kind": group}, cfg.data.get("shortcuts", {}), shortcut_id)
+    if not action:
+        raise HTTPException(404, "Shortcut not found. Refresh Settings and try again.")
+    if not action_limiter.allow():
+        raise HTTPException(429, "Too many actions. Try again shortly.")
+    try:
+        await asyncio.to_thread(run_action, action, shortcut_id != shortcuts.SELECT_TEAMVIEWER_DEVICE)
+    except (OSError, RuntimeError) as error:
+        raise HTTPException(503, "Could not open this shortcut.") from error
+    return {"ok": True}
+
+
+@admin.post("/api/teamviewer/devices")
+async def teamviewer_devices(request: Request):
+    if request.headers.get("content-type", "").partition(";")[0].lower() != "application/json":
+        raise HTTPException(415, "JSON body required")
+    raw = bytearray()
+    async for chunk in request.stream():
+        if len(raw) + len(chunk) > 1024:
+            raise HTTPException(413, "Token request is too large")
+        raw.extend(chunk)
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        raise HTTPException(400, "Invalid token request") from None
+    token = body.get("token", "") if isinstance(body, dict) else ""
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9._~+/=-]{1,512}", token.strip()):
+        raise HTTPException(400, "Paste a valid TeamViewer script token.")
+    try:
+        devices = await asyncio.to_thread(teamviewer.list_devices, token.strip())
+    except PermissionError as error:
+        raise HTTPException(403, str(error)) from None
+    except ConnectionError as error:
+        raise HTTPException(502, str(error)) from None
+    return JSONResponse(devices, headers={"Cache-Control": "no-store"})
 
 
 @admin.put("/api/settings")
@@ -1116,6 +1321,26 @@ def setup_hints() -> list[str]:
     return hints
 
 
+@admin.post("/api/wallpaper")
+async def upload_wallpaper(request: Request):
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > wallpaper.MAX_BYTES * 4 // 3 + 128:
+            raise HTTPException(413, "wallpaper too large")
+    try:
+        body = json.loads(raw)
+        image_id = await asyncio.to_thread(wallpaper.store, body.get("image") if isinstance(body, dict) else None)
+    except (ValueError, UnicodeDecodeError) as e:
+        raise HTTPException(400, str(e))
+    return {"id": image_id}
+
+
+@admin.get("/api/wallpapers")
+def get_wallpapers():
+    return {"images": wallpaper.library()}
+
+
 @admin.get("/api/status")
 def status():
     return {"started": STARTED["at"], "running_lan": STARTED["lan"], "running_port": STARTED["port"], "phones": [{"ip": p["ip"], "since": p["since"], "name": p.get("name", "")} for p in phones], "ever_connected": presence["ever"],
@@ -1124,6 +1349,21 @@ def status():
             "last_exit": os.environ.get("DOCKLY_LAST_EXIT", ""),
             "media_support": {"now_playing": nowplaying.AVAILABLE, "volume": volume.AVAILABLE, "volume_error": volume.last_error,
                               "window_focus": winfocus.AVAILABLE, "hints": setup_hints()}}
+
+
+@admin.get("/api/codex/approvals")
+async def approval_settings():
+    return JSONResponse({"enabled": approvals is not None, "devices": len(approvals.devices) if approvals else 0,
+                         "transport": approvals.scheme if approvals else None},
+                        headers={"Cache-Control": "no-store"})
+
+
+@admin.post("/api/codex/approvals/forget")
+async def forget_approvers():
+    if not approvals:
+        raise HTTPException(503, "The approval listener is disabled.")
+    approvals.forget_devices()
+    return {"ok": True}
 
 
 @admin.get("/api/pair")

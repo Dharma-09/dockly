@@ -10,6 +10,7 @@
   // Escape anything that ends up in innerHTML (labels from config, process names from the PC...).
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   window.DOCKLY_ESC = esc;
+  const glyph = window.DOCKLY_GLYPH;
 
   // ---------- shared by the player cards and the island ----------
   window.DOCKLY_MEDIA_UI = (() => {
@@ -28,16 +29,69 @@
     }
     const skipOf = (b) => (b.dataset.skip ? Number(b.dataset.skip) : null);
     /** Drag or tap a progress bar to seek. onMove(ratio) while the finger is down, onCommit(ratio) on release. */
-    function scrub(track, getDur, onMove, onCommit) {
-      let active = false;
-      const ratio = (e) => { const r = track.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
-      track.addEventListener("pointerdown", (e) => { if (!getDur()) return; active = true; try { track.setPointerCapture(e.pointerId); } catch {} onMove(ratio(e)); });
-      track.addEventListener("pointermove", (e) => { if (active) onMove(ratio(e)); });
-      track.addEventListener("pointerup", (e) => { if (!active) return; active = false; onCommit(ratio(e)); });
-      track.addEventListener("pointercancel", () => { active = false; });
+    function scrub(track, getDur, getPos, onMove, onCommit, onCancel) {
+      let pointer = null;
+      const ratio = (e) => {
+        const { left, width } = track.getBoundingClientRect();
+        return width ? Math.min(1, Math.max(0, (e.clientX - left) / width)) : 0;
+      };
+      const finish = () => {
+        if (pointer === null) return false;
+        const id = pointer;
+        pointer = null;
+        track.classList.remove("scrubbing");
+        if (track.hasPointerCapture(id)) track.releasePointerCapture(id);
+        return true;
+      };
+      const cancel = () => { if (finish()) onCancel(); };
+      track.addEventListener("pointerdown", (e) => {
+        if (!e.isPrimary || e.button !== 0 || !getDur() || pointer !== null) return;
+        pointer = e.pointerId;
+        try { track.setPointerCapture(pointer); } catch {}
+        track.classList.add("scrubbing");
+        onMove(ratio(e));
+      });
+      track.addEventListener("pointermove", (e) => { if (pointer === e.pointerId) onMove(ratio(e)); });
+      track.addEventListener("pointerup", (e) => {
+        if (pointer !== e.pointerId) return;
+        finish();
+        if (getDur()) onCommit(ratio(e));
+        else onCancel();
+      });
+      for (const event of ["pointercancel", "lostpointercapture"]) {
+        track.addEventListener(event, (e) => { if (pointer === e.pointerId) cancel(); });
+      }
+      track.addEventListener("keydown", (e) => {
+        const duration = getDur();
+        if (!duration) return;
+        const offset = { ArrowLeft: -5, ArrowDown: -5, ArrowRight: 5, ArrowUp: 5 }[e.key];
+        if (offset == null && e.key !== "Home" && e.key !== "End") return;
+        e.preventDefault();
+        const seconds = e.key === "Home" ? 0 : e.key === "End" ? duration : getPos() + offset;
+        onCommit(Math.min(1, Math.max(0, seconds / duration)));
+      });
+      window.addEventListener("dockly-multitouch", cancel);
+      return { cancel, cleanup() { cancel(); window.removeEventListener("dockly-multitouch", cancel); } };
     }
-    const appIcon = (app) => { const a = String(app || "").toLowerCase(); return a.includes("spotify") ? "ic:spotify" : /brave|chrome|edge|firefox|opera|vivaldi/.test(a) ? "ic:chrome" : ""; };
-    return { ICON, anim, skipOf, scrub, appIcon };
+    const trackKey = (m) => JSON.stringify([m.app, m.title, m.artist, m.album]);
+    const seekPosition = (hold, media, at) => {
+      const actual = Math.max(0, Number(media.position) || 0);
+      if (!hold || at >= hold.until) return [actual, null];
+      const expected = hold.pos + (media.playing ? (at - hold.at) / 1000 : 0);
+      return Math.abs(actual - expected) <= 1.7 ? [actual, null] : [expected, hold];
+    };
+    function paintTrack(track, pos, dur, seekable, format) {
+      track.firstElementChild.style.width = dur ? `${Math.min(100, (pos / dur) * 100)}%` : "0%";
+      track.tabIndex = seekable ? 0 : -1;
+      track.setAttribute("role", seekable ? "slider" : "progressbar");
+      track.setAttribute("aria-label", "Playback position");
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", dur || 1);
+      track.setAttribute("aria-valuenow", dur ? Math.round(pos) : 0);
+      track.setAttribute("aria-valuetext", dur ? `${format(pos)} of ${format(dur)}` : "Position unavailable");
+    }
+    const appIcon = (app) => { const a = String(app || "").toLowerCase(); return a.includes("spotify") ? "ic:spotify" : /apple.?music|com\.apple\.music/.test(a) ? "ic:applemusic" : /brave|chrome|edge|firefox|opera|vivaldi|safari/.test(a) ? "ic:chrome" : ""; };
+    return { ICON, anim, skipOf, scrub, appIcon, trackKey, seekPosition, paintTrack };
   })();
 
   const fmtBytes = (b) => {
@@ -98,14 +152,18 @@
     return {
       title, size: { w: 4, h: 2 },
       mount(el) {
-        el.innerHTML = `<div class="label">${label}</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">waiting…</div><canvas></canvas></div></div>`;
+        el.classList.add("metric-gauge");
+        el.innerHTML = `<div class="label">${label}</div><div class="gauge-row">${ringHtml()}<div class="gauge-info"><div class="sub">waiting…</div><div class="metric-detail" hidden></div><canvas></canvas></div></div>`;
       },
       update(m, el) {
         const r = read(m);
         if (!r) { el.querySelector(".sub").textContent = "not available"; return; }
         el._h = el._h || new Array(HIST).fill(r.percent); push(el._h, r.percent); // start as a flat line, not an empty graph
-        setRing(el, r.percent, typeof color === "function" ? color() : color);
+        setRing(el, r.percent, typeof color === "function" ? color() : color, r.value);
         el.querySelector(".sub").textContent = r.sub;
+        const detail = el.querySelector(".metric-detail");
+        detail.hidden = !r.detail;
+        if (r.detail) detail.textContent = r.detail;
         sparkline(el.querySelector("canvas"), [el._h], 100, [typeof color === "function" ? "#" + hex(color()) : color]);
       },
     };
@@ -169,45 +227,78 @@
     mount(el, o) {
       if ((o.style || "flip") === "flip") return flipClock(el, o);
       el.classList.add("clock");
-      el.innerHTML = `<div class="label">${esc(o.label || "Time")}</div><div class="big"></div><div class="sub"></div>`;
-      const big = el.querySelector(".big"), sub = el.querySelector(".sub");
+      el.innerHTML = `<div class="clock-face"><div class="label">${esc(o.label || "Time")}</div>
+        <time class="big"><span class="clock-digits"></span><span class="clock-meta"></span></time><div class="sub"></div></div>`;
+      const big = el.querySelector("time"), sub = el.querySelector(".sub");
+      const digits = el.querySelector(".clock-digits"), meta = el.querySelector(".clock-meta");
+      const format = new Intl.DateTimeFormat([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 });
+      const day = new Intl.DateTimeFormat([], { weekday: "short", month: "short", day: "numeric" });
+      let minute = null, period = "", timer;
       const tick = () => {
+        clearTimeout(timer);
         const d = new Date();
-        const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: !!o.hour12 });
-        big.innerHTML = esc(t) + (o.seconds ? `<span class="sec">${String(d.getSeconds()).padStart(2, "0")}</span>` : "");
-        sub.textContent = d.toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" });
+        const second = d.getSeconds();
+        const currentMinute = Math.floor(d.getTime() / 60000);
+        if (currentMinute !== minute) {
+          minute = currentMinute;
+          const parts = format.formatToParts(d);
+          digits.textContent = parts.filter(({ type }) => type !== "dayPeriod").map(({ value }) => value).join("").trim();
+          sub.textContent = day.format(d);
+          period = parts.find(({ type }) => type === "dayPeriod")?.value || "";
+          if (!o.seconds) big.dateTime = d.toISOString();
+        }
+        if (o.seconds) big.dateTime = d.toISOString();
+        const suffix = [o.seconds ? String(second).padStart(2, "0") : "", period].filter(Boolean).join(" ");
+        if (meta.textContent !== suffix) meta.textContent = suffix;
+        timer = setTimeout(tick, 1000 - d.getMilliseconds());
       };
-      tick();
-      // size the time to the card: a big hero card gets a big clock, a small card a small one
       const fit = () => {
-        const h = el.clientHeight, w = el.clientWidth; if (!h || !w) return;
-        const fs = Math.max(26, Math.min(h * 0.46, w * (o.seconds ? 0.2 : 0.23)));
-        big.style.fontSize = fs + "px"; sub.style.fontSize = Math.max(11, Math.min(fs * 0.2, 24)) + "px";
+        const w = el.clientWidth, h = el.clientHeight;
+        const stacked = w < 250 && h > w * 1.05;
+        const width = w - 2 * parseFloat(getComputedStyle(el).paddingLeft);
+        const textRatio = stacked ? 2.78 : o.seconds && o.hour12 ? 3.75 : o.seconds || o.hour12 ? 3.25 : 2.78;
+        el.classList.toggle("clock-tall", stacked);
+        el.style.setProperty("--clock-size", Math.max(9, Math.floor(Math.min(h * .5, width / textRatio, 104))) + "px");
       };
-      const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(el); fit();
-      const iv = setInterval(tick, 1000);
-      return () => { clearInterval(iv); if (ro) ro.disconnect(); };
+      const ro = window.ResizeObserver ? new ResizeObserver(fit) : null;
+      if (ro) ro.observe(el);
+      fit();
+      tick();
+      document.addEventListener("visibilitychange", tick);
+      return () => { clearTimeout(timer); ro?.disconnect(); document.removeEventListener("visibilitychange", tick); };
     },
   };
 
   W.cpu = gauge("CPU", "CPU", () => accent(), (m) => ({
     percent: m.cpu.percent,
+    value: `${Math.round(Math.max(0, Math.min(100, m.cpu.percent)) * 10) / 10}<small>%</small>`,
     sub: `${m.cpu.cores.length} cores${m.cpu.freq_mhz ? " · " + (m.cpu.freq_mhz / 1000).toFixed(2) + " GHz" : ""}`,
+    detail: Number.isFinite(m.cpu.system_percent) ? `${m.cpu.user_percent}% user · ${m.cpu.system_percent}% system` : "",
   }));
   W.cpu.icon = "🧠";
 
-  W.ram = gauge("Memory", "Memory", "#b98cff", (m) => ({ percent: m.ram.percent, sub: `${m.ram.used_gb} / ${m.ram.total_gb} GB` }));
+  W.ram = gauge("Memory", "Memory", "#b98cff", (m) => ({
+    percent: m.ram.percent,
+    sub: `${m.ram.in_use_gb ?? m.ram.used_gb} / ${m.ram.total_gb} GB`,
+  }));
   W.ram.icon = "💾";
 
-  W.gpu = gauge("GPU (NVIDIA)", "GPU", "#3ddc97", (m) => m.gpu && ({
+  const gpuMemory = (gpu) => Number.isFinite(gpu.mem_used_mb)
+    ? (gpu.mem_used_mb / 1024).toFixed(1) + (gpu.mem_total_mb ? ` / ${(gpu.mem_total_mb / 1024).toFixed(0)} GB` : " GB in use")
+    : "";
+  const gpuDetails = (gpu) => [Number.isFinite(gpu.temp) ? `${gpu.temp}°C` : "", gpuMemory(gpu)].filter(Boolean).join(" · ");
+
+  W.gpu = gauge("GPU", "GPU", "#3ddc97", (m) => m.gpu && ({
     percent: m.gpu.percent,
-    sub: `${m.gpu.temp}°C · ${(m.gpu.mem_used_mb / 1024).toFixed(1)}/${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB`,
+    sub: m.gpu.mem_total_mb != null ? `${m.gpu.temp}°C · ${(m.gpu.mem_used_mb / 1024).toFixed(1)}/${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB`
+      : m.gpu.mem_used_mb != null ? `${(m.gpu.mem_used_mb / 1024).toFixed(1)} GB in use` : m.gpu.name,
   }));
   W.gpu.icon = "🎮";
 
   W.net = {
     title: "Network", icon: "📶", size: { w: 4, h: 2 },
     mount(el) {
+      el.classList.add("system-network");
       el.innerHTML = `<div class="label">Network</div>
         <div class="net-line"><i>UP</i><span class="up" style="color:#ffb547">–</span></div>
         <div class="net-line"><i>DOWN</i><span class="down" style="color:var(--accent)">–</span></div><canvas></canvas>`;
@@ -222,21 +313,60 @@
   };
 
   W.disk = {
-    title: "Disks", icon: "🗄️", size: { w: 4, h: 2 },
-    mount(el) { el.innerHTML = `<div class="label">Disks</div><div class="list"></div>`; },
+    title: "Storage", icon: "🗄️", size: { w: 4, h: 2 },
+    mount(el) {
+      el.classList.add("system-storage");
+      el.innerHTML = `<div class="label">Storage</div><div class="disk-volumes" data-noswipe><div class="sub">Waiting for storage…</div></div>`;
+    },
     update(m, el) {
-      el.querySelector(".list").innerHTML = m.disks.map((d) =>
-        `<div class="disk-row"><div class="sub"><span>${esc(d.mount)}</span><span>${d.used_gb} / ${d.total_gb} GB</span></div>${bar(d.percent)}</div>`).join("");
+      if (el._storage === JSON.stringify(m.disks)) return;
+      el._storage = JSON.stringify(m.disks);
+      el.querySelector(".disk-volumes").innerHTML = m.disks.map((d, index) => {
+        const free = d.free_gb ?? Math.max(0, d.total_gb - d.used_gb);
+        const percent = d.total_gb > 0 ? 100 * (1 - free / d.total_gb) : 0;
+        const name = esc(d.name || d.mount);
+        if (index > 0) return `<div class="disk-meta disk-volume-secondary"><span title="${esc(d.mount)}">${name}</span><span>${free} GB free</span></div>`;
+        return `<div class="disk-volume">
+          <div class="disk-space"><b>${free}</b><span>GB free</span></div>
+          ${bar(percent)}
+          <div class="disk-meta"><span title="${esc(d.mount)}">${name}</span><span>${d.total_gb} GB total</span></div></div>`;
+      }).join("") || '<div class="sub">No storage volumes found.</div>';
     },
   };
 
   W.processes = {
     title: "Top processes", icon: "📋", size: { w: 3, h: 2 },
-    mount(el) { el.innerHTML = `<div class="label">Top processes</div><div class="procs"></div>`; },
+    mount(el, o, ctx) {
+      el.classList.add("system-processes");
+      const state = ctx.state;
+      el.innerHTML = `<div class="process-head"><div class="label">Top processes</div>
+        <div class="process-sort" role="group" aria-label="Sort processes" data-noswipe>
+          <button type="button" data-sort="cpu">CPU</button><button type="button" data-sort="ram">Memory</button>
+        </div></div>
+        <div class="process-list" data-noswipe>
+          <table><thead><tr><th scope="col">Process</th><th scope="col">CPU</th><th scope="col">RAM</th></tr></thead><tbody></tbody></table>
+        </div>`;
+      const buttons = el.querySelectorAll(".process-sort button");
+      const sort = (by) => {
+        state.by = by;
+        el.dataset.processSort = by;
+        buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.sort === by)));
+        if (el._processMetrics) W.processes.update(el._processMetrics, el);
+      };
+      buttons.forEach((button) => button.onclick = () => sort(button.dataset.sort));
+      sort(state.by || "cpu");
+    },
     update(m, el) {
-      const top = Math.max(1, ...m.processes.map((p) => p.cpu));
-      el.querySelector(".procs").innerHTML = m.processes.map((p) =>
-        `<div style="--w:${Math.round((p.cpu / top) * 100)}%"><span>${esc(p.name)}</span><span>${p.cpu}%</span></div>`).join("");
+      el._processMetrics = m;
+      const memory = el.dataset.processSort === "ram";
+      const list = memory ? m.memory_processes || [...m.processes].sort((a, b) => b.mem - a.mem) : m.processes;
+      const markup = list.map(({ pid, name, cpu, mem, rss_mb }) => {
+        const ram = rss_mb == null ? `${mem}%` : rss_mb >= 1000 ? `${(rss_mb / 1000).toFixed(1)} GB` : `${Math.round(rss_mb)} MB`;
+        return `<tr><td title="${esc(name)} · PID ${esc(pid)}">${esc(name)}</td><td>${esc(cpu)}%</td><td>${esc(ram)}</td></tr>`;
+      }).join("") || '<tr><td colspan="3">No process samples yet.</td></tr>';
+      if (el._lastProcesses === markup) return;
+      el._lastProcesses = markup;
+      el.querySelector("tbody").innerHTML = markup;
     },
   };
 
@@ -288,8 +418,9 @@
       } else if (tab === "gpu" && m.gpu) {
         pct = m.gpu.percent; color = "#3ddc97"; spark = h("gpu", pct);
         right.innerHTML = `<div class="sm-sub">${esc(m.gpu.name || "GPU")}</div>
-          <div class="sm-stat"><span>Temperature</span><b>${m.gpu.temp}°C</b></div>
-          <div class="sm-stat"><span>Video memory</span><b>${(m.gpu.mem_used_mb / 1024).toFixed(1)} / ${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB</b></div>${bar((m.gpu.mem_used_mb / m.gpu.mem_total_mb) * 100)}`;
+          ${Number.isFinite(m.gpu.temp) ? `<div class="sm-stat"><span>Temperature</span><b>${m.gpu.temp}°C</b></div>` : ""}
+          ${gpuMemory(m.gpu) ? `<div class="sm-stat"><span>Video memory</span><b>${gpuMemory(m.gpu)}</b></div>` : ""}
+          ${m.gpu.mem_total_mb ? bar((m.gpu.mem_used_mb / m.gpu.mem_total_mb) * 100) : ""}`;
       } else if (tab === "disk") {
         const d = (m.disks || []).slice().sort((a, b) => b.percent - a.percent);
         pct = d.length ? d[0].percent : 0; color = "#ffb547"; spark = null; big = d.length ? d[0].mount : "–";
@@ -369,7 +500,7 @@
       sparkline(q(".sd-mem .sd-cv"), [ramH], 100, [purple]);
       if (gpu) {
         q(".sd-gpu .sd-val").textContent = Math.round(gpu.percent) + "%";
-        q(".sd-gpu .sd-sub").textContent = `${gpu.temp}°C · ${(gpu.mem_used_mb / 1024).toFixed(1)}/${(gpu.mem_total_mb / 1024).toFixed(0)} GB`;
+        q(".sd-gpu .sd-sub").textContent = gpuDetails(gpu) || gpu.name || "";
         q(".sd-gpu .sd-bar").innerHTML = meter(gpu.percent, green);
         sparkline(q(".sd-gpu .sd-cv"), [gpuH], 100, [green]);
       }
@@ -396,7 +527,7 @@
         html = head("Memory", Math.round(m.ram.percent) + "%", purple) + `<div class="sd-dsub">${m.ram.used_gb} of ${m.ram.total_gb} GB in use · last minute</div><canvas class="sd-dcv"></canvas><div class="sd-dlist"><div class="sd-dsub">Biggest memory users</div>${procRows(m.processes_mem || [], "mem", 4)}</div>`;
         draw = () => sparkline(q(".sd-dcv"), [ramH], 100, [purple]);
       } else if (k === "gpu" && gpu) {
-        html = head("GPU", Math.round(gpu.percent) + "%", green) + `<div class="sd-dsub">${esc(gpu.name || "GPU")} · ${gpu.temp}°C · video memory ${(gpu.mem_used_mb / 1024).toFixed(1)} / ${(gpu.mem_total_mb / 1024).toFixed(0)} GB</div><canvas class="sd-dcv"></canvas>${meter((gpu.mem_used_mb / gpu.mem_total_mb) * 100, green)}`;
+        html = head("GPU", Math.round(gpu.percent) + "%", green) + `<div class="sd-dsub">${esc([gpu.name || "GPU", gpuDetails(gpu)].filter(Boolean).join(" · "))}</div><canvas class="sd-dcv"></canvas>${gpu.mem_total_mb ? meter((gpu.mem_used_mb / gpu.mem_total_mb) * 100, green) : ""}`;
         draw = () => sparkline(q(".sd-dcv"), [gpuH], 100, [green]);
       } else if (k === "net") {
         html = head("Network", "↓ " + fmtBytes(m.net.down_bps), col(ac)) + `<div class="sd-dsub"><span style="color:${amber}">↑ ${fmtBytes(m.net.up_bps)} upload</span> · <span style="color:${col(ac)}">↓ ${fmtBytes(m.net.down_bps)} download</span> · last minute</div><canvas class="sd-dcv"></canvas>`;
@@ -497,14 +628,33 @@
 
   W.button = {
     title: "Control Deck button", icon: "🎛️", size: { w: 2, h: 2 },
-    mount(el, o, ctx) {
+    fields: [{ key: "compact", label: "Compact button", type: "bool" }],
+    mount(card, o, ctx) {
       const a = ctx.actions[o.action] || { label: "Unset", icon: "❔" };
+      const el = o.compact ? document.createElement("button") : card;
+      if (o.compact) {
+        el.type = "button";
+        el.classList.add("compact-control");
+        card.classList.add("control-button-card");
+        card.appendChild(el);
+      } else {
+        el.tabIndex = 0;
+        el.setAttribute("role", "button");
+      }
       el.classList.add("btn");
+      el.setAttribute("aria-label", a.label);
+      if (a.menu) {
+        el.setAttribute("aria-haspopup", "dialog");
+        el.classList.add("has-menu");
+      }
       if (o.label === false) el.classList.add("nolabel"); // icon-only button: the logo gets the whole card
       const hue = o.hue != null ? Number(o.hue) : hueOf(o.action || a.label);
       el.style.setProperty("--h", hue);
       // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
-      el.innerHTML = `<div class="icon">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
+      const icon = window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶");
+      el.innerHTML = o.compact
+        ? `<i aria-hidden="true">${icon}</i><span class="name">${esc(a.label)}</span>`
+        : `<div class="icon">${icon}</div><div class="name">${esc(a.label)}</div>`;
       if (window.ResizeObserver) new ResizeObserver(() => el.classList.toggle("btn-row", el.clientHeight > 0 && el.clientHeight < 84 && el.clientWidth > el.clientHeight * 1.4)).observe(el);   // a short wide card: icon beside the name
       const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
       const ripple = (e) => {
@@ -513,7 +663,21 @@
         el.appendChild(rip); setTimeout(() => rip.remove(), 650);
       };
       const flash = (ok, cls) => { const c = ok ? cls || "ok" : "err"; el.classList.add(c); setTimeout(() => el.classList.remove(c), 700); };
-      el.addEventListener("contextmenu", (e) => e.preventDefault()); // long-press must not open the browser menu
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (a.menu && (e.button === 2 || e.ctrlKey || e.pointerType === "mouse")) ctx.showActionMenu(o.action, a, el);
+      });
+      el.addEventListener("keydown", (e) => {
+        if (e.repeat) return;
+        if (a.menu && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+          e.preventDefault();
+          ctx.showActionMenu(o.action, a, el);
+        } else if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          if (a.repeat) ctx.runAction(o.action).then((r) => flash(r.ok));
+          else el.click();
+        }
+      });
 
       if (a.repeat) {
         // Volume up/down: tap = one step, hold = keep stepping (first repeat after 400 ms, then ~8 per second).
@@ -530,102 +694,89 @@
           await new Promise((r) => setTimeout(r, 400));
           while (holding && mine === token) {
             if (navigator.vibrate) navigator.vibrate(4);
-            if (!(await ctx.runAction(o.action)).ok) { flash(false); break; }
+            if (!(await ctx.runAction(o.action, { quiet: true })).ok) { flash(false); break; }
             await new Promise((r) => setTimeout(r, 110));
           }
         });
         for (const ev of ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"]) el.addEventListener(ev, stop);
         window.addEventListener("blur", stop);
-        return () => { stop(); window.removeEventListener("blur", stop); };
+        window.addEventListener("dockly-multitouch", stop);
+        return () => { stop(); window.removeEventListener("blur", stop); window.removeEventListener("dockly-multitouch", stop); };
       }
 
       // Apps / websites / commands: a tap focuses the window that is ALREADY open (or launches it if it isn't);
       // a long press (about half a second) always opens a NEW window or tab.
-      let timer = null, pressing = null, longFired = false;
-      const clearPress = () => { clearTimeout(timer); clearTimeout(pressing); el.classList.remove("pressing"); };
-      if (a.multi) {
+      let timer = null, press = null, longFired = false, sending = false, pressedAt = -Infinity;
+      const clearPress = () => { clearTimeout(timer); press = null; el.classList.remove("pressing"); };
+      const cancelPress = () => { clearPress(); longFired = false; };
+      if (a.multi || a.menu) {
         el.addEventListener("pointerdown", (e) => {
-          if (e.button > 0) return;
+          if (e.button !== 0 || !e.isPrimary) return;
           longFired = false;
-          pressing = setTimeout(() => el.classList.add("pressing"), 160);        // ring grows while you hold
+          press = { id: e.pointerId, x: e.clientX, y: e.clientY };
+          el.classList.add("pressing");
           timer = setTimeout(() => {
-            longFired = true; el.classList.remove("pressing"); ripple(e);
-            if (navigator.vibrate) navigator.vibrate([14, 40, 22]);
-            if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
-            tapAnim(); fire(true);
-          }, 520);
+            longFired = true;
+            clearPress();
+            if (navigator.vibrate) navigator.vibrate(12);
+            if (a.menu) {
+              ctx.showActionMenu(o.action, a, el, e);
+            } else {
+              window.DOCKLY_SOUND?.("tap");
+              tapAnim(); ripple(e); fire(true);
+            }
+          }, a.menu ? 460 : 520);
         });
-        for (const ev of ["pointerup", "pointerleave", "pointercancel"]) el.addEventListener(ev, clearPress);
+        el.addEventListener("pointermove", (e) => {
+          if (press?.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 10) {
+            clearPress();
+            longFired = true;
+          }
+        });
+        for (const ev of ["pointerup", "pointerleave", "pointercancel", "lostpointercapture"]) el.addEventListener(ev, clearPress);
+        window.addEventListener("dockly-multitouch", cancelPress);
       }
       async function fire(isNew) {
-        const busy = setTimeout(() => el.classList.add("busy"), 150);           // only show "working" if the PC is slow to answer
-        const r = await ctx.runAction(o.action, isNew ? { new: true } : undefined);
-        clearTimeout(busy); el.classList.remove("busy");
-        flash(r.ok, r.did === "focused" ? "focused" : "ok");
-        // the tap itself ticked once (see the click handler); this second buzz means "the PC did it": two light ticks = done, one long buzz = failed
-        // (100 ms later at the earliest: a PC that answers instantly must not land inside the tap's own tick, which iOS would swallow)
-        setTimeout(() => { if (navigator.vibrate) navigator.vibrate(r.ok ? [10, 45, 10] : [70, 50, 70]); }, 100);
+        if (sending || performance.now() - pressedAt < 300) return;
+        sending = true;
+        pressedAt = performance.now();
+        el.classList.add("busy");
+        el.setAttribute("aria-busy", "true");
+        try {
+          const r = await ctx.runAction(o.action, isNew ? { new: true } : undefined);
+          flash(r.ok, r.did === "focused" ? "focused" : "ok");
+          setTimeout(() => navigator.vibrate?.(r.ok ? [10, 45, 10] : [70, 50, 70]), 100);
+        } finally {
+          sending = false;
+          el.classList.remove("busy");
+          el.removeAttribute("aria-busy");
+        }
       }
       el.addEventListener("click", (e) => {
-        if (longFired) { longFired = false; return; }                           // the long press already did its thing
+        if (longFired && e.detail) { longFired = false; return; }               // the long press already did its thing
+        if (sending || performance.now() - pressedAt < 300) return;
         if (navigator.vibrate) navigator.vibrate(15);
         if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
         tapAnim(); ripple(e); fire(false);
       });
+      return () => { clearPress(); window.removeEventListener("dockly-multitouch", cancelPress); };
     },
   };
 
-
-  // ---------- Weather: big temperature, "Rainy - City", H/L, and a soft 3D-style cloud in the corner ----------
-  let svgSeq = 0;
-  function weatherArt(kind, night) { // inline SVG illustration, drawn with gradients (no image files); night = moon + darker clouds
-    const id = "wx" + ++svgSeq;
-    const dark = kind === "rain" || kind === "storm";
-    const c = dark ? ["#dfe4ef", "#98a0b3", "#525a6b", "#2d323e"] : night ? ["#d3d9ee", "#9aa3c4", "#59628a", "#2d3250"] : ["#ffffff", "#e3e7ef", "#a2a9b9", "#626a7b"];
-    const defs = `<defs>
-      <radialGradient id="${id}c" cx="32%" cy="20%" r="88%"><stop offset="0" stop-color="${c[0]}"/><stop offset=".42" stop-color="${c[1]}"/><stop offset=".78" stop-color="${c[2]}"/><stop offset="1" stop-color="${c[3]}"/></radialGradient>
-      <radialGradient id="${id}u" cx="40%" cy="38%" r="70%"><stop offset="0" stop-color="#fffbe0"/><stop offset=".45" stop-color="#ffd54a"/><stop offset="1" stop-color="#ff8f1f"/></radialGradient>
-      <filter id="${id}s" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".4"/></filter>
-      <filter id="${id}b"><feGaussianBlur stdDeviation="7"/></filter>
-      <radialGradient id="${id}o" cx="38%" cy="34%" r="75%"><stop offset="0" stop-color="#fffef4"/><stop offset=".6" stop-color="#dfe5f7"/><stop offset="1" stop-color="#aab4d6"/></radialGradient>
-      <filter id="${id}g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>`;
-    const blobs = [[58, 104, 36], [104, 78, 50], [152, 100, 40], [92, 114, 44], [138, 122, 34], [30, 122, 26], [180, 124, 24]];
-    const cloud = (tf = "") => `<g transform="${tf}" filter="url(#${id}s)">${blobs.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="url(#${id}c)"/>`).join("")}
-      ${blobs.map(([x, y, r]) => `<circle cx="${x - r * .3}" cy="${y - r * .34}" r="${r * .55}" fill="#fff" opacity="${dark ? ".16" : ".32"}" filter="url(#${id}b)"/>`).join("")}</g>`;
-    const sun = (cx, cy, r) => `<circle cx="${cx}" cy="${cy}" r="${r * 1.7}" fill="#ffb02e" opacity=".35" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}u)"/>`;
-    const moon = (cx, cy, r) => `<mask id="${id}m"><rect width="210" height="200" fill="#fff"/><circle cx="${cx + r * .55}" cy="${cy - r * .22}" r="${r * .86}" fill="#000"/></mask><circle cx="${cx}" cy="${cy}" r="${r * 1.6}" fill="#cfd9ff" opacity=".22" filter="url(#${id}g)"/><circle cx="${cx}" cy="${cy}" r="${r}" fill="url(#${id}o)" mask="url(#${id}m)"/>`;
-    const lamp = night ? moon : sun;   // the sky body: sun by day, crescent moon at night
-    let body = "";
-    if (kind === "clear") body = lamp(135, 90, 52);
-    else if (kind === "partly") body = lamp(78, 66, 38) + cloud("translate(22 22) scale(.86)");
-    else if (kind === "fog") body = [0, 1, 2, 3].map((i) => `<rect x="${24 + (i % 2) * 22}" y="${62 + i * 28}" width="${150 - (i % 2) * 18}" height="14" rx="7" fill="url(#${id}c)" opacity="${.95 - i * .15}"/>`).join("");
-    else {
-      body = cloud();
-      if (kind === "rain") body += [0, 1, 2, 3, 4, 5].map((i) => `<line x1="${62 + i * 21}" y1="${150 + (i % 2) * 8}" x2="${54 + i * 21}" y2="${172 + (i % 2) * 8}" stroke="#a8ceff" stroke-width="4" stroke-linecap="round" opacity=".85"/>`).join("");
-      if (kind === "storm") body += `<polygon points="118,128 94,168 112,168 102,196 140,150 120,150 132,128" fill="#ffd84a" stroke="#ffb400" stroke-width="2" stroke-linejoin="round"/>`;
-      if (kind === "snow") body += [[70, 158], [100, 172], [130, 156], [158, 170], [86, 186], [120, 190]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#fff" opacity=".9"/>`).join("");
-    }
-    return `<svg viewBox="0 0 210 200" xmlns="http://www.w3.org/2000/svg">${defs}${body}</svg>`;
-  }
-  // The animated sky behind the weather card: clouds drift across, rain / snow fall, stars twinkle at night. Pure CSS transforms (cheap).
-  function weatherSky(kind, night) {
-    const cl = { clear: 1, partly: 3, cloud: 5, fog: 4, rain: 5, storm: 5, snow: 4 }[kind] || 3;
-    const dk = kind === "rain" || kind === "storm" || kind === "cloud" || kind === "fog";
-    let h = "";
-    if (night && (kind === "clear" || kind === "partly")) for (let i = 0; i < 16; i++) h += `<i class="wx-star" style="left:${(i * 37 + 11) % 96}%;top:${(i * 53 + 7) % 62}%;animation-delay:${-(i % 7) * 0.6}s;animation-duration:${2.4 + (i % 4) * 0.7}s"></i>`;
-    for (let i = 0; i < cl; i++) h += `<i class="wx-cl${dk ? " dk" : ""}" style="top:${[6, 26, 46, 14, 36][i % 5]}%;--d:${34 + i * 9}s;--dl:${-i * 13}s;transform-origin:left;scale:${0.8 + (i % 3) * 0.25}"></i>`;
-    if (kind === "rain" || kind === "storm") for (let i = 0; i < 18; i++) h += `<i class="wx-drop" style="left:${(i * 29 + 5) % 100}%;animation-delay:${-(i * 0.17) % 1.2}s;animation-duration:${0.7 + (i % 4) * 0.12}s"></i>`;
-    if (kind === "snow") for (let i = 0; i < 16; i++) h += `<i class="wx-flake" style="left:${(i * 31 + 9) % 100}%;animation-delay:${-i * 0.9}s;animation-duration:${5 + (i % 5)}s"></i>`;
-    if (kind === "storm") h += `<i class="wx-flash"></i>`;
-    return h;
-  }
-  const WX = { // open-meteo weather_code -> illustration + text
-    0: ["clear", "Clear"], 1: ["clear", "Mostly clear"], 2: ["partly", "Partly cloudy"], 3: ["cloud", "Cloudy"], 45: ["fog", "Foggy"], 48: ["fog", "Foggy"],
-    51: ["rain", "Drizzle"], 53: ["rain", "Drizzle"], 55: ["rain", "Drizzle"], 56: ["rain", "Freezing drizzle"], 57: ["rain", "Freezing drizzle"],
-    61: ["rain", "Rainy"], 63: ["rain", "Rainy"], 65: ["rain", "Heavy rain"], 66: ["rain", "Freezing rain"], 67: ["rain", "Freezing rain"],
-    71: ["snow", "Snowy"], 73: ["snow", "Snowy"], 75: ["snow", "Heavy snow"], 77: ["snow", "Snow grains"], 80: ["rain", "Showers"], 81: ["rain", "Showers"], 82: ["rain", "Heavy showers"],
-    85: ["snow", "Snow showers"], 86: ["snow", "Snow showers"], 95: ["storm", "Stormy"], 96: ["storm", "Stormy"], 99: ["storm", "Stormy"],
+  // Open-Meteo WMO codes. The day/night variants are selected from the forecast.
+  const WX = {
+    0: ["clear", "Clear"], 1: ["clear", "Mostly clear"], 2: ["partly-cloudy", "Partly cloudy"], 3: ["overcast", "Overcast"],
+    45: ["fog", "Fog"], 48: ["fog", "Freezing fog"],
+    51: ["drizzle", "Drizzle"], 53: ["drizzle", "Drizzle"], 55: ["drizzle", "Heavy drizzle"],
+    56: ["sleet", "Freezing drizzle"], 57: ["sleet", "Freezing drizzle"],
+    61: ["rain", "Light rain"], 63: ["rain", "Rain"], 65: ["rain", "Heavy rain"],
+    66: ["sleet", "Freezing rain"], 67: ["sleet", "Freezing rain"],
+    71: ["snow", "Light snow"], 73: ["snow", "Snow"], 75: ["snow", "Heavy snow"], 77: ["snow", "Snow grains"],
+    80: ["rain", "Showers"], 81: ["rain", "Showers"], 82: ["rain", "Heavy showers"],
+    85: ["snow", "Snow showers"], 86: ["snow", "Heavy snow showers"],
+    95: ["thunderstorms", "Thunderstorms"], 96: ["thunderstorms", "Thunderstorms with hail"], 99: ["thunderstorms", "Thunderstorms with hail"],
   };
+  const weatherAssets = "/panel/vendor/meteocons";
 
   W.weather = {
     title: "Weather", icon: "⛅", size: { w: 4, h: 2 },
@@ -637,21 +788,54 @@
     mount(el, o) {
       el.classList.add("weather");
       const unitTxt = o.fahrenheit ? "F" : "C";
-      el.innerHTML = `<div class="wx-sky"></div><div class="wx-art"></div><div class="wx-text"><div class="wx-temp">–° ${unitTxt}</div><div class="wx-cond">${esc(o.city || "Weather")}</div></div><div class="wx-hl"></div>`;
-      const unit = o.fahrenheit ? "&temperature_unit=fahrenheit&wind_speed_unit=mph" : "";
-      let lastKind = "", got = false, dead = false;
-      const anim = o.anim !== false;   // option "Animated sky"
+      el.innerHTML = `<picture class="wx-art" hidden aria-hidden="true">
+          <source media="(prefers-reduced-motion: reduce)"><img alt="" decoding="async">
+        </picture>
+        <div class="wx-text">
+          <div class="wx-place">${glyph("map-pin")}<span>${esc(o.city || "Weather")}</span></div>
+          <div class="wx-temp"><span>–</span><small>°${unitTxt}</small></div>
+          <div class="wx-cond" aria-live="polite"></div>
+          <div class="wx-hl" hidden><span class="wx-high">${glyph("arrow-up-right")}<b></b></span>
+            <span class="wx-low">${glyph("arrow-down-right")}<b></b></span></div>
+        </div>`;
+      const unit = o.fahrenheit ? "&temperature_unit=fahrenheit" : "";
+      const picture = el.querySelector(".wx-art"), condition = el.querySelector(".wx-cond");
+      const range = el.querySelector(".wx-hl"), city = el.querySelector(".wx-place span");
+      let lastIcon = "", got = false, dead = false, loading = false;
       const show = (w, place) => {
-        const [kind, txt] = WX[w.code] || ["cloud", "Weather"];
-        el.querySelector(".wx-temp").textContent = `${Math.round(w.temp)}° ${unitTxt}`;
-        el.querySelector(".wx-cond").textContent = place ? `${txt} - ${place}` : txt;
-        el.querySelector(".wx-hl").textContent = `H:${Math.round(w.high)}° L:${Math.round(w.low)}°`;
-        const night = w.day != null ? !w.day : (() => { const hr = new Date().getHours(); return hr < 6 || hr >= 19; })();   // the PC says; else guess from the hour
-        const sig = kind + (night ? "n" : "d");
-        if (sig !== lastKind) {
-          lastKind = sig; el.querySelector(".wx-art").innerHTML = weatherArt(kind, night);
-          el.classList.toggle("wx-night", night); el.classList.toggle("wx-day", !night); el.classList.toggle("wx-anim", anim); el.dataset.wx = kind;
-          el.querySelector(".wx-sky").innerHTML = weatherSky(kind, night);
+        if (dead) return;
+        if (!Number.isFinite(w.temp)) throw Error("Missing temperature");
+        const [kind, description] = WX[w.code] || ["overcast", "Weather"];
+        const daylight = [1, true, "1"].includes(w.is_day);
+        const nighttime = [0, false, "0"].includes(w.is_day);
+        const needsDaylight = kind === "clear" || kind === "partly-cloudy";
+        const icon = daylight ? `${kind}-day` : nighttime ? `${kind}-night` : "";
+        const art = needsDaylight ? icon : kind;
+        el.dataset.sky = needsDaylight ? daylight ? kind : nighttime ? "night" : "unknown" : kind;
+        city.textContent = place || "Weather";
+        el.querySelector(".wx-temp span").textContent = Math.round(w.temp);
+        if (condition.textContent !== description) {
+          condition.textContent = description;
+          condition.title = description;
+        }
+        range.hidden = !Number.isFinite(w.high) || !Number.isFinite(w.low);
+        if (!range.hidden) {
+          el.querySelector(".wx-high b").textContent = `${Math.round(w.high)}°`;
+          el.querySelector(".wx-low b").textContent = `${Math.round(w.low)}°`;
+          range.setAttribute("aria-label", `High ${Math.round(w.high)}°, low ${Math.round(w.low)}°`);
+        }
+        if (art !== lastIcon) {
+          lastIcon = art;
+          const staticSource = picture.querySelector("source"), artwork = picture.querySelector("img");
+          if (art) {
+            const still = art.endsWith("-day");
+            staticSource.srcset = `${weatherAssets}/static/${art}.svg`;
+            artwork.src = `${weatherAssets}/${still ? "static" : "animated"}/${art}.svg`;
+          } else {
+            staticSource.removeAttribute("srcset");
+            artwork.removeAttribute("src");
+          }
+          picture.hidden = !art;
         }
         got = true;
       };
@@ -665,26 +849,33 @@
       };
       const direct = async () => {     // fallback: the phone asks Open-Meteo itself (needs a manual lat/lon)
         const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(Number(o.lat))}&longitude=${encodeURIComponent(Number(o.lon))}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto${unit}`);
+        if (!r.ok) throw Error(r.status);
         const j = await r.json();
-        show({ temp: j.current.temperature_2m, code: j.current.weather_code, high: j.daily.temperature_2m_max[0], low: j.daily.temperature_2m_min[0], day: j.current.is_day }, o.city);
+        show({ temp: j.current.temperature_2m, code: j.current.weather_code, is_day: j.current.is_day,
+          high: j.daily.temperature_2m_max[0], low: j.daily.temperature_2m_min[0] }, o.city);
       };
       const load = async () => {
-        if (window.DOCKLY_DEMO) {   // ?demo=1: fixed sample weather (documentation screenshots, no network)
-          el.querySelector(".wx-temp").textContent = "7° C"; el.querySelector(".wx-cond").textContent = o.city ? `Cloudy - ${o.city}` : "Cloudy";
-          el.querySelector(".wx-hl").textContent = "H:9° L:2°"; el.querySelector(".wx-art").innerHTML = weatherArt("cloud"); return;
+        if (dead || loading || document.hidden) return;
+        if (window.DOCKLY_DEMO) {
+          show({ temp: 7, code: 3, high: 9, low: 2 }, o.city);
+          return;
         }
+        loading = true;
         try { await viaAgent(); }
-        catch (e) {
-          // show WHY (so "unavailable" can be diagnosed): 401 = pair this phone again, 503 = the PC has no internet / location
-          const why = /^\d+$/.test(String(e.message)) ? ` (${e.message})` : e.message && e.message !== "Failed to fetch" ? ` (${String(e.message).slice(0, 28)})` : "";
-          if (o.auto) { if (!got && !dead) el.querySelector(".wx-cond").textContent = "Weather unavailable" + why; return; }
-          try { await direct(); } catch { if (!got) el.querySelector(".wx-cond").textContent = "Weather unavailable"; }
-        }
+        catch {
+          try {
+            if (o.auto || dead) throw Error();
+            await direct();
+          } catch {
+            if (!got && !dead) condition.textContent = "Weather unavailable";
+          }
+        } finally { loading = false; }
       };
       load();
-      const retry = setTimeout(() => { if (!got) load(); }, 20000);   // first try can fail while the PC is still waking its network
+      const retry = setTimeout(() => { if (!got) load(); }, 20000);
       const iv = setInterval(load, 15 * 60 * 1000);
-      return () => { dead = true; clearInterval(iv); clearTimeout(retry); };
+      document.addEventListener("visibilitychange", load);
+      return () => { dead = true; clearInterval(iv); clearTimeout(retry); document.removeEventListener("visibilitychange", load); };
     },
   };
 
@@ -869,54 +1060,118 @@
     },
   };
 
+  let hourglassId = 0;
+  function hourglass() {
+    const id = "sand-" + ++hourglassId;
+    return `<svg class="hourglass" viewBox="0 0 84 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="${id}-glass" x2="1" y2=".3">
+          <stop stop-color="#eaf7ff" stop-opacity=".38"/><stop offset=".26" stop-color="#a7dbff" stop-opacity=".05"/>
+          <stop offset=".72" stop-color="#eaf7ff" stop-opacity=".08"/><stop offset="1" stop-color="#eff9ff" stop-opacity=".4"/>
+        </linearGradient>
+        <linearGradient id="${id}-edge" x2="1" y2=".8">
+          <stop stop-color="#fff"/><stop offset=".36" stop-color="#c6e6ff" stop-opacity=".38"/>
+          <stop offset=".65" stop-color="#a2cefd" stop-opacity=".6"/><stop offset="1" stop-color="#fff"/>
+        </linearGradient>
+        <linearGradient id="${id}-gold" x2="0" y2="1">
+          <stop stop-color="#fff1c3"/><stop offset=".47" stop-color="#f2ca84"/><stop offset="1" stop-color="#d48f48"/>
+        </linearGradient>
+        <clipPath id="${id}-bowl"><path d="M19 15h46c0 16-6 24-16 31-3 2-3 6 0 8 10 7 16 15 16 31H19c0-16 6-24 16-31 3-2 3-6 0-8-10-7-16-15-16-31Z"/></clipPath>
+      </defs>
+      <path class="sand-glass" d="M16 13h52c0 18-6 27-17 34a4 4 0 0 0 0 6c11 7 17 16 17 34H16c0-18 6-27 17-34a4 4 0 0 0 0-6c-11-7-17-16-17-34Z"
+        fill="url(#${id}-glass)" stroke="url(#${id}-edge)" stroke-width="1.3"/>
+      <g clip-path="url(#${id}-bowl)" fill="url(#${id}-gold)">
+        <path class="sand-top" d="M15 22q14-2 27 3 12 4 27-2v23H15Z"/>
+        <path class="sand-floor" d="M16 94q12-6 18-21 8-18 16 0 6 16 18 21v6H16Z"/>
+        <path class="sand-stream" d="M42 49v34" stroke="#ffe5a3" stroke-width=".6" opacity=".45"/>
+        <circle class="sand-grain" cx="42" cy="49" r="1.08"/>
+        <circle class="sand-grain" cx="42" cy="49" r=".7"/>
+        <circle class="sand-grain" cx="42" cy="49" r=".85"/>
+      </g>
+      <path d="M21 19c1 12 4 17 10 22m-9 37c2-9 5-16 12-21" fill="none" stroke="#eef9ff" stroke-opacity=".58" stroke-linecap="round"/>
+      <rect x="13" y="9" width="58" height="5" rx="2.5" fill="url(#${id}-edge)"/>
+      <rect x="13" y="86" width="58" height="5" rx="2.5" fill="url(#${id}-edge)"/>
+      <path d="M22 10h37m-37 77h36" stroke="#fff" stroke-opacity=".65" stroke-linecap="round"/>
+    </svg>`;
+  }
+
   W.timer = {
     title: "Focus timer", icon: "⏱️", size: { w: 3, h: 2 },
     fields: [{ key: "minutes", label: "Minutes", type: "number", min: 1, max: 600 }],
     defaults: { minutes: 25 },
     mount(el, o, ctx) {
       el.classList.add("timer");
-      const total = Math.max(1, Number(o.minutes) || 25) * 60;
-      // State lives in ctx.state (kept across re-renders) so swiping pages doesn't reset the countdown.
-      // Time is tracked as an absolute end timestamp, so it stays right even if the tab was throttled.
+      const total = Math.round(Math.max(1, Number(o.minutes) || 25) * 60);
+      // Preserve the deadline while the card is offscreen or the browser is asleep.
       const st = ctx.state;
-      if (st.left == null) st.left = total;
-      let iv = null;
-      // Sand timer: the sand in the top bulb runs down into the bottom one as the time passes.
-      const GLASS = "M14 10H50C50 28 38 34 34 40C38 46 50 52 50 70H14C14 52 26 46 30 40C26 34 14 28 14 10Z";
-      const uid = "hg" + Math.random().toString(36).slice(2, 7);
-      el.innerHTML = `<div class="label">Focus timer</div><div class="gauge-row"><div class="hg"><svg viewBox="0 0 64 80">
-          <defs><clipPath id="${uid}"><path d="${GLASS}"/></clipPath></defs>
-          <path d="${GLASS}" class="hg-glass"/>
-          <g clip-path="url(#${uid})"><rect class="hg-top sand" x="0" width="64"/><rect class="hg-bot sand" x="0" width="64"/><line class="hg-fall" x1="32" x2="32" y1="38"/></g>
-          <rect class="hg-cap" x="9" y="4" width="46" height="5" rx="2.5"/><rect class="hg-cap" x="9" y="71" width="46" height="5" rx="2.5"/></svg></div>
-        <div class="gauge-info"><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div></div></div>`;
-      const big = el.querySelector(".big"), go = el.querySelector(".go"), hg = el.querySelector(".hg");
-      const sTop = el.querySelector(".hg-top"), sBot = el.querySelector(".hg-bot"), fall = el.querySelector(".hg-fall");
-      const remaining = () => (st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left);
-      const draw = () => {
-        const s = remaining();
-        big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-        const f = Math.min(1, Math.max(0, s / total));                      // fraction of the time still left
-        const topY = 38 - f * 28, botY = 70 - (1 - f) * 30;                   // sand levels (top bulb y 10..38, bottom 40..70)
-        sTop.setAttribute("y", topY); sTop.setAttribute("height", Math.max(0, 40 - topY));
-        sBot.setAttribute("y", botY); sBot.setAttribute("height", Math.max(0, 70 - botY));
-        fall.setAttribute("y2", botY); fall.style.display = st.endAt && f > 0 ? "" : "none";   // thin stream only while it runs
+      if (st.left == null || (st.total !== total && !st.endAt && !st.paused && st.left > 0)) st.left = total;
+      st.total = total;
+      let interval, shown;
+      el.innerHTML = `<div class="label">Focus timer</div>
+        <div class="focus-body">
+          <div class="focus-readout"><div class="big" role="timer" aria-label="Time remaining"></div>
+            <div class="focus-controls"><button class="go" type="button">Start</button>
+              <button class="reset" type="button">Reset</button></div>
+          </div>
+          <div class="hourglass-well">${hourglass()}</div>
+        </div><span class="sr-only focus-notice" role="status"></span>`;
+      const big = el.querySelector(".big"), go = el.querySelector(".go");
+      const art = el.querySelector(".hourglass"), notice = el.querySelector(".focus-notice");
+      const remaining = () => st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left;
+      const paint = (seconds = remaining()) => {
+        const mode = st.endAt ? "running" : seconds === 0 ? "done" : st.paused ? "paused" : "ready";
+        if (el.dataset.focus !== mode) {
+          el.dataset.focus = mode;
+          go.textContent = mode === "running" ? "Pause" : mode === "paused" ? "Resume" : "Start";
+        }
+        if (shown === seconds) return;
+        shown = seconds;
+        big.textContent = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+        const fill = Math.min(1, seconds / total);
+        art.style.setProperty("--sand-top", fill);
+        art.style.setProperty("--sand-floor", .23 + (1 - fill) * .77);
       };
-      const flip = () => { hg.classList.remove("flip"); void hg.offsetWidth; hg.classList.add("flip"); };
-      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; go.classList.add("go"); };
-      const run = () => {
-        go.textContent = "Pause";
-        iv = setInterval(() => {
-          draw();
-          if (remaining() <= 0) { stop(); st.left = total; draw(); flip(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
-        }, 500);
+      const stop = () => {
+        st.left = remaining();
+        st.endAt = null;
+        st.paused = st.left > 0;
+        clearInterval(interval);
       };
-      go.classList.add("go");
-      go.onclick = () => { if (st.endAt) return stop(); st.endAt = Date.now() + st.left * 1000; run(); };
-      el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); flip(); };
+      const tick = () => {
+        const seconds = remaining();
+        if (st.endAt && seconds === 0) {
+          stop();
+          notice.textContent = "Focus timer complete.";
+          navigator.vibrate?.([300, 150, 300]);
+        }
+        paint(seconds);
+      };
+      const run = () => { interval = setInterval(tick, 250); tick(); };
+      const reset = () => {
+        const wasEmpty = remaining() === 0;
+        stop();
+        st.left = total;
+        st.paused = false;
+        notice.textContent = "";
+        if (wasEmpty && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+          art.classList.add("turn");
+        }
+        paint();
+      };
+      art.addEventListener("animationend", ({ animationName }) => {
+        if (animationName === "hourglass-turn") art.classList.remove("turn");
+      });
+      go.onclick = () => {
+        if (st.endAt) { stop(); paint(); return; }
+        if (st.left === 0) reset();
+        st.endAt = Date.now() + st.left * 1000;
+        run();
+      };
+      el.querySelector(".reset").onclick = reset;
       if (st.endAt) run();
-      draw();
-      return () => clearInterval(iv);
+      else paint();
+      document.addEventListener("visibilitychange", tick);
+      return () => { clearInterval(interval); document.removeEventListener("visibilitychange", tick); };
     },
   };
 
@@ -934,6 +1189,12 @@
     muted: '<svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="wv" d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   };
   const speakerIcon = (vol) => (vol.muted ? IC.muted : vol.level < 40 ? IC.volLow : IC.volHigh);
+  function updateSpeaker(button, vol) {
+    const icon = speakerIcon(vol);
+    if (button._ic !== icon) { button._ic = icon; button.innerHTML = icon; }
+    button.title = `${vol.label} · Hold to choose output`;
+    button.setAttribute("aria-label", `${vol.muted ? "Unmute" : "Mute"} ${vol.label}`);
+  }
   const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -949,7 +1210,9 @@
   /** Shared behaviour for both cards. `ctl` = the controls container selector. */
   function bindPlayer(el, ctx, ctl) {
     const q = (s) => el.querySelector(s);
+    const track = q(".np-track");
     el._np = null; el._pend = null; el._seekHold = null;
+    let latest = null, playRequest = false, playPressedAt = -Infinity;
     const now = () => performance.now();
     const pos = () => {
       const s = el._np; if (!s) return 0;
@@ -959,15 +1222,24 @@
     };
     const draw = () => {
       const s = el._np; if (!s) return;
-      q(".cur").textContent = fmtTime(pos()); q(".dur").textContent = s.duration ? fmtTime(s.duration) : "live";
-      q(".np-track i").style.width = s.duration ? `${Math.min(100, (pos() / s.duration) * 100)}%` : "0%";
+      const position = pos();
+      q(".cur").textContent = fmtTime(position); q(".dur").textContent = s.duration ? fmtTime(s.duration) : "live";
+      MU.paintTrack(track, position, s.duration, s.canSeek, fmtTime);
     };
     const iv = setInterval(draw, 250);
     const seekTo = (sec) => {                                                       // tap/drag on the bar, or +-15 s
-      const s = el._np; if (!s || !s.duration) return;
+      const s = el._np; if (!s?.canSeek) return;
       sec = clamp(sec, 0, s.duration);
-      el._np = { ...s, position: sec, at: now(), scrub: null }; el._seekHold = { pos: sec, until: now() + 1300 };
-      draw(); ctx.media("seek", Math.round(sec), el._sid);
+      const at = now();
+      const hold = el._seekHold = { pos: sec, at, until: at + 4000 };
+      el._np = { ...s, position: sec, at, scrub: null };
+      draw();
+      ctx.media("seek", Math.round(sec), el._sid).then((ok) => {
+        if (ok || el._seekHold !== hold || !el._np) return;
+        el._seekHold = null;
+        el._np = { ...el._np, position: latest.position, at: now() };
+        draw();
+      });
     };
     // fit(): decide what is shown from the card's real size. Narrow card -> only the important controls.
     const fit = () => { const w = el.clientWidth; el.classList.toggle("w-xs", w < 300); el.classList.toggle("w-sm", w >= 300 && w < 480); el.classList.toggle("w-md", w >= 480); };
@@ -978,36 +1250,59 @@
       if (navigator.vibrate) navigator.vibrate(10);
       const c = b.dataset.c;
       if (c === "playpause") {
+        if (playRequest || now() - playPressedAt < 300) return;
+        playRequest = true;
+        playPressedAt = now();
+        b.setAttribute("aria-busy", "true");
         const s = el._np, playing = s ? !s.playing : true;
         if (s) el._np = { ...s, position: pos(), at: now(), playing };
-        el._pend = { val: playing, until: now() + 1500 };                          // don't let a stale server update flip it back
-        el.classList.toggle("paused", !playing); MU.anim(b, "pop"); ctx.media("playpause", undefined, el._sid);
+        const pending = el._pend = { val: playing, until: now() + 1500 };
+        el.classList.toggle("paused", !playing);
+        MU.anim(b, "pop");
+        ctx.media("playpause", undefined, el._sid).then((ok) => {
+          if (ok || el._pend !== pending) return;
+          el._pend = null;
+          if (latest) el._np = { ...el._np, playing: latest.playing, position: latest.position, at: now() };
+          el.classList.toggle("paused", !latest?.playing);
+          draw();
+        }).finally(() => { playRequest = false; b.removeAttribute("aria-busy"); });
       } else if (c === "prev" || c === "next") { MU.anim(b, c === "prev" ? "nudgeL" : "nudgeR"); ctx.media(c, undefined, el._sid); }
       else if (c === "back" || c === "fwd") { MU.anim(b, c === "back" ? "spinL" : "spinR"); seekTo(pos() + (c === "back" ? -15 : 15)); }
       else if (c === "shuffle" || c === "repeat") { b.classList.toggle("on"); MU.anim(b, "pop"); ctx.media(c, undefined, el._sid); }
     });
-    MU.scrub(q(".np-track"), () => el._np && el._np.duration,
-      (ratio) => { el._np.scrub = ratio; draw(); }, (ratio) => seekTo(ratio * el._np.duration));
+    const scrubber = MU.scrub(track, () => el._np?.canSeek && el._np.duration, pos,
+      (ratio) => { el._np.scrub = ratio; draw(); }, (ratio) => seekTo(ratio * el._np.duration),
+      () => { if (el._np) el._np.scrub = null; draw(); });
 
     return {
-      cleanup: () => { clearInterval(iv); if (ro) ro.disconnect(); },
+      cleanup: () => { scrubber.cleanup(); clearInterval(iv); if (ro) ro.disconnect(); },
       none() {
-        el.classList.add("idle", "paused"); el._np = null;
+        scrubber.cancel();
+        el._seekHold = null;
+        el.classList.add("idle", "paused"); el._np = el._pend = latest = null;
         q(".np-t").textContent = "Nothing playing"; q(".np-a").textContent = "Play something on your PC";
         q(".np-art").style.backgroundImage = ""; q(".np-art").textContent = "♪"; el.style.setProperty("--art", "none"); el._art = undefined;
         const ai = q(".np-appic"); if (ai) ai.innerHTML = "";
-        q(".cur").textContent = "0:00"; q(".dur").textContent = "0:00"; q(".np-track i").style.width = "0%";
+        q(".cur").textContent = "0:00"; q(".dur").textContent = "0:00";
+        MU.paintTrack(track, 0, 0, false, fmtTime);
       },
       show(md) {
+        const canSeek = md.can_seek !== false && md.duration > 0;
+        if (!canSeek || (latest && MU.trackKey(latest) !== MU.trackKey(md))) {
+          el._seekHold = null;
+          scrubber.cancel();
+        }
+        latest = md;
         el.classList.remove("idle");
         const t = now();
-        let playing = md.playing, position = md.position;
-        if (el._pend && t < el._pend.until) playing = el._pend.val;                  // our tap wins for a moment
-        if (el._seekHold && t < el._seekHold.until && Math.abs(md.position - el._seekHold.pos) > 2) position = el._seekHold.pos;
+        let playing = md.playing;
+        const [position, seekHold] = MU.seekPosition(el._seekHold, md, t);
+        el._seekHold = seekHold;
+        if (el._pend && (t >= el._pend.until || playing === el._pend.val)) el._pend = null;
+        if (el._pend) playing = el._pend.val;
         el.classList.toggle("paused", !playing);
         const keepScrub = el._np && el._np.scrub != null ? el._np.scrub : null;
-        el._np = { position, duration: md.duration, playing, at: t, scrub: keepScrub };
-        const canSeek = md.can_seek !== false && md.duration > 0;
+        el._np = { position, duration: md.duration, playing, at: t, scrub: keepScrub, canSeek };
         el.classList.toggle("no-seek", !canSeek);
         q(".np-t").textContent = md.title; q(".np-a").textContent = md.artist || md.album || "";
         const ai = q(".np-appic"), key = MU.appIcon(md.app);
@@ -1129,19 +1424,18 @@
       const p = bindPlayer(el, ctx, ".np-ctl");
       el._player = p; playlistUi(el, o);
       stackSetup(el, ctx, () => el._lastM && W.nowplaying.update(el._lastM, el));
-      el.querySelector('[data-c="mute"]').addEventListener("click", (e) => {
-        if (navigator.vibrate) navigator.vibrate(10);
-        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted");
-        el.classList.toggle("vmuted", nowMuted); b.innerHTML = nowMuted ? IC.muted : IC.volHigh; MU.anim(b, "pop"); ctx.volume({ mute: "toggle" });
-      });
-      return p.cleanup;
+      const stopMute = ctx.audio.bindSpeaker(el.querySelector('[data-c="mute"]'));
+      return () => { p.cleanup(); stopMute(); };
     },
     update(m, el) {
       el._lastM = m;
-      const md0 = m.media || (window.DOCKLY_DEMO ? demoMedia() : null), vol = m.volume, mb = el.querySelector('[data-c="mute"]');
+      const md0 = m.media || (window.DOCKLY_DEMO ? demoMedia() : null);
       const md = md0 ? stackShow(el, md0) : null;
-      mb.style.display = vol ? "" : "none";
-      if (vol) { el.classList.toggle("vmuted", vol.muted); const ic = speakerIcon(vol); if (mb._ic !== ic) { mb._ic = ic; mb.innerHTML = ic; } }
+      const vol = m.volume, mb = el.querySelector('[data-c="mute"]');
+      if (vol) {
+        el.classList.toggle("vmuted", vol.muted);
+        updateSpeaker(mb, vol);
+      }
       if (!md) return el._player.none();
       el._player.show(md);
     },
@@ -1154,7 +1448,7 @@
     mount(el, o, ctx) {
       el.classList.add("np", "mc", "idle", "paused");
       el.dataset.player = "1";
-      el.innerHTML = `<div class="mc-in"><div class="mc-vol" data-noswipe><span class="pct">50</span><div class="vtrack" role="slider" aria-label="Volume" aria-orientation="vertical"><i></i></div><button class="mute" aria-label="Mute">${IC.volHigh}</button></div><div class="mc-main">
+      el.innerHTML = `<div class="mc-in"><div class="mc-vol" data-noswipe><span class="pct">50</span><input type="range" min="0" max="100" value="50" orient="vertical" aria-label="Volume" /><button class="mute" aria-label="Mute">${IC.volHigh}</button></div><div class="mc-main">
         <div class="mc-top"><div class="np-art">♪</div>
           <div class="np-main"><div class="np-head"><span class="np-appic"></span><span class="label np-app">What's playing</span><span class="eq"><i></i><i></i><i></i><i></i></span></div>
             <div class="np-t">Nothing playing</div><div class="np-a">Play something on your PC</div></div></div>
@@ -1166,43 +1460,27 @@
       const p = bindPlayer(el, ctx, ".mc-ctl");
       el._player = p; playlistUi(el, o, el.querySelector(".mc-in"));
       stackSetup(el, ctx, () => el._lastM && W.mediacontrol.update(el._lastM, el));
-      // volume: a VERTICAL slider - drag (or tap) up = louder, down = quieter (sent ~10x/s); tap the speaker to mute
-      const vt = q(".mc-vol .vtrack"), pct = q(".mc-vol .pct");
-      let dragging = false, active = false, lastSend = 0, hold = null, level = 50;
-      const slider = { get value() { return level; }, set value(v) { level = Math.round(+v); vt.style.setProperty("--fill", level + "%"); }, style: vt.style };
-      const fromY = (e) => { const r = vt.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(100, (1 - (e.clientY - r.top) / r.height) * 100))); };
-      const col = q(".mc-vol");   // the whole column is the touch target, so the thin bar is still easy to grab
-      let liveT = null;
-      const awake = () => { col.classList.add("live"); clearTimeout(liveT); liveT = setTimeout(() => col.classList.remove("live"), 2600); };   // grey until you touch it
-      const move = (e, final) => {
-        awake();
-        const before = level; slider.value = fromY(e); pct.textContent = level; dragging = true;
-        if (Math.floor(level / 5) !== Math.floor(before / 5) && navigator.vibrate) navigator.vibrate(4);   // a soft tick every 5 %
-        const t = performance.now(); if (final || t - lastSend > 90) { lastSend = t; ctx.volume({ level }); }
-        clearTimeout(hold); hold = setTimeout(() => { dragging = false; }, 450);
-      };
-      col.addEventListener("pointerdown", (e) => { if (e.target.closest(".mute")) return; active = true; try { col.setPointerCapture(e.pointerId); } catch {} move(e); });
-      col.addEventListener("pointermove", (e) => { if (active) move(e); });
-      col.addEventListener("pointerup", (e) => { if (!active) return; active = false; move(e, true); });
-      col.addEventListener("pointercancel", () => { active = false; });
-      q(".mute").addEventListener("click", (e) => {
-        if (navigator.vibrate) navigator.vibrate(10);
-        const b = e.currentTarget, nowMuted = !el.classList.contains("vmuted"); awake();
-        el.classList.toggle("vmuted", nowMuted); b.innerHTML = nowMuted ? IC.muted : IC.volHigh; pct.textContent = nowMuted ? "mute" : slider.value;
-        MU.anim(b, "pop"); ctx.volume({ mute: "toggle" });
-      });
-      el._vol = { slider, pct, isDragging: () => dragging };
-      return () => { p.cleanup(); clearTimeout(hold); };
+      const slider = q(".mc-vol input"), pct = q(".mc-vol .pct");
+      const drag = ctx.audio.bindSlider(slider, (level) => { pct.textContent = level; slider.style.setProperty("--fill", `${level}%`); });
+      const stopMute = ctx.audio.bindSpeaker(q(".mute"));
+      el._vol = { slider, pct, drag };
+      return () => { p.cleanup(); stopMute(); drag.dispose(); };
     },
     update(m, el) {
       el._lastM = m;
       const q = (s) => el.querySelector(s), md0 = m.media || (window.DOCKLY_DEMO ? demoMedia() : null), vol = m.volume;
       const md = md0 ? stackShow(el, md0) : null;
-      q(".mc-vol").style.display = vol ? "" : "none";
-      if (vol && !el._vol.isDragging()) {
-        el._vol.slider.value = vol.level; el._vol.pct.textContent = vol.muted ? "mute" : vol.level;
-        const mb = q(".mute"), ic = speakerIcon(vol); if (mb._ic !== ic) { mb._ic = ic; mb.innerHTML = ic; }
-        el.classList.toggle("vmuted", vol.muted); el._vol.slider.style.setProperty("--fill", vol.level + "%");
+      if (vol) {
+        const { slider, pct, drag } = el._vol;
+        slider.disabled = !vol.available;
+        slider.setAttribute("aria-label", `Volume · ${vol.label}`);
+        if (!drag.busy()) {
+          slider.value = vol.level ?? 0;
+          pct.textContent = vol.available ? (vol.muted ? "mute" : vol.level) : "—";
+          slider.style.setProperty("--fill", `${vol.level ?? 0}%`);
+        }
+        updateSpeaker(q(".mute"), vol);
+        el.classList.toggle("vmuted", vol.muted);
       }
       const sh = q('[data-c="shuffle"]'), rp = q('[data-c="repeat"]');
       if (!md) { el._player.none(); sh.style.visibility = rp.style.visibility = "hidden"; return; }
@@ -1210,6 +1488,253 @@
       el._player.show(md);
       sh.style.visibility = md.shuffle == null ? "hidden" : ""; sh.classList.toggle("on", !!md.shuffle);
       rp.style.visibility = md.repeat == null ? "hidden" : ""; rp.classList.toggle("on", md.repeat > 0); rp.classList.toggle("one", md.repeat === 1);
+    },
+  };
+
+  W.codex = {
+    title: "Codex projects and activity", icon: "⌘", size: { w: 8, h: 4 },
+    mount(el, _options, { state }) {
+      const page = window.parent === window;
+      el.classList.add("codex-chats");
+      el.innerHTML = `<div class="codex-head">
+        <span class="codex-badge">${glyph("terminal")}</span><strong>Codex</strong>
+        <a class="codex-approvals-link" hidden data-noswipe>${glyph("shield-check")}<span>Approvals</span></a>
+      </div><div class="codex-views" role="group" aria-label="Codex views" data-noswipe>
+        <button type="button" data-view="projects" aria-pressed="true">Projects</button>
+        <button type="button" data-view="activity" aria-pressed="false">Activity<span class="codex-active-count" hidden></span></button>
+        <button type="button" data-view="recent" aria-pressed="false">Recent</button>
+      </div><div class="codex-rows" data-noswipe></div><p class="codex-status" role="status">Loading Codex…</p>`;
+      const rows = el.querySelector(".codex-rows");
+      const status = el.querySelector(".codex-status");
+      const approvalsLink = el.querySelector(".codex-approvals-link");
+      const views = el.querySelector(".codex-views");
+      const count = el.querySelector(".codex-active-count");
+      const endpoint = "/api/codex/chats";
+      const recentCount = 4;
+      const projectChatCount = 3;
+      const controller = new AbortController();
+      const expanded = state.codexProjects ||= new Set();
+      const opening = new Set();
+      let view = state.codexView || "projects";
+      let deck, fetching = false;
+      let previous = "";
+      const flags = { approval: "Needs approval", input: "Needs input", active: "Running", systemError: "Needs attention" };
+      const options = () => ({ headers: window.DOCKLY_AUTH(), signal: controller.signal, cache: "no-store" });
+
+      function chatRow(chat, includeProject) {
+        const flag = flags[chat.state];
+        const detail = [includeProject ? chat.project : null, chat.branch,
+          chat.parent ? `Subagent of ${chat.parent}` : chat.agent ? "Subagent" : null].filter(Boolean).join(" · ");
+        const title = chat.agent && chat.agent !== chat.title ? `${chat.agent} · ${chat.title}` : chat.title;
+        return `<button type="button" data-id="${esc(chat.id)}" data-key="chat:${esc(chat.id)}" data-state="${esc(chat.state)}"${opening.has(chat.id) ? " disabled" : ""}
+          title="${esc([`Open ${title} on the desktop`, flag].filter(Boolean).join(" · "))}">
+          <span class="chat-icon">${glyph(chat.agent ? "activity" : "message-square")}</span>
+          <span class="chat-main"><span class="chat-title">${esc(title)}</span><span class="chat-detail">${esc(detail)}</span></span>
+          ${flag ? `<small class="chat-state">${esc(flag)}</small>` : ""}
+          <span class="chat-open">${glyph("arrow-up-right")}</span>
+        </button>`;
+      }
+
+      function render() {
+        if (!deck) return;
+        const { activity = [], projects = [], chats = [], activity_source: source, more_activity: more } = deck;
+        const focused = rows.contains(document.activeElement) ? document.activeElement.dataset.key : null;
+        for (const group of rows.querySelectorAll("details[data-project]")) {
+          if (group.open) expanded.add(group.dataset.project);
+          else expanded.delete(group.dataset.project);
+        }
+        views.querySelectorAll("[data-view]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.view === view));
+        });
+        count.hidden = !activity.length;
+        count.textContent = activity.length ? ` ${activity.length}` : "";
+
+        if (view === "projects") {
+          rows.innerHTML = projects.map(({ id, name, chats: group }) => `<details data-project="${esc(id)}"${expanded.has(id) ? " open" : ""}>
+            <summary data-key="project:${esc(id)}">${glyph("folder")}<span>${esc(name)}</span>
+              </summary>
+            <div class="codex-project-rows">${group.length ? group.slice(0, projectChatCount).map((chat) => chatRow(chat, false)).join("")
+              : '<p class="codex-inline-status">No recent chats in this project.</p>'}</div>
+          </details>`).join("");
+        } else {
+          rows.innerHTML = (view === "activity" ? activity : chats.slice(0, recentCount)).map((chat) => chatRow(chat, true)).join("");
+        }
+        if (focused) Array.from(rows.querySelectorAll("[data-key]"))
+          .find((element) => element.dataset.key === focused)?.focus({ preventScroll: true });
+
+        if (deck.status === "unavailable") status.textContent = "Install the Codex CLI or ChatGPT desktop app.";
+        else if (deck.status === "offline") status.textContent = "Could not read Codex chats. Retrying…";
+        else if (view === "activity") {
+          status.textContent = source !== "live" ? "Live activity is unavailable. Open Codex on the Mac."
+            : more ? "Showing activity from the available chats." : activity.length ? "" : "No running or waiting chats on this App Server.";
+        } else if (view === "projects") status.textContent = projects.length ? "" : "No Codex projects or workspaces yet.";
+        else status.textContent = chats.length ? "" : "No recent local Codex chats.";
+      }
+
+      views.addEventListener("click", (event) => {
+        const button = event.target.closest("[data-view]");
+        if (!button || view === button.dataset.view) return;
+        state.codexView = view = button.dataset.view;
+        render();
+        rows.scrollTop = 0;
+      });
+      rows.addEventListener("toggle", (event) => {
+        const current = event.target;
+        if (!current.matches("details[data-project]") || !current.open) return;
+        for (const group of rows.querySelectorAll("details[open]")) {
+          if (group !== current) group.open = false;
+        }
+      }, { capture: true });
+      rows.addEventListener("click", async (event) => {
+        const button = event.target.closest("button[data-id]");
+        if (!page || !button || button.disabled) return;
+        const id = button.dataset.id;
+        opening.add(id);
+        button.disabled = true;
+        try {
+          const opened = await fetch(`${endpoint}/${encodeURIComponent(id)}/open`, { ...options(), method: "POST" });
+          if (!controller.signal.aborted) status.textContent = opened.ok ? "Opened on the desktop." : "Could not open the chat.";
+        } catch {
+          if (!controller.signal.aborted) status.textContent = "Could not reach the Dockly agent.";
+        } finally {
+          opening.delete(id);
+          for (const row of rows.querySelectorAll("button[data-id]")) {
+            if (row.dataset.id === id) row.disabled = false;
+          }
+        }
+      });
+
+      async function refresh() {
+        if (document.hidden || fetching) return;
+        fetching = true;
+        try {
+          const response = await fetch(endpoint, options());
+          if (!response.ok) throw Error();
+          const data = await response.json();
+          approvalsLink.hidden = !data.approvals?.url || !data.approvals?.count;
+          if (!approvalsLink.hidden) {
+            approvalsLink.href = data.approvals.url;
+            approvalsLink.querySelector("span").textContent = data.approvals.count ? `Approvals (${data.approvals.count})` : "Approvals";
+          }
+          const key = JSON.stringify([data.status, data.chats, data.projects, data.activity, data.activity_source, data.more_activity]);
+          if (key === previous) return;
+          previous = key;
+          deck = data;
+          if (!data.projects && view === "projects") view = "recent";
+          render();
+        } catch {
+          if (!controller.signal.aborted) {
+            previous = "";
+            deck = { status: "offline" };
+            render();
+          }
+        } finally { fetching = false; }
+      }
+      if (!page) approvalsLink.onclick = (event) => event.preventDefault();
+      refresh();
+      const timer = setInterval(refresh, 5000);
+      document.addEventListener("visibilitychange", refresh, { signal: controller.signal });
+      return () => { clearInterval(timer); controller.abort(); };
+    },
+  };
+
+  W.codexlimits = {
+    title: "Codex usage limits", icon: "◴", size: { w: 4, h: 4 }, fullWidth: true,
+    mount(el, _options, { state }) {
+      el.classList.add("codex-limits");
+      el.innerHTML = `<div class="limit-face">
+        <header class="limit-heading"><strong>Usage limits</strong><span class="limit-reset"></span></header>
+        <div class="limit-stage">
+          <div class="limit-gauge" role="meter" aria-valuemin="0" aria-valuemax="100" hidden></div>
+        </div>
+        <div class="limit-windows" role="group" aria-label="Usage windows" data-noswipe hidden></div>
+        <p class="codex-status" role="status">Loading usage…</p>
+      </div>`;
+      const gauge = el.querySelector(".limit-gauge");
+      const choices = el.querySelector(".limit-windows");
+      const resetLabel = el.querySelector(".limit-reset");
+      const status = el.querySelector(".codex-status");
+      const controller = new AbortController();
+      let windows = [], windowLabels = "";
+
+      function dialPosition(percent, radius) {
+        const angle = Math.PI * percent / 100;
+        const x = 50 - Math.cos(angle) * radius / 2;
+        const y = 100 - Math.sin(angle) * radius;
+        return `--dial-x:${x.toFixed(2)}%;--dial-y:${y.toFixed(2)}%`;
+      }
+      const ticks = Array.from({ length: 15 }, (_, index) =>
+        `<i class="limit-tick" style="${dialPosition((index + 1) * 6.25, 96)}"></i>`).join("");
+      gauge.innerHTML = `<div aria-hidden="true">
+        <span class="limit-rail"></span><span class="limit-arc"></span>${ticks}
+        <i class="limit-marker"></i>
+        <strong class="limit-reading"><span><b></b><sup>%</sup></span><small>left</small></strong>
+        <span class="limit-scale"><span>0%</span><span>100%</span></span>
+      </div>`;
+      const marker = gauge.querySelector(".limit-marker");
+      const reading = gauge.querySelector(".limit-reading b");
+
+      function label(minutes) {
+        if (minutes === 10080) return "Weekly";
+        if (minutes === 1440) return "Daily";
+        if (!minutes) return "Usage window";
+        if (minutes % 1440 === 0) return `${minutes / 1440}-day`;
+        return minutes % 60 === 0 ? `${minutes / 60}-hour` : `${minutes}-min`;
+      }
+      const resetTime = new Intl.DateTimeFormat([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+      function showWindow(index) {
+        const selected = windows[index];
+        gauge.hidden = !selected;
+        resetLabel.textContent = selected?.reset || "";
+        if (!selected) return;
+        const { title, remaining } = selected;
+        state.usageWindow = title;
+        el.dataset.reserve = remaining <= 10 ? "critical" : remaining <= 25 ? "low" : "healthy";
+        gauge.setAttribute("aria-label", `${title} remaining`);
+        gauge.setAttribute("aria-valuenow", String(remaining));
+        gauge.setAttribute("aria-valuetext", `${remaining}% remaining`);
+        gauge.style.setProperty("--limit-angle", `${remaining * 1.8}deg`);
+        marker.style.cssText = dialPosition(remaining, 86);
+        reading.textContent = String(remaining);
+        for (const button of choices.querySelectorAll("button")) {
+          button.setAttribute("aria-pressed", String(Number(button.dataset.window) === index));
+        }
+      }
+      choices.addEventListener("click", (event) => {
+        const button = event.target.closest("button[data-window]");
+        if (button) showWindow(Number(button.dataset.window));
+      });
+      async function refresh() {
+        if (document.hidden) return;
+        try {
+          const response = await fetch("/api/codex/limits", { headers: window.DOCKLY_AUTH(), signal: controller.signal, cache: "no-store" });
+          if (!response.ok) throw Error();
+          const { windows: periods, reset_credits: credits } = await response.json();
+          const records = periods.map(({ label: group, minutes, used, resets_at: reset }) => {
+            const remaining = Math.max(0, Math.min(100, 100 - Math.round(used)));
+            const title = [group, label(minutes)].filter(Boolean).join(" · ");
+            const date = reset > 0 && reset < 8.64e12 ? resetTime.format(new Date(reset * 1000)) : "";
+            return { remaining, title, reset: date ? `Resets ${date}` : "", icon: minutes >= 1440 ? "chart-no-axes-column" : "clock" };
+          });
+          const labels = JSON.stringify(records.map(({ title, icon }) => [title, icon]));
+          if (labels !== windowLabels) {
+            windowLabels = labels;
+            choices.innerHTML = records.map(({ title, icon }, index) => `<button type="button" class="limit-choice" data-window="${index}" title="${esc(title)}">
+              <span class="limit-choice-icon">${glyph(icon)}</span><span class="limit-choice-label">${esc(title)}</span></button>`).join("");
+          }
+          windows = records;
+          choices.hidden = !windows.length;
+          choices.classList.toggle("limit-pair", windows.length === 2);
+          showWindow(Math.max(0, windows.findIndex(({ title }) => title === state.usageWindow)));
+          status.textContent = !records.length ? "Usage limits unavailable." : credits > 0
+            ? `${credits} reset ${credits === 1 ? "credit" : "credits"} available` : "";
+        } catch {
+          if (!controller.signal.aborted) status.textContent = "Usage limits unavailable. Retrying…";
+        }
+      }
+      refresh();
+      const interval = setInterval(refresh, 60000);
+      return () => { controller.abort(); clearInterval(interval); };
     },
   };
 

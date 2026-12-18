@@ -1,12 +1,14 @@
 /* Panel runtime: gets the layout, builds the grid, streams metrics over WebSocket.
    Also runs inside the Settings editor's live preview (PREVIEW): there the layout is pushed in with
-   postMessage so unsaved edits show instantly, and buttons never fire real actions. */
+   postMessage so unsaved edits show instantly. Only explicit shortcut selections can launch through Settings. */
 (function () {
   const W = window.DOCKLY_WIDGETS;
   const esc = window.DOCKLY_ESC;
   const grid = document.getElementById("grid");
   const statusEl = document.getElementById("status");
+  const feedbackEl = document.getElementById("actionFeedback");
   const pager = document.getElementById("pager");
+  const shortcutWheel = window.DOCKLY_SHORTCUT_WHEEL;
   const PREVIEW = window.parent !== window;
 
   // ---------- real viewport size ----------
@@ -70,6 +72,14 @@
     root.setProperty("--accent2", `rgb(${a2.join(",")})`); root.setProperty("--accent2-rgb", a2.join(", "));
     root.setProperty("--accent3-rgb", shiftHue(t.accent, 150).join(", ")); root.setProperty("--accent4-rgb", shiftHue(t.accent, 215).join(", "));   // the Liquid glass backdrop follows your accent colour
     root.setProperty("--bg", t.background);
+    const wallpaper = t.wallpaper || "builtin";
+    const preset = { builtin: "atlantic", mountains: "mountains", forest: "forest" }[wallpaper];
+    const image = preset ? `/panel/wallpapers/${preset}.jpg`
+      : /^[a-f0-9]{64}$/.test(wallpaper) ? `/api/wallpaper/${wallpaper}${PREVIEW && token ? "?token=" + encodeURIComponent(token) : ""}`
+      : "";
+    root.setProperty("--wallpaper", image ? `url("${image}")` : "none");
+    root.setProperty("--wallpaper-shade", Math.max(0, Math.min(80, t.wallpaper_dim ?? 22)) / 100);
+    document.body.classList.toggle("has-wallpaper", !!image);
     root.setProperty("--radius", (t.radius ?? 22) + "px");
     root.setProperty("--gap", ({ compact: 6, cozy: 10, roomy: 16 }[t.density || "cozy"]) + "px");
     document.body.dataset.card = t.card || "glass";
@@ -97,6 +107,25 @@
     clearTimeout(statusTimer);
     if (cls === "ok") statusTimer = setTimeout(() => statusEl.classList.remove("show"), 1800);
   };
+  function actionError(message) {
+    setStatus(String(message || "The computer could not run this action").split("\n")[0], "bad action-error");
+    statusTimer = setTimeout(() => statusEl.classList.remove("show"), 4200);
+  }
+  let feedbackId = 0, feedbackTimer;
+  function actionFeedback(label) {
+    if (PREVIEW) return () => {};
+    const id = ++feedbackId;
+    clearTimeout(feedbackTimer);
+    feedbackEl.dataset.state = "sending";
+    feedbackEl.textContent = `${label} · Sending…`;
+    return (message, duration = 1300) => {
+      if (id !== feedbackId) return;
+      if (!message) { feedbackEl.removeAttribute("data-state"); return; }
+      feedbackEl.dataset.state = "done";
+      feedbackEl.textContent = message;
+      feedbackTimer = setTimeout(() => feedbackEl.removeAttribute("data-state"), duration);
+    };
+  }
 
   // Pairing screen: one-time code (shown on the PC) -> the server remembers this phone with a cookie, for good.
   function askForToken(msg) {
@@ -123,37 +152,102 @@
 
   // Run a Control Deck action. opts.new = long-press: open a NEW window/tab instead of focusing the one already open.
   // Returns { ok, did } where did is "focused" (existing window brought forward) or "launched".
+  const actionRequests = new Map();
   async function runAction(id, opts) {
-    if (PREVIEW) return { ok: true, did: "" }; // the editor preview must never trigger real actions
+    if (PREVIEW) return { ok: true, did: "" }; // preview buttons are inert outside their shortcut menus
+    if (actionRequests.has(id)) return actionRequests.get(id);
+    const action = layout?.actions[id];
+    const label = action?.menu?.find((item) => item.id === opts?.choice)?.label || action?.label || "Action";
+    const done = opts?.quiet ? () => {} : actionFeedback(label);
+    const request = sendAction(id, opts);
+    actionRequests.set(id, request);
     try {
-      const r = await fetch(`/api/action/${encodeURIComponent(id)}${opts && opts.new ? "?new=1" : ""}`, { method: "POST", headers: authHeaders(), keepalive: true });
-      let did = ""; try { did = (await r.json()).did || ""; } catch {}
-      return { ok: r.ok, did };
-    } catch { return { ok: false, did: "" }; }
+      const result = await request;
+      done(result.ok ? (opts?.call ? `Choose ${opts.call} call in WhatsApp on your Mac`
+        : result.did === "focused" ? `Focused ${label}` : result.did === "launched" ? `Opened ${label}` : `${label} · Done`) : "", opts?.call ? 4800 : undefined);
+      return result;
+    } finally { actionRequests.delete(id); }
+  }
+
+  async function sendAction(id, opts) {
+    try {
+      const query = new URLSearchParams();
+      if (opts?.new) query.set("new", "1");
+      if (opts?.choice) query.set("choice", opts.choice);
+      const search = query.toString();
+      const r = await fetch(`/api/action/${encodeURIComponent(id)}${search ? "?" + search : ""}`, { method: "POST", headers: authHeaders(), keepalive: true });
+      const body = await r.json();
+      const ok = r.ok && body.ok !== false;
+      if (!ok) actionError(body.detail);
+      return { ok, did: body.did };
+    } catch {
+      actionError();
+      return { ok: false, did: "" };
+    }
+  }
+
+  function showActionMenu(id, action, tile, press) {
+    shortcutWheel.open(action, tile, press, (item, call) => {
+      const group = action.shortcut_group;
+      if (PREVIEW && group && !window.DOCKLY_DEMO) {
+        const message = item ? { type: "dockly-preview-shortcut", group, choice: item.id, call }
+          : { type: "dockly-preview-main", id };
+        window.parent.postMessage(message, location.origin);
+      } else {
+        runAction(id, item ? { choice: item.id, call } : undefined);
+      }
+    });
   }
 
   // transport controls + cover art for the Now Playing widget and the island (built-in, not Control Deck actions)
-  async function mediaCmd(cmd, arg, sid) {   // sid: which player (the stacked media card); none = the active one
+  const mediaRequests = new Map();
+  const mediaLabels = { playpause: "Play / pause", prev: "Previous track", next: "Next track", seek: "Playback position", shuffle: "Shuffle", repeat: "Repeat" };
+  async function mediaCmd(cmd, arg, sid) {
     if (PREVIEW) return true;
+    const key = cmd === "seek" ? `seek:${arg}` : cmd;
+    if (mediaRequests.has(key)) return mediaRequests.get(key);
+    const label = mediaLabels[cmd];
+    const done = label ? actionFeedback(label) : () => {};
+    const request = sendMedia(cmd, arg);
+    mediaRequests.set(key, request);
+    try {
+      const ok = await request;
+      done(ok && label ? `${label} · Sent` : "");
+      return ok;
+    } finally { mediaRequests.delete(key); }
+  }
+
+  async function sendMedia(cmd, arg) {
     try {
       const qs = new URLSearchParams(); if (arg != null) qs.set("pos", arg); if (sid) qs.set("sid", sid);
       const q = qs.toString() ? "?" + qs : "";
       const r = await fetch(`/api/media/${encodeURIComponent(cmd)}${q}`, { method: "POST", headers: authHeaders() });
-      return r.ok;
-    } catch { return false; }
+      if (r.ok && (await r.json()).ok) return true;
+      if (cmd === "playpause") actionError("Could not change playback on the computer.");
+      else if (cmd === "seek") actionError("The player could not jump to that position.");
+      else actionError("The player could not run that command.");
+    } catch {
+      actionError("The player connection was interrupted.");
+    }
+    return false;
   }
-  async function volumeCmd({ level, mute } = {}) { // slider / mute button: { level: 0-100 } or { mute: "toggle"|"on"|"off" }
-    if (PREVIEW) return true;
-    const q = new URLSearchParams(); if (level != null) q.set("level", level); if (mute != null) q.set("mute", mute);
-    try { return (await fetch(`/api/volume?${q}`, { method: "POST", headers: authHeaders() })).ok; } catch { return false; }
+  function updateVolumeViews() {
+    if (!lastMetrics) return;
+    lastMetrics.volume = audio.current();
+    window.DOCKLY_ISLAND?.update(lastMetrics.media, lastMetrics.volume);
+    for (const m of mounted) if (m.def.live) { try { m.def.update(lastMetrics, m.el); } catch (e) { console.error(e); } }
   }
+  const audio = window.DOCKLY_VOLUME_CONTROL({ preview: PREVIEW, headers: authHeaders, changed: updateVolumeViews, feedback: actionFeedback, error: actionError });
+  const volumeCmd = audio.write;
   // The phone's cover art loads with its device cookie; only the editor's preview (this PC, localhost) puts the token in the URL.
   const artUrl = (id, sid) => `/api/nowplaying/art?id=${encodeURIComponent(id)}${sid ? "&sid=" + encodeURIComponent(sid) : ""}${PREVIEW && token ? "&token=" + encodeURIComponent(token) : ""}`;
-  window.DOCKLY_API = { media: mediaCmd, volume: volumeCmd, artUrl };
+  window.DOCKLY_API = { media: mediaCmd, volume: volumeCmd, audio, artUrl, feedback: actionFeedback, error: actionError, preview: PREVIEW };
+  window.DOCKLY_ISLAND?.bindVolume?.(audio);
 
   // ---------- render ----------
   function render() {
     if (!layout) return;
+    shortcutWheel.close();
     const { cols, rows } = layout.grid;
     // Portrait: the 12x6 landscape layout is re-flowed into 4 columns and scrolls vertically.
     const portrait = window.innerHeight > window.innerWidth;
@@ -170,18 +264,27 @@
     if (page >= layout.pages.length) page = 0;                 // a page was deleted in Settings
     const p = layout.pages[page];
     document.body.classList.toggle("multi", layout.pages.length > 1);
+    document.body.classList.toggle("system-deck", p.widgets.some((w) => w.type === "processes" && w.h >= 4)
+      && p.widgets.some((w) => w.type === "disk"));
     // the island is for pages WITHOUT a What's Playing card; if this page has one, the card does the job
     if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.suppress(p.widgets.some((w) => w.type === "nowplaying" || w.type === "mediacontrol"));
+    const hasSoundBars = p.widgets.some((w) => w.type === "audiocontrol");
+    document.body.classList.toggle("controls-deck", hasSoundBars);
+    window.DOCKLY_ISLAND?.useDedicatedVolume?.(hasSoundBars);
     // reading order (top-to-bottom, left-to-right) is what portrait flows in
     const ordered = portrait ? [...p.widgets].sort((a, b) => a.y - b.y || a.x - b.x) : p.widgets;
     ordered.forEach((w, i) => {
       const def = W[w.type];
-      const el = document.createElement("div");
+      const el = document.createElement(def?.nativeButton ? "button" : "div");
       el.className = "card";
+      if (def?.nativeButton) {
+        el.type = "button";
+        el.classList.toggle("single-row", !portrait && w.h === 1);
+      }
       el.style.setProperty("--i", i);
       if (portrait) { // buttons stay 1 column, normal cards take half the width, wide ones the full width
         const pr = def && def.portrait;   // a card can say how much room it needs in portrait: { cols: 1-4, rows: n }
-        el.style.gridColumn = `span ${pr ? pr.cols : w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type)) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
+        el.style.gridColumn = `span ${pr ? pr.cols : w.w <= 2 ? 1 : (w.w <= 6 && !FULL_ROW.has(w.type) && !def?.fullWidth) ? 2 : 4}`;   // big cards (calendar, monitor...) need the full width
         el.style.gridRow = `span ${pr ? pr.rows : FULL_ROW.has(w.type) && w.h >= 4 ? 3 : (w.type === "nowplaying" || w.type === "reminder") ? Math.max(2, Math.ceil(w.h / 2)) : Math.max(1, Math.ceil(w.h / 2))}`;   // tall cards get 3 rows in portrait
       } else {
         el.style.gridColumn = `${w.x + 1} / span ${w.w}`;
@@ -193,7 +296,7 @@
       grid.appendChild(el);
       if (!def) { el.innerHTML = `<div class="label">Unknown widget: ${esc(w.type)}</div>`; return; }
       try {
-        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, media: mediaCmd, volume: volumeCmd, artUrl, state: (states[w.id] ||= {}) });
+        const stop = def.mount(el, { ...(def.defaults || {}), ...(w.opts || {}) }, { id: w.id, actions: layout.actions, runAction, showActionMenu, media: mediaCmd, volume: volumeCmd, audio, artUrl, state: (states[w.id] ||= {}) });
         if (typeof stop === "function") cleanups.push(stop);
       } catch (e) { console.error(e); el.innerHTML = `<div class="label">${esc(w.type)} failed to load</div>`; return; }
       if (def.update) { mounted.push({ def, el }); if (lastMetrics) { try { def.update(lastMetrics, el); } catch {} } }
@@ -239,7 +342,7 @@
   document.addEventListener("touchstart", (e) => {
     if (e.touches.length > 1) { sx = null; return; }                                // multi-finger = gesture, not a swipe
     // sliders / progress bars / note text use horizontal drags themselves: never turn those into page swipes
-    if (e.target.closest && e.target.closest("[data-noswipe],textarea,input")) { sx = null; return; }
+    if (shortcutWheel.active() || e.target.closest?.("[data-noswipe],textarea,input")) { sx = null; return; }
     sx = lx = e.touches[0].clientX; sy = ly = e.touches[0].clientY; sTarget = e.target; dir = "";
     if (sy > window.innerHeight - 46) showPager(2200);          // touching the bottom edge peeks the indicator
   }, { passive: true });
@@ -254,7 +357,7 @@
     if (dir === "v" && e.cancelable && !pageScrolls() && !canScrollY(sTarget)) e.preventDefault();
   }, { passive: false });
   const swipeEnd = (x, y) => {
-    if (sx === null || !layout) { sx = null; return; }
+    if (sx === null || !layout || shortcutWheel.active() || shortcutWheel.consumeSwipe()) { sx = null; return; }
     const dx = x - sx, dy = y - sy, tgt = sTarget; sx = null;
     if (tgt && tgt.closest && tgt.closest("textarea")) return;  // don't swipe while selecting note text
     if (Math.abs(dx) >= 80 && Math.abs(dx) >= Math.abs(dy) * 1.5) return goPage(page + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);   // left / right
@@ -312,19 +415,23 @@
       const msg = JSON.parse(ev.data);
       if (msg.type === "media") { // quick update (4x/s when something changed): redraw only the player UI
         if (!lastMetrics) return;
-        lastMetrics.media = msg.media; lastMetrics.volume = msg.volume;
-        if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.update(msg.media, msg.volume);
-        for (const m of mounted) if (m.def.live) { try { m.def.update(lastMetrics, m.el); } catch (e) { console.error(e); } }
+        lastMetrics.media = msg.media;
+        audio.setSystem(msg.volume);
+        updateVolumeViews();
         return;
       }
       if (msg.type !== "metrics") return;
       if (msg.build) { if (serverBuild && msg.build !== serverBuild) return location.reload(); serverBuild = msg.build; }
       if (msg.v != null) { if (serverV !== null && msg.v !== serverV) refreshLayout(); serverV = msg.v; }
-      lastMetrics = msg.delta && lastMetrics ? { ...lastMetrics, ...msg.data } : msg.data;   // the PC only sends what changed
+      if ("volume" in msg.data) audio.setSystem(msg.data.volume);
+      lastMetrics = msg.delta && lastMetrics ? { ...lastMetrics, ...msg.data } : { ...msg.data };   // the PC only sends what changed
+      lastMetrics.volume = audio.current();
+      if (!PREVIEW) window.DOCKLY_ISLAND?.updateApprovals(msg.approvals);
       if (document.hidden || dimEl.classList.contains("on")) return;   // screen off / dimmed to the clock: keep the data, skip the drawing
       drawAll();
     };
     ws.onclose = (ev) => {
+      if (window.DOCKLY_ISLAND) window.DOCKLY_ISLAND.updateApprovals(null);
       if (ev.code === 4401) return askForToken("This phone was signed out on the PC. Pair it again to continue.");
       setStatus("reconnecting…", "bad");
       window.dispatchEvent(new CustomEvent("dockly-ws", { detail: false }));
@@ -348,10 +455,12 @@
     applyTheme();
     render(); showPager(2400); // a quick hint on launch that there are more pages
     connectWs();
+    audio.refresh();
     window.dispatchEvent(new Event("dockly-layout")); // starts the idle-dim timer
     if (PREVIEW) return; // the editor pushes layout changes; never overwrite them from the server
     // Changes arrive instantly over the WebSocket (see above); this slow poll is only a safety net.
     setInterval(refreshLayout, 30000);
+    setInterval(() => { if (!document.hidden) audio.refresh(); }, 3000);
   }
 
   // Settings editor -> preview iframe (same origin only)
@@ -366,6 +475,7 @@
   // ---------- rotate: re-flow when the phone changes orientation ----------
   let wasPortrait = window.innerHeight > window.innerWidth, resizeTimer = null;
   window.addEventListener("resize", () => {
+    shortcutWheel.close();
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       const now = window.innerHeight > window.innerWidth;
@@ -406,39 +516,105 @@
   document.addEventListener("click", (e) => { if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
   window.addEventListener("dockly-layout", wake);
 
+  // Both fingers must move together before a two-finger swipe starts adjusting volume.
+  const volumeHud = document.createElement("div");
+  volumeHud.className = "volume-hud";
+  volumeHud.setAttribute("aria-hidden", "true");
+  volumeHud.innerHTML = `${window.DOCKLY_GLYPH("volume-2")}<span class="volume-track"><i></i></span><b></b>`;
+  document.body.appendChild(volumeHud);
+  let volumeGesture, volumeHudTimer, volumeTimer, volumeWrite, queuedLevel, recentLevel;
+  let lastVolumeWrite = 0;
 
-  // ---------- three fingers anywhere = mute / unmute, with a big animation ----------
-  const fx = document.createElement("div");
-  fx.className = "mutefx";
-  fx.innerHTML = `<div class="vig"></div><div class="ring"></div><div class="ring"></div><div class="ring"></div>
-    <div class="core"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path class="spk" d="M3 9h4l5-4v14l-5-4H3z" fill="currentColor" stroke="none"/>
-      <path class="w1" d="M15 9q3 3 0 6"/><path class="w2" d="M18 6.5q5 5.5 0 11"/>
-      <path class="x1" d="M16 9.5l5 5"/><path class="x2" d="M21 9.5l-5 5"/></svg></div><div class="txt"></div>`;
-  document.body.appendChild(fx);
-  let fxTimer = null;
-  function playMuteFx(muted) {
-    fx.classList.remove("show"); void fx.offsetWidth;                   // restart the animation if it is already running
-    fx.classList.toggle("on", !muted);
-    fx.querySelector(".txt").textContent = muted ? "MUTED" : "SOUND ON";
-    fx.classList.add("show");
-    clearTimeout(fxTimer); fxTimer = setTimeout(() => fx.classList.remove("show"), 1250);
-    if (navigator.vibrate) navigator.vibrate(muted ? [30, 40, 60] : [20, 30, 20, 30, 20]);
+  function queueVolume(request) {
+    queuedLevel = request;
+    if (volumeWrite || volumeTimer) return;
+    volumeTimer = setTimeout(async () => {
+      volumeTimer = null;
+      const next = queuedLevel;
+      queuedLevel = null;
+      lastVolumeWrite = performance.now();
+      volumeWrite = volumeCmd(next);
+      const ok = await volumeWrite;
+      volumeWrite = null;
+      if (ok) recentLevel = { ...next, at: performance.now() };
+      if (queuedLevel != null) queueVolume(queuedLevel);
+    }, Math.max(0, 115 - (performance.now() - lastVolumeWrite)));
   }
-  let threeDown = false, muteHold = null;
+
   document.addEventListener("touchstart", (e) => {
-    if (PREVIEW || e.touches.length !== 3 || threeDown) return;
-    threeDown = true;
-    const vol = lastMetrics && lastMetrics.volume;
-    // our own last gesture wins for 2 s, so a server update that is still on its way can't make a quick second gesture repeat it
-    const current = muteHold && Date.now() < muteHold.until ? muteHold.val : !!(vol && vol.muted);
-    const muted = !current;                                             // the state we are switching to
-    muteHold = { val: muted, until: Date.now() + 2000 };
-    if (vol) vol.muted = muted;                                         // optimistic; the next update confirms it
-    volumeCmd({ mute: muted ? "on" : "off" });                          // explicit on/off, never a blind toggle
-    playMuteFx(muted);
-    swallowUntil = Date.now() + 700;                                    // the lift-off must not press a button
+    if (PREVIEW || !layout || e.touches.length < 2) return;
+    window.dispatchEvent(new Event("dockly-multitouch"));
+    swallowUntil = Date.now() + 650;
+    if (e.touches.length !== 2 || threeDown) {
+      volumeGesture = null;
+      return;
+    }
+    const vol = audio.current();
+    const recent = recentLevel?.target === vol.id && performance.now() - recentLevel.at < 550;
+    const level = queuedLevel?.target === vol.id ? queuedLevel.level : recent ? recentLevel.level : vol.muted ? 0 : vol.level;
+    volumeGesture = {
+      points: Array.from(e.touches, ({ identifier, clientX, clientY }) => ({ identifier, clientX, clientY })),
+      target: vol.id, label: vol.label, base: vol.available ? level : null, last: level, active: false,
+    };
   }, { passive: true });
+  document.addEventListener("touchmove", (e) => {
+    const g = volumeGesture;
+    if (!g || e.touches.length !== 2 || threeDown) return;
+    if (e.cancelable) e.preventDefault();
+    const pair = g.points.map((point) => Array.from(e.touches).find((touch) => touch.identifier === point.identifier));
+    if (pair.some((point) => !point)) return;
+    const [a, b] = pair;
+    const [startA, startB] = g.points;
+    const dy1 = startA.clientY - a.clientY, dy2 = startB.clientY - b.clientY;
+    const dy = (dy1 + dy2) / 2;
+    const dx = (a.clientX + b.clientX - startA.clientX - startB.clientX) / 2;
+    if (!g.active) {
+      const spread = Math.abs((a.clientX - b.clientX) - (startA.clientX - startB.clientX));
+      if (dy1 * dy2 <= 0 || Math.min(Math.abs(dy1), Math.abs(dy2)) < 10
+          || Math.abs(dx) > Math.abs(dy) * .75 || spread > Math.abs(dy) + 12) return;
+      if (!Number.isFinite(g.base)) {
+        volumeGesture = null;
+        actionError(`${g.label} is unavailable. Hold the speaker button to choose another output.`);
+        return;
+      }
+      g.active = true;
+    }
+    const travel = Math.max(126, Math.min(250, window.innerHeight * .56));
+    const delta = Math.sign(dy) * Math.max(0, Math.abs(dy) - 9);
+    const level = Math.round(Math.max(0, Math.min(100, g.base + 100 * delta / travel)));
+    if (level === g.last) return;
+    g.last = level;
+    queueVolume({ level, target: g.target });
+    volumeHud.style.setProperty("--volume", `${level}%`);
+    volumeHud.querySelector("b").textContent = `${g.label} · ${level}%`;
+    volumeHud.classList.add("show");
+    clearTimeout(volumeHudTimer);
+    volumeHudTimer = setTimeout(() => volumeHud.classList.remove("show"), 850);
+  }, { passive: false });
+  const endVolumeGesture = (e) => {
+    if (volumeGesture || e.touches.length >= 2) swallowUntil = Date.now() + 380;
+    if (e.touches.length < 2) volumeGesture = null;
+  };
+  document.addEventListener("touchend", endVolumeGesture, { passive: true });
+  document.addEventListener("touchcancel", endVolumeGesture, { passive: true });
+
+  // ---------- three fingers anywhere = mute / unmute the selected output ----------
+  let threeDown = false;
+  document.addEventListener("touchstart", (e) => {
+    if (PREVIEW || !layout || e.touches.length !== 3 || threeDown) return;
+    if (e.cancelable) e.preventDefault();
+    threeDown = true;
+    clearTimeout(volumeTimer);
+    volumeTimer = queuedLevel = recentLevel = null;
+    volumeHud.classList.remove("show");
+    const target = audio.current().id;
+    volumeCmd({ mute: "toggle", target, after: volumeWrite }).then((ok) => {
+      if (!ok) return;
+      if (recentLevel?.target === target) recentLevel = null;
+      if (navigator.vibrate) navigator.vibrate(12);
+    });
+    swallowUntil = Date.now() + 700;                                    // the lift-off must not press a button
+  }, { passive: false });
   const threeEnd = (e) => { if (e.touches.length === 0) threeDown = false; };
   document.addEventListener("touchend", threeEnd, { passive: true });
   document.addEventListener("touchcancel", threeEnd, { passive: true });

@@ -633,9 +633,9 @@ body.eco .card .mx-fx { display: none; }
   stat("rambig", "Memory used", "💾", { w: 2, h: 2 }, (m) => ({ big: Math.round(m.ram.percent) + "%", sub: `${m.ram.used_gb} of ${m.ram.total_gb} GB`, pct: m.ram.percent }));
   stat("cpufreq", "CPU speed", "⚡", { w: 2, h: 2 }, (m) => m.cpu.freq_mhz ? { big: (m.cpu.freq_mhz / 1000).toFixed(2), sub: "GHz" } : null);
   stat("uptime", "PC uptime", "⏰", { w: 3, h: 2 }, (m) => { const s = m.uptime_s, d = Math.floor(s / 86400); return { big: d ? `${d}d ${Math.floor((s % 86400) / 3600)}h` : hms(s), sub: "since the last restart" }; });
-  stat("gputemp", "GPU temperature", "🌡️", { w: 2, h: 2 }, (m) => m.gpu ? { big: Math.round(m.gpu.temp) + "°C", sub: m.gpu.name || "GPU", pct: (m.gpu.temp / 95) * 100 } : null, "Gaming");
+  stat("gputemp", "GPU temperature", "🌡️", { w: 2, h: 2 }, (m) => Number.isFinite(m.gpu?.temp) ? { big: Math.round(m.gpu.temp) + "°C", sub: m.gpu.name || "GPU", pct: (m.gpu.temp / 95) * 100 } : null, "Gaming");
   stat("gpuload", "GPU load", "🎮", { w: 2, h: 2 }, (m) => m.gpu ? { big: Math.round(m.gpu.percent) + "%", sub: m.gpu.name || "GPU", pct: m.gpu.percent } : null, "Gaming");
-  stat("vram", "Video memory", "🧩", { w: 2, h: 2 }, (m) => m.gpu ? { big: (m.gpu.mem_used_mb / 1024).toFixed(1), sub: `of ${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB VRAM`, pct: (m.gpu.mem_used_mb / m.gpu.mem_total_mb) * 100 } : null, "Gaming");
+  stat("vram", "Video memory", "🧩", { w: 2, h: 2 }, (m) => Number.isFinite(m.gpu?.mem_used_mb) ? { big: (m.gpu.mem_used_mb / 1024).toFixed(1), sub: m.gpu.mem_total_mb ? `of ${(m.gpu.mem_total_mb / 1024).toFixed(0)} GB VRAM` : "GB in use", pct: m.gpu.mem_total_mb ? (m.gpu.mem_used_mb / m.gpu.mem_total_mb) * 100 : undefined } : null, "Gaming");
   stat("netdown", "Download speed", "⬇️", { w: 2, h: 2 }, (m) => ({ big: bps(m.net.down_bps), sub: "download", color: "var(--accent)" }));
   stat("netup", "Upload speed", "⬆️", { w: 2, h: 2 }, (m) => ({ big: bps(m.net.up_bps), sub: "upload", color: "var(--warn)" }));
   stat("netsession", "Data used", "📦", { w: 3, h: 2 }, (m, o) => { const t = m.ts || Date.now() / 1000; if (o.t) { const dt = Math.min(5, t - o.t); o.d = (o.d || 0) + m.net.down_bps * dt; o.u = (o.u || 0) + m.net.up_bps * dt; } o.t = t; return { big: sz(o.d || 0), sub: `down · ${sz(o.u || 0)} up since this page opened` }; });

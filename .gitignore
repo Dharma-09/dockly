@@ -1,4 +1,7 @@
 agent/config.json
+agent/config-wallpapers/
+# Machine-specific registration written by scripts/codex_permission_hook.py.
+.codex/hooks.json
 .venv/
 __pycache__/
 *.pyc

@@ -71,5 +71,5 @@ def forecast(lat: float, lon: float, fahrenheit: bool = False):
                  "&daily=temperature_2m_max,temperature_2m_min&timezone=auto%s" % (lat, lon, unit))
         return {"temp": j["current"]["temperature_2m"], "code": j["current"]["weather_code"],
                 "high": j["daily"]["temperature_2m_max"][0], "low": j["daily"]["temperature_2m_min"][0],
-                "day": bool(j["current"].get("is_day", 1))}
+                "is_day": j["current"].get("is_day"), "day": bool(j["current"].get("is_day", 1))}
     return _cached(("wx", lat, lon, fahrenheit), 600, go)

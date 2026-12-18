@@ -226,4 +226,37 @@ if _SYSTEM in ("Linux", "Darwin"):
     else:
         from . import media_mac as _backend
     AVAILABLE = _backend.available()
-    players, current, pause, control, art = _backend.players, _backend.current, _backend.pause, _backend.control, _backend.art
+    pause = _backend.pause
+    if _SYSTEM == "Linux":
+        players, current, control, art = _backend.players, _backend.current, _backend.control, _backend.art
+    else:
+        from . import mac_nowplaying
+
+        _MAC_SYSTEM = "mac-system"
+
+        async def players():
+            if os.environ.get("DOCKLY_NO_MEDIA"):
+                return []
+            native = await _backend.players()
+            active = await mac_nowplaying.current()
+            if active and active.get("app") not in ("Music", "Apple Music", "Spotify"):
+                return [{**active, "sid": _MAC_SYSTEM, "label": active.get("app") or "Now Playing", "current": True},
+                        *({**player, "current": False} for player in native)]
+            return native or ([{**active, "sid": _MAC_SYSTEM, "current": True}] if active else [])
+
+        async def current():
+            active = await players()
+            return active[0] if active else None
+
+        async def control(cmd, arg=None, sid=None):
+            if sid == _MAC_SYSTEM:
+                return await mac_nowplaying.control(cmd, arg)
+            if sid:
+                return await _backend.control(cmd, arg, sid)
+            active = await current()
+            if active and active["sid"] == _MAC_SYSTEM:
+                return await mac_nowplaying.control(cmd, arg)
+            return await _backend.control(cmd, arg, active["sid"] if active else None)
+
+        def art(sid=None):
+            return mac_nowplaying.art() if sid == _MAC_SYSTEM else _backend.art(sid)

@@ -1,13 +1,18 @@
 package com.dockly.app
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
 import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.journeyapps.barcodescanner.ScanContract
@@ -33,6 +38,18 @@ class MainActivity : AppCompatActivity() {
             settings.domStorageEnabled = true   // localStorage for token + notes
             settings.mediaPlaybackRequiresUserGesture = false
             webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    val url = request.url
+                    if (!request.isForMainFrame || url.scheme != "https" ||
+                        (url.host != "chatgpt.com" && url.host != "learn.chatgpt.com")) return false
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, url))
+                    } catch (_: ActivityNotFoundException) {
+                        Toast.makeText(this@MainActivity, "Open ChatGPT to review Codex requests.", Toast.LENGTH_LONG).show()
+                    }
+                    return true
+                }
+
                 override fun onReceivedError(
                     view: WebView, errorCode: Int, description: String?, failingUrl: String?
                 ) {
@@ -48,11 +65,21 @@ class MainActivity : AppCompatActivity() {
                     CookieManager.getInstance().flush()
                 }
             }
-            // Long-press anywhere = change connection
-            setOnLongClickListener { askForUrl(); true }
         }
         setContentView(web)
         goFullscreen()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                web.evaluateJavascript("""
+                    (() => {
+                        const menu = document.querySelector('dialog[open]');
+                        if (!menu) return false;
+                        menu.close();
+                        return true;
+                    })()
+                """.trimIndent()) { closed -> if (closed != "true") askForUrl() }
+            }
+        })
 
         val saved = prefs.getString("url", null)
         if (saved != null) web.loadUrl(saved) else askForUrl()
@@ -65,7 +92,7 @@ class MainActivity : AppCompatActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Connect to your PC")
-            .setMessage("Scan the QR from the PC Settings → Connect phone, or paste the URL.\n(Long-press the panel later to change this.)")
+            .setMessage("Scan the QR from Dockly Settings → Connect phone, or paste the URL. Press Back to change it later.")
             .setView(input)
             .setPositiveButton("Connect") { _, _ -> saveAndLoad(input.text.toString().trim()) }
             .setNeutralButton("Scan QR") { _, _ ->
