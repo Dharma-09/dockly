@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **License changed from MIT to GPL-3.0** (GNU General Public License v3.0 only). Versions up to 1.1.0 stay available under MIT; the MIT notice for code from before the switch is kept in `NOTICE`.
 - **Streaming template** (https://github.com/Dharma-09/dockly/issues/23): a CPU / GPU monitor, clock and network (upload speed) cards, and six OBS hotkey buttons: record `ctrl+alt+r`, go live `ctrl+alt+s`, scenes 1-3 `ctrl+alt+1` / `2` / `3`, mute mic `ctrl+alt+m`. Set the same keys in OBS -> Settings -> Hotkeys.
 - **Keyboard and screen-reader support on the phone panel** (https://github.com/Dharma-09/dockly/issues/29). Control Deck buttons are real buttons for assistive tech (`role="button"`, a name, Tab to reach them): **Enter** or **Space** presses one, **Shift+Enter** opens a new window. The page dots are named and work with the keyboard. A clear accent-coloured ring shows keyboard focus only (touch looks the same). Results are read out ("Lock PC: done", "Could not reach your PC").
 - **Italian README** (`docs/translations/README.it.md`, https://github.com/Dharma-09/dockly/issues/34) and an Italian entry in every language bar.

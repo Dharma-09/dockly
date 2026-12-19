@@ -75,4 +75,4 @@ QR 코드는 한 번만 사용할 수 있고 10분 뒤 만료됩니다.
 
 ## 기여와 라이선스
 
-도움을 주고 싶으신가요? [CONTRIBUTING.md](../../CONTRIBUTING.md)(첫 기여로 좋은 것: 카드, 템플릿, 앱 로고)와 [행동 강령](../../CODE_OF_CONDUCT.md)을 읽어 보세요. Dockly는 [MIT 라이선스](../../LICENSE)의 자유 소프트웨어입니다.
+도움을 주고 싶으신가요? [CONTRIBUTING.md](../../CONTRIBUTING.md)(첫 기여로 좋은 것: 카드, 템플릿, 앱 로고)와 [행동 강령](../../CODE_OF_CONDUCT.md)을 읽어 보세요. Dockly는 [GPL-3.0 라이선스](../../LICENSE)의 자유 소프트웨어입니다.

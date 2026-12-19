@@ -75,4 +75,4 @@ curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | 
 
 ## المساهمة والترخيص
 
-تريد المساعدة؟ اقرأ [CONTRIBUTING.md](../../CONTRIBUTING.md) (من المساهمات الأولى الجيدة: بطاقة أو قالب أو شعار تطبيق) و[مدونة السلوك](../../CODE_OF_CONDUCT.md). Dockly برنامج حر بموجب [رخصة MIT](../../LICENSE).
+تريد المساعدة؟ اقرأ [CONTRIBUTING.md](../../CONTRIBUTING.md) (من المساهمات الأولى الجيدة: بطاقة أو قالب أو شعار تطبيق) و[مدونة السلوك](../../CODE_OF_CONDUCT.md). Dockly برنامج حر بموجب [رخصة GPL-3.0](../../LICENSE).

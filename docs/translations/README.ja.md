@@ -75,4 +75,4 @@ QRコードは1回だけ使え、10分で期限切れになります。
 
 ## コントリビュートとライセンス
 
-協力したい方は [CONTRIBUTING.md](../../CONTRIBUTING.md)(最初の貢献におすすめ: カード、テンプレート、アプリのロゴ)と[行動規範](../../CODE_OF_CONDUCT.md)をお読みください。Docklyは[MITライセンス](../../LICENSE)のフリーソフトウェアです。
+協力したい方は [CONTRIBUTING.md](../../CONTRIBUTING.md)(最初の貢献におすすめ: カード、テンプレート、アプリのロゴ)と[行動規範](../../CODE_OF_CONDUCT.md)をお読みください。Docklyは[GPL-3.0ライセンス](../../LICENSE)のフリーソフトウェアです。

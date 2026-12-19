@@ -95,6 +95,6 @@ Looking something up or asking an assistant to explain an error is your own busi
 ## Translations
 The short README lives in `docs/translations/`, one file per language. Keep commands and links exactly as in the English text.
 
-By contributing you agree your work is released under the [MIT License](LICENSE).
+By contributing you agree your work is released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0-only).
 
 Questions? Use [Discussions](https://github.com/Dharma-09/dockly/discussions), not issues.

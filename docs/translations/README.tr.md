@@ -75,4 +75,4 @@ Her şey kendi bilgisayarınızda ve ağınızda çalışır: hesap yok, bulut y
 
 ## Katkı ve lisans
 
-Yardım etmek ister misiniz? [CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasını (iyi ilk katkılar: yeni bir kart, şablon veya uygulama logosu) ve [Davranış Kuralları](../../CODE_OF_CONDUCT.md)'nı okuyun. Dockly, [MIT Lisansı](../../LICENSE) altında özgür yazılımdır.
+Yardım etmek ister misiniz? [CONTRIBUTING.md](../../CONTRIBUTING.md) dosyasını (iyi ilk katkılar: yeni bir kart, şablon veya uygulama logosu) ve [Davranış Kuralları](../../CODE_OF_CONDUCT.md)'nı okuyun. Dockly, [GPL-3.0 Lisansı](../../LICENSE) altında özgür yazılımdır.
