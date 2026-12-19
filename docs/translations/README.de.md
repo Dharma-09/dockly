@@ -75,4 +75,4 @@ Alles läuft auf deinem eigenen PC und in deinem Netzwerk: kein Konto, keine Clo
 
 ## Mitmachen und Lizenz
 
-Du willst helfen? Lies [CONTRIBUTING.md](../../CONTRIBUTING.md) (gute erste Beiträge: eine Karte, eine Vorlage oder ein App-Logo) und den [Verhaltenskodex](../../CODE_OF_CONDUCT.md). Dockly ist freie Software unter der [MIT-Lizenz](../../LICENSE).
+Du willst helfen? Lies [CONTRIBUTING.md](../../CONTRIBUTING.md) (gute erste Beiträge: eine Karte, eine Vorlage oder ein App-Logo) und den [Verhaltenskodex](../../CODE_OF_CONDUCT.md). Dockly ist freie Software unter der [GPL-3.0-Lizenz](../../LICENSE).

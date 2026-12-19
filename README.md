@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/Dharma-09/dockly/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Dharma-09/dockly?style=social"></a>
   <a href="https://github.com/Dharma-09/dockly/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Dharma-09/dockly?color=4f9dff"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+  <a href="LICENSE"><img alt="GPL-3.0 license" src="https://img.shields.io/badge/license-GPL--3.0-blue"></a>
   <img alt="Windows, macOS, Linux" src="https://img.shields.io/badge/PC-Windows%20%7C%20macOS%20%7C%20Linux-0078d4"> <img alt="iPhone and Android" src="https://img.shields.io/badge/phone-iPhone%20%7C%20Android-3ddc97">
   <img alt="No cloud, no account" src="https://img.shields.io/badge/cloud-none-3ddc97">
 </p>
@@ -166,4 +166,4 @@ If Dockly is useful to you, a ⭐ helps others find it.
 
 ## Contributing and license
 
-Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo; run `python scripts/check.py` before you open a pull request) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [MIT License](https://github.com/Dharma-09/dockly/blob/main/LICENSE).
+Want to help? Read [CONTRIBUTING.md](https://github.com/Dharma-09/dockly/blob/main/CONTRIBUTING.md) (good first contributions: a new card, a template or an app logo; run `python scripts/check.py` before you open a pull request) and the [Code of Conduct](https://github.com/Dharma-09/dockly/blob/main/CODE_OF_CONDUCT.md). Dockly is free software under the [GNU General Public License v3.0](https://github.com/Dharma-09/dockly/blob/main/LICENSE) (GPL-3.0); versions up to 1.1.0 were released under the MIT License (see [NOTICE](https://github.com/Dharma-09/dockly/blob/main/NOTICE)).

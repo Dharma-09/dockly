@@ -75,4 +75,4 @@ curl -fsSL https://raw.githubusercontent.com/Dharma-09/dockly/main/install.sh | 
 
 ## 参与贡献与许可证
 
-想帮忙?请阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)(适合入门的贡献:新卡片、模板或应用图标)和[行为准则](../../CODE_OF_CONDUCT.md)。Dockly 是遵循 [MIT 许可证](../../LICENSE)的自由软件。
+想帮忙?请阅读 [CONTRIBUTING.md](../../CONTRIBUTING.md)(适合入门的贡献:新卡片、模板或应用图标)和[行为准则](../../CODE_OF_CONDUCT.md)。Dockly 是遵循 [GPL-3.0 许可证](../../LICENSE)的自由软件。

@@ -75,4 +75,4 @@ Tout tourne sur votre propre PC et votre réseau : pas de compte, pas de cloud, 
 
 ## Contribuer et licence
 
-Envie d'aider ? Lisez [CONTRIBUTING.md](../../CONTRIBUTING.md) (bonnes premières contributions : une carte, un modèle ou un logo d'application) et le [Code de conduite](../../CODE_OF_CONDUCT.md). Dockly est un logiciel libre sous [licence MIT](../../LICENSE).
+Envie d'aider ? Lisez [CONTRIBUTING.md](../../CONTRIBUTING.md) (bonnes premières contributions : une carte, un modèle ou un logo d'application) et le [Code de conduite](../../CODE_OF_CONDUCT.md). Dockly est un logiciel libre sous [licence GPL-3.0](../../LICENSE).
