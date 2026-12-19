@@ -207,7 +207,7 @@
   function drawPager() {
     const nm = (layout.pages[page] && layout.pages[page].name || "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");   // which template / page this is
     pager.innerHTML = layout.pages.length > 1
-      ? `<span class="pg-name">${nm}</span><span class="pg-dots">${layout.pages.map((_, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}"></span>`).join("")}</span>`
+      ? `<span class="pg-name">${nm}</span><span class="pg-dots">${layout.pages.map((p, i) => `<span data-i="${i}" class="${i === page ? "on" : ""}" role="button" tabindex="0" aria-label="Page ${i + 1}${p.name ? ": " + String(p.name).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";") : ""}"${i === page ? ' aria-current="page"' : ""}></span>`).join("")}</span>`
       : "";
   }
   function showPager(ms = 1700) {
@@ -265,6 +265,11 @@
   pager.addEventListener("click", (e) => {
     const i = e.target.dataset && e.target.dataset.i;
     if (i != null) goPage(+i, +i > page ? 1 : -1);
+  });
+  pager.addEventListener("keydown", (e) => {                                 // the dots are role="button": Enter / Space too
+    const i = e.target.dataset && e.target.dataset.i;
+    if (i == null || (e.key !== "Enter" && e.key !== " ")) return;
+    e.preventDefault(); goPage(+i, +i > page ? 1 : -1);
   });
 
   // First tap: go fullscreen in a normal browser (the Android app is already fullscreen)
@@ -373,13 +378,19 @@
     }, 150);
   });
 
+  // ---------- screen readers: one polite live region for short results ("Lock PC: done", "Could not reach your PC") ----------
+  const liveEl = document.createElement("div");
+  liveEl.className = "sr-only"; liveEl.setAttribute("aria-live", "polite"); liveEl.setAttribute("role", "status");
+  document.body.appendChild(liveEl);
+  window.DOCKLY_ANNOUNCE = (msg) => { liveEl.textContent = ""; setTimeout(() => { liveEl.textContent = msg; }, 50); };   // cleared first so the same message is read again
+
   // ---------- "waiting for PC" overlay (only after 4 s, so short blips stay quiet) ----------
   const offlineEl = document.createElement("div");
   offlineEl.className = "offline";
   offlineEl.innerHTML = `<div class="pulse"></div><b>Waiting for your PC…</b><small>Is the Dockly agent running? On Wi-Fi, check that both devices are on the same network. Reconnecting automatically.</small>`;
   document.body.appendChild(offlineEl);
   let offlineTimer = null;
-  const showOffline = () => { clearTimeout(offlineTimer); offlineTimer = setTimeout(() => offlineEl.classList.add("on"), 4000); };
+  const showOffline = () => { clearTimeout(offlineTimer); offlineTimer = setTimeout(() => { offlineEl.classList.add("on"); window.DOCKLY_ANNOUNCE("Could not reach your PC. Reconnecting."); }, 4000); };
   const hideOffline = () => { clearTimeout(offlineTimer); offlineEl.classList.remove("on"); };
   window.addEventListener("dockly-ws", (e) => (e.detail ? hideOffline() : !PREVIEW && showOffline()));
 

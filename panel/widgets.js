@@ -504,7 +504,12 @@
       const hue = o.hue != null ? Number(o.hue) : hueOf(o.action || a.label);
       el.style.setProperty("--h", hue);
       // iOS-style app icon: "ic:name" from icons.js, or an emoji on a coloured squircle
-      el.innerHTML = `<div class="icon">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name">${esc(a.label)}</div>`;
+      el.innerHTML = `<div class="icon" aria-hidden="true">${window.DOCKLY_ICON ? window.DOCKLY_ICON(a.icon || "▶", hue) : esc(a.icon || "▶")}</div><div class="name" aria-hidden="true">${esc(a.label)}</div>`;
+      // Keyboards and screen readers: a real button with the action's name. Enter / Space press it, Shift+Enter opens a
+      // new window (the long press). Nothing changes for touch.
+      el.setAttribute("role", "button"); el.tabIndex = 0;
+      el.setAttribute("aria-label", a.label + (a.multi ? " (Shift+Enter: new window)" : ""));
+      const say = (ok) => window.DOCKLY_ANNOUNCE && window.DOCKLY_ANNOUNCE(`${a.label}: ${ok ? "done" : "failed"}`);
       if (window.ResizeObserver) new ResizeObserver(() => el.classList.toggle("btn-row", el.clientHeight > 0 && el.clientHeight < 84 && el.clientWidth > el.clientHeight * 1.4)).observe(el);   // a short wide card: icon beside the name
       const tapAnim = () => { el.classList.remove("tap"); void el.offsetWidth; el.classList.add("tap"); setTimeout(() => el.classList.remove("tap"), 750); };
       const ripple = (e) => {
@@ -526,7 +531,7 @@
           holding = true; const mine = ++token;
           el.classList.add("hold"); tapAnim(); ripple(e);
           if (navigator.vibrate) navigator.vibrate(8);
-          if (!(await ctx.runAction(o.action)).ok) { flash(false); stop(); return; }
+          if (!(await ctx.runAction(o.action)).ok) { flash(false); say(false); stop(); return; }
           await new Promise((r) => setTimeout(r, 400));
           while (holding && mine === token) {
             if (navigator.vibrate) navigator.vibrate(4);
@@ -535,6 +540,11 @@
           }
         });
         for (const ev of ["pointerup", "pointercancel", "pointerleave", "lostpointercapture"]) el.addEventListener(ev, stop);
+        el.addEventListener("keydown", async (e) => {                         // one step per key press (the key repeats by itself when held)
+          if ((e.key !== "Enter" && e.key !== " ") || document.querySelector(".dim.on")) return;   // a dimmed screen only wakes up
+          e.preventDefault(); tapAnim();
+          const r = await ctx.runAction(o.action); if (!r.ok) { flash(false); say(false); }
+        });
         window.addEventListener("blur", stop);
         return () => { stop(); window.removeEventListener("blur", stop); };
       }
@@ -561,7 +571,7 @@
         const busy = setTimeout(() => el.classList.add("busy"), 150);           // only show "working" if the PC is slow to answer
         const r = await ctx.runAction(o.action, isNew ? { new: true } : undefined);
         clearTimeout(busy); el.classList.remove("busy");
-        flash(r.ok, r.did === "focused" ? "focused" : "ok");
+        flash(r.ok, r.did === "focused" ? "focused" : "ok"); say(r.ok);
         // the tap itself ticked once (see the click handler); this second buzz means "the PC did it": two light ticks = done, one long buzz = failed
         // (100 ms later at the earliest: a PC that answers instantly must not land inside the tap's own tick, which iOS would swallow)
         setTimeout(() => { if (navigator.vibrate) navigator.vibrate(r.ok ? [10, 45, 10] : [70, 50, 70]); }, 100);
@@ -571,6 +581,13 @@
         if (navigator.vibrate) navigator.vibrate(15);
         if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
         tapAnim(); ripple(e); fire(false);
+      });
+      el.addEventListener("keydown", (e) => {
+        if ((e.key !== "Enter" && e.key !== " ") || document.querySelector(".dim.on")) return;   // a dimmed screen only wakes up
+        e.preventDefault();
+        if (e.repeat) return;                                                   // holding the key must not fire it again and again
+        if (window.DOCKLY_SOUND) window.DOCKLY_SOUND("tap");
+        tapAnim(); fire(!!(e.shiftKey && a.multi));
       });
     },
   };

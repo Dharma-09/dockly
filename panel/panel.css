@@ -830,3 +830,12 @@ body::before { animation: none; }                                  /* the drifti
 .eq i { animation: none; transform: scaleY(.62); }                 /* equaliser bars (static while playing) */
 .cl-row.working .cl-dot, .cl-row.waiting .cl-dot { animation: none; }
 .card { -webkit-backdrop-filter: none; backdrop-filter: none; }    /* live blur behind every card is the most expensive effect on a phone */
+
+/* ---------- keyboard and screen readers (https://github.com/Dharma-09/dockly/issues/29) ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* a clear ring in the accent colour, only for keyboard focus (touch never shows it) */
+.card:focus-visible, .card button:focus-visible, .card [role="button"]:focus-visible, .card input:focus-visible, .island button:focus-visible, .pager [role="button"]:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px; }
+.btn:focus-visible { outline-offset: -3px; }
+.pager:focus-within { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }    /* the page dots stay visible while a key is on them */
+@media (prefers-reduced-motion: reduce) { .card:focus-visible, .pager:focus-within { transition: none; } }
