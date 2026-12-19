@@ -157,6 +157,28 @@
       ],
     },
     {
+      key: "streaming", name: "Streaming", icon: "🎙️", hue: 0,
+      desc: "For streaming with OBS: CPU / GPU monitor, clock, upload speed, and buttons for record, stream, three scenes and mic mute. Set the same hotkeys in OBS -> Settings -> Hotkeys",
+      actions: {
+        // OBS has no default hotkeys: these are the keys the description asks you to set in OBS -> Settings -> Hotkeys
+        "str-record": A("Record", "⏺️", "hotkey", "ctrl+alt+r"),
+        "str-stream": A("Go live", "ic:obs", "hotkey", "ctrl+alt+s"),
+        "str-scene1": A("Scene 1", "1️⃣", "hotkey", "ctrl+alt+1"),
+        "str-scene2": A("Scene 2", "2️⃣", "hotkey", "ctrl+alt+2"),
+        "str-scene3": A("Scene 3", "3️⃣", "hotkey", "ctrl+alt+3"),
+        "str-mic": A("Mute mic", "🎙️", "hotkey", "ctrl+alt+m"),
+      },
+      pages: [{
+        name: "Streaming",
+        widgets: [
+          hero("sysmon"),                                                  // watch CPU / GPU while live
+          side("clock", 0),
+          side("net", 2),                                                  // upload speed matters when streaming
+          ...bottom(["str-record", "str-stream", "str-scene1", "str-scene2", "str-scene3", "str-mic"]),
+        ],
+      }],
+    },
+    {
       key: "productivity", name: "Productivity", icon: "📓", hue: 270,
       desc: "A big checklist, clock, focus timer and Notion, Calendar, Gmail, Drive, Teams, Outlook",
       actions: {
