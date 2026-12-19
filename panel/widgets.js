@@ -869,51 +869,114 @@
     },
   };
 
+  // ?fast=1 (test switch): every focus timer counts seconds instead of minutes, so a whole Pomodoro cycle can be
+  // checked in under a minute. Read here, before panel.js tidies the address bar.
+  const TIMER_FAST = new URLSearchParams(location.search).has("fast");
+  const TIMER_PRESETS = [15, 25, 50];
+  let timerAC = null;
+  function timerChime() {   // two soft notes made with Web Audio (no sound file); only when the card option is on
+    try {
+      timerAC = timerAC || new (window.AudioContext || window.webkitAudioContext)();
+      if (timerAC.state === "suspended") timerAC.resume();
+      [[660, 0], [880, 0.22]].forEach(([f, at]) => {
+        const o = timerAC.createOscillator(), g = timerAC.createGain(), t = timerAC.currentTime + at;
+        o.type = "sine"; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+        o.connect(g).connect(timerAC.destination); o.start(t); o.stop(t + 0.55);
+      });
+    } catch {}
+  }
+  const today = () => new Date().toDateString();
+  function timerRounds(id, add) {   // focus rounds finished today, kept on the phone until midnight
+    const key = "dockly-timer-rounds-" + id;
+    let r = { day: today(), n: 0 };
+    try { const v = JSON.parse(localStorage.getItem(key) || "null"); if (v && v.day === r.day) r = v; } catch {}
+    if (add) { r.n += add; try { localStorage.setItem(key, JSON.stringify(r)); } catch {} }
+    return r.n;
+  }
+
   W.timer = {
     title: "Focus timer", icon: "⏱️", size: { w: 3, h: 2 },
-    fields: [{ key: "minutes", label: "Minutes", type: "number", min: 1, max: 600 }],
-    defaults: { minutes: 25 },
+    fields: [
+      { key: "minutes", label: "Minutes", type: "number", min: 1, max: 600 },
+      { key: "pomodoro", label: "Pomodoro: start a 5-minute break after each round (15 after every 4th)", type: "bool" },
+      { key: "chime", label: "Soft chime when time is up", type: "bool" },
+    ],
+    defaults: { minutes: 25, pomodoro: false, chime: false },
     mount(el, o, ctx) {
       el.classList.add("timer");
-      const total = Math.max(1, Number(o.minutes) || 25) * 60;
+      const unit = TIMER_FAST ? 1 : 60;
+      const lenKey = "dockly-timer-len-" + ctx.id;
+      let saved = 0;
+      try { saved = Number(localStorage.getItem(lenKey)) || 0; } catch {}
+      const focusMin = () => Math.max(1, saved || Number(o.minutes) || 25);
       // State lives in ctx.state (kept across re-renders) so swiping pages doesn't reset the countdown.
       // Time is tracked as an absolute end timestamp, so it stays right even if the tab was throttled.
       const st = ctx.state;
-      if (st.left == null) st.left = total;
+      if (!st.phase) st.phase = "focus";
+      const total = () => (st.phase === "break" ? st.breakMin : focusMin()) * unit;
+      if (st.left == null) st.left = total();
       let iv = null;
       // Sand timer: the sand in the top bulb runs down into the bottom one as the time passes.
       const GLASS = "M14 10H50C50 28 38 34 34 40C38 46 50 52 50 70H14C14 52 26 46 30 40C26 34 14 28 14 10Z";
       const uid = "hg" + Math.random().toString(36).slice(2, 7);
-      el.innerHTML = `<div class="label">Focus timer</div><div class="gauge-row"><div class="hg"><svg viewBox="0 0 64 80">
+      el.innerHTML = `<div class="label"><span class="ph">Focus timer</span><span class="cnt"></span></div><div class="gauge-row"><div class="hg"><svg viewBox="0 0 64 80">
           <defs><clipPath id="${uid}"><path d="${GLASS}"/></clipPath></defs>
           <path d="${GLASS}" class="hg-glass"/>
           <g clip-path="url(#${uid})"><rect class="hg-top sand" x="0" width="64"/><rect class="hg-bot sand" x="0" width="64"/><line class="hg-fall" x1="32" x2="32" y1="38"/></g>
           <rect class="hg-cap" x="9" y="4" width="46" height="5" rx="2.5"/><rect class="hg-cap" x="9" y="71" width="46" height="5" rx="2.5"/></svg></div>
-        <div class="gauge-info"><div class="big"></div><div class="row"><button class="go">Start</button><button class="reset">Reset</button></div></div></div>`;
+        <div class="gauge-info"><button class="big" aria-label="Choose the length"></button>
+          <div class="row ctl"><button class="go">Start</button><button class="reset">Reset</button></div>
+          <div class="row presets" hidden>${TIMER_PRESETS.map((m) => `<button data-m="${m}">${m}</button>`).join("")}</div></div></div>`;
       const big = el.querySelector(".big"), go = el.querySelector(".go"), hg = el.querySelector(".hg");
+      const ph = el.querySelector(".ph"), cnt = el.querySelector(".cnt"), ctl = el.querySelector(".ctl"), pre = el.querySelector(".presets");
       const sTop = el.querySelector(".hg-top"), sBot = el.querySelector(".hg-bot"), fall = el.querySelector(".hg-fall");
       const remaining = () => (st.endAt ? Math.max(0, Math.ceil((st.endAt - Date.now()) / 1000)) : st.left);
       const draw = () => {
         const s = remaining();
         big.textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-        const f = Math.min(1, Math.max(0, s / total));                      // fraction of the time still left
+        const f = Math.min(1, Math.max(0, s / total()));                    // fraction of the time still left
         const topY = 38 - f * 28, botY = 70 - (1 - f) * 30;                   // sand levels (top bulb y 10..38, bottom 40..70)
         sTop.setAttribute("y", topY); sTop.setAttribute("height", Math.max(0, 40 - topY));
         sBot.setAttribute("y", botY); sBot.setAttribute("height", Math.max(0, 70 - botY));
         fall.setAttribute("y2", botY); fall.style.display = st.endAt && f > 0 ? "" : "none";   // thin stream only while it runs
+        const n = timerRounds(ctx.id, 0);
+        ph.textContent = st.phase === "break" ? (st.breakMin >= 15 ? "Long break" : "Break") : "Focus timer";
+        cnt.textContent = n ? ` \u00b7 ${n} ${n === 1 ? "round" : "rounds"} today` : "";
+        el.classList.toggle("on-break", st.phase === "break");
       };
       const flip = () => { hg.classList.remove("flip"); void hg.offsetWidth; hg.classList.add("flip"); };
-      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); go.textContent = "Start"; go.classList.add("go"); };
-      const run = () => {
-        go.textContent = "Pause";
-        iv = setInterval(() => {
-          draw();
-          if (remaining() <= 0) { stop(); st.left = total; draw(); flip(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); }
-        }, 500);
+      const alertDone = () => {
+        if (navigator.vibrate) navigator.vibrate([300, 150, 300]);
+        el.classList.remove("done"); void el.offsetWidth; el.classList.add("done");
+        if (o.chime) timerChime();
       };
-      go.classList.add("go");
-      go.onclick = () => { if (st.endAt) return stop(); st.endAt = Date.now() + st.left * 1000; run(); };
-      el.querySelector(".reset").onclick = () => { stop(); st.left = total; draw(); flip(); };
+      const stop = () => { if (st.endAt) st.left = remaining(); st.endAt = null; clearInterval(iv); iv = null; go.textContent = "Start"; };
+      const start = () => { st.endAt = Date.now() + st.left * 1000; run(); };
+      const finished = () => {
+        stop(); flip(); alertDone();
+        if (st.phase === "focus") {
+          const n = timerRounds(ctx.id, 1);
+          if (o.pomodoro) {                                                 // break starts by itself...
+            st.phase = "break"; st.breakMin = n % 4 === 0 ? 15 : 5; st.left = total(); draw(); start(); return;
+          }
+        } else st.phase = "focus";                                         // ...the next focus round waits for a tap
+        st.left = total(); draw();
+      };
+      // one tick for everything (no per-frame timers): only while the timer runs
+      const run = () => {
+        go.textContent = "Pause"; clearInterval(iv);
+        iv = setInterval(() => { draw(); if (remaining() <= 0) finished(); }, 500);
+      };
+      const showPresets = (v) => { pre.hidden = !v; ctl.hidden = v; };
+      big.onclick = () => { if (!st.endAt && st.phase === "focus") showPresets(pre.hidden); };
+      pre.onclick = (e) => {
+        const b = e.target.closest("button[data-m]"); if (!b) return;
+        saved = +b.dataset.m; try { localStorage.setItem(lenKey, String(saved)); } catch {}
+        st.left = total(); showPresets(false); draw(); flip();
+      };
+      go.onclick = () => (st.endAt ? stop() : start());
+      el.querySelector(".reset").onclick = () => { stop(); st.phase = "focus"; st.left = total(); showPresets(false); draw(); flip(); };
       if (st.endAt) run();
       draw();
       return () => clearInterval(iv);

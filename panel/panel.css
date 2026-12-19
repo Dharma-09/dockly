@@ -143,6 +143,15 @@ body.portrait .hg { max-height: 76px; }
 .timer button { flex: 1; color: var(--text); border: 1px solid var(--glass-line); background: rgba(255, 255, 255, .08); border-radius: 12px; padding: 7px; font-size: 13px; font-weight: 600; }
 .timer button.go { background: rgba(var(--accent-rgb), .3); border-color: rgba(var(--accent-rgb), .5); }
 .timer button:active { transform: scale(.95); }
+.timer .label .cnt { font-weight: 500; opacity: .7; text-transform: none; letter-spacing: 0; }
+.timer button.big, body.portrait .timer button.big { background: none; border: 0; padding: 0; border-radius: 6px; color: inherit; font-family: inherit; text-align: left; cursor: pointer; flex: none; }
+.timer button.big:active { transform: none; }
+.timer .row[hidden] { display: none; }
+.timer .presets button { padding: 5px 0; }
+.timer.on-break .sand { fill: #3ddc97; }
+.timer.done { animation: timerFlash 1.2s ease-out 2; }
+@keyframes timerFlash { 0%, 100% { box-shadow: 0 8px 24px rgba(0, 0, 0, .28); } 30% { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .9), 0 0 32px rgba(var(--accent-rgb), .6); } }
+@media (prefers-reduced-motion: reduce) { .timer.done { animation: none; outline: 3px solid rgba(var(--accent-rgb), .9); } }
 
 /* ---------- chrome ---------- */
 .status { position: fixed; top: 8px; right: 12px; z-index: 10; display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted);
