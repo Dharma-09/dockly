@@ -7,6 +7,11 @@ updates:
     open-pull-requests-limit: 5
     groups:
       python-dependencies: {patterns: ["*"], update-types: [minor, patch]}
+    # Dockly supports Python 3.10 (requires-python = ">=3.10"); these releases need 3.11+ and cannot install there.
+    # Remove when 3.10 support is dropped.
+    ignore:
+      - {dependency-name: fastapi, versions: [">=0.162.6"]}
+      - {dependency-name: uvicorn, versions: [">=0.55.0"]}
     commit-message: {prefix: "build(deps)"}
     labels: [dependencies]
   - package-ecosystem: pip
@@ -15,6 +20,11 @@ updates:
     open-pull-requests-limit: 5
     groups:
       python-dependencies: {patterns: ["*"], update-types: [minor, patch]}
+    # Dockly supports Python 3.10 (requires-python = ">=3.10"); these releases need 3.11+ and cannot install there.
+    # Remove when 3.10 support is dropped.
+    ignore:
+      - {dependency-name: fastapi, versions: [">=0.162.6"]}
+      - {dependency-name: uvicorn, versions: [">=0.55.0"]}
     commit-message: {prefix: "build(deps)"}
     labels: [dependencies]
   - package-ecosystem: github-actions
